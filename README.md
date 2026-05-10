@@ -1,6 +1,6 @@
 # 📡 PiNT-Beacon
 
-> A macOS Wi-Fi channel analyser built on CoreWLAN. Visualise 2.4 GHz and 5 GHz network density across all channels — identify congestion, spot rogue APs, and make smarter channel planning decisions.
+> A Raspberry Pi Wi-Fi channel analyser with a web interface. Visualise 2.4 GHz and 5 GHz network density across all channels — identify congestion and plan smarter channel allocation.
 
 Part of the **PiNT** (Pi Network Tools) suite.
 
@@ -8,11 +8,11 @@ Part of the **PiNT** (Pi Network Tools) suite.
 
 ## Overview
 
-PiNT-Beacon is a lightweight, open-source Wi-Fi analyser for macOS. It uses Apple's CoreWLAN framework to scan for nearby networks and visualise channel utilisation across the **2.4 GHz** and **5 GHz** bands.
+PiNT-Beacon is a lightweight, open-source Wi-Fi analyser built to run on a Raspberry Pi. It scans for nearby networks using Linux wireless tools and serves a web interface on **port 5001** for visualising channel utilisation across the **2.4 GHz** and **5 GHz** bands.
 
-It's built for Wi-Fi professionals, network engineers, and curious tinkerers who want a no-nonsense view of the RF environment around them — without the overhead of a full commercial product.
+It's built for Wi-Fi professionals, network engineers, and curious tinkerers who want a no-nonsense view of the RF environment around them — running 24/7 on cheap hardware in the corner of a lab or office.
 
-> **Note:** PiNT-Beacon performs an **active scan** (CoreWLAN sends probe requests) rather than true passive monitoring. Results are snapshots; continuous awareness requires polling. This is a CoreWLAN limitation, not a bug.
+> **Note:** PiNT-Beacon performs active scanning (`iw`/`iwlist` scan) rather than true passive monitoring. Results are snapshots; continuous awareness requires polling. This is a Linux wireless tool limitation on most Pi hardware, not a bug.
 
 ---
 
@@ -21,8 +21,9 @@ It's built for Wi-Fi professionals, network engineers, and curious tinkerers who
 - 📶 Scan for nearby Wi-Fi networks across 2.4 GHz and 5 GHz bands
 - 📊 Visualise channel utilisation — see which channels are crowded at a glance
 - 🔍 Per-network detail: SSID, BSSID, RSSI, channel, band, channel width, security
+- 🌐 Browser-based interface — accessible from any device on the network
 - 🔄 Configurable scan interval / manual refresh
-- 🖥️ Native macOS app — built with Swift and CoreWLAN
+- 🥧 Runs on Raspberry Pi — headless, low power, always-on
 
 ---
 
@@ -30,24 +31,27 @@ It's built for Wi-Fi professionals, network engineers, and curious tinkerers who
 
 | Requirement | Details |
 |---|---|
-| **OS** | macOS 13 Ventura or later |
-| **Architecture** | Apple Silicon (M1+) and Intel |
+| **Hardware** | Raspberry Pi 3B+ or later (Pi 4 / Pi 5 recommended) |
+| **OS** | Raspberry Pi OS (Bookworm or Bullseye), 64-bit |
+| **Wi-Fi adapter** | Built-in Pi adapter or USB 802.11ac/ax adapter |
 | **Bands supported** | 2.4 GHz (Ch 1–13), 5 GHz (Ch 36–177) |
-| **6 GHz (Wi-Fi 6E)** | Not yet — planned for M2+ hardware support |
+| **Web interface** | `http://<pi-ip>:5001` |
+| **Python** | 3.10 or later |
 
-> Apple Silicon Macs expose significantly more adapter capability through CoreWLAN than most Windows-based alternatives, making macOS the natural home for a tool like this.
+> The built-in Wi-Fi adapter on Pi 3B+/4/5 supports both 2.4 GHz and 5 GHz. For simultaneous scanning of both bands without association drop, a secondary USB adapter is recommended.
 
 ---
 
-## Why CoreWLAN?
+## How It Works
 
-Apple's CoreWLAN framework (`CWWiFiClient`, `CWInterface`) provides direct access to:
+PiNT-Beacon uses standard Linux wireless tooling to gather scan data:
 
-- Scan results including BSSID, SSID, RSSI, channel number, channel band, and channel width
-- Information Elements (IEs) from beacon frames
-- Interface state and association details
+- `iw dev <interface> scan` — primary scan method, provides SSID, BSSID, RSSI, channel, channel width, and IEs
+- Falls back to `iwlist <interface> scan` if `iw` is unavailable
+- Scan results are parsed and served via a Python web server (Flask) on port 5001
+- The frontend polls for updated data and renders channel graphs in the browser
 
-This is all available without requiring kernel extensions, monitor mode, or special entitlements for local/sideloaded builds — making it an ideal foundation for a macOS-native Wi-Fi tool.
+No kernel modules, no monitor mode, no special drivers required for basic operation.
 
 ---
 
@@ -57,25 +61,62 @@ This is all available without requiring kernel extensions, monitor mode, or spec
 
 ### Prerequisites
 
-- Xcode 15 or later
-- macOS 13 Ventura or later
-- An Apple Silicon or Intel Mac with a Wi-Fi adapter
+- Raspberry Pi running Raspberry Pi OS
+- Python 3.10+
+- `iw` and `wireless-tools` installed (`sudo apt install iw wireless-tools`)
+- Wi-Fi interface not managed exclusively by NetworkManager (or with scan permissions granted)
 
+### Installation
 
-### Permissions
+```bash
+git clone https://github.com/reece/PiNT-Beacon.git
+cd PiNT-Beacon
+pip install -r requirements.txt
+```
 
-PiNT-Beacon requires the **Location Services** permission to be granted — this is a macOS requirement for apps that access Wi-Fi scan data (BSSID/SSID visibility is gated behind location since macOS 10.15 Catalina).
+### Running
 
-You will be prompted on first launch.
+```bash
+sudo python app.py
+```
+
+> `sudo` is required for `iw scan` on most Pi configurations. See the [Permissions](#permissions) section for alternatives.
+
+Then open a browser on any device on the same network:
+
+```
+http://<your-pi-ip>:5000
+```
+
+### Run as a Service
+
+To run PiNT-Beacon automatically on boot:
+
+```bash
+sudo cp pint-beacon.service /etc/systemd/system/
+sudo systemctl enable pint-beacon
+sudo systemctl start pint-beacon
+```
+
+---
+
+## Permissions
+
+`iw dev scan` typically requires root or `CAP_NET_ADMIN`. Options:
+
+1. **Run with `sudo`** — simplest for a lab environment
+2. **Grant capability** — `sudo setcap cap_net_admin=eip $(which python3)` (use with care)
+3. **sudoers entry** — allow the pi user to run `iw scan` without a password
 
 ---
 
 ## Roadmap
 
 ### v0.1 — Foundation
-- [ ] CoreWLAN scan integration
+- [ ] `iw` scan integration and parser
 - [ ] Channel list view: networks grouped by band and channel
 - [ ] Basic RSSI indicator per network
+- [ ] Flask web server on port 5001
 - [ ] Manual refresh
 
 ### v0.2 — Visualisation
@@ -84,35 +125,36 @@ You will be prompted on first launch.
 - [ ] Colour-coded congestion indicators
 
 ### v0.3 — Detail & Polish
-- [ ] Per-network detail panel: full IE data where available
+- [ ] Per-network detail panel
 - [ ] Auto-refresh with configurable interval
 - [ ] RSSI history / signal strength over time
 - [ ] Export scan results (CSV / JSON)
 
 ### Future
-- [ ] 6 GHz band support (Wi-Fi 6E) — requires M2 or later hardware
 - [ ] Channel recommendation engine ("best channel" suggestions)
-- [ ] Raspberry Pi remote scan agent integration (via PiNT ecosystem)
+- [ ] Multi-adapter support for simultaneous dual-band scanning
+- [ ] 6 GHz band support (Wi-Fi 6E) — requires compatible USB adapter
+- [ ] Integration with other PiNT tools
 
 ---
 
 ## Limitations
 
-- **Active scan only** — CoreWLAN does not support true passive/monitor mode scanning on standard macOS. Probe requests are sent during each scan.
+- **Active scan only** — standard Linux Wi-Fi scanning sends probe requests. True passive monitoring requires monitor mode and a compatible adapter.
 - **Snapshot results** — each scan is a point-in-time result; continuous monitoring requires repeated polling.
-- **Hidden SSIDs** — networks not actively broadcasting their SSID will not appear unless a directed probe is used.
+- **Hidden SSIDs** — networks not broadcasting their SSID will not appear without directed probes.
 - **No packet capture** — PiNT-Beacon is a scanner, not a protocol analyser. For deep packet inspection, use Wireshark with a monitor-mode capable adapter.
-- **6 GHz not supported on M1** — the M1 Wi-Fi adapter supports 2.4 GHz and 5 GHz only.
+- **Scan disrupts association** — on a single-adapter Pi, scanning may briefly interrupt the active Wi-Fi connection. Use Ethernet for the Pi's management connection in production.
 
 ---
 
 ## Part of the PiNT Suite
 
-PiNT (Pi Network Tools) is a collection of open-source network utilities. PiNT-Beacon is the Wi-Fi channel analysis tool in the suite.
+PiNT (Pi Network Tools) is a collection of open-source network utilities designed to run on Raspberry Pi hardware.
 
 | Tool | Description |
 |---|---|
-| **PiNT-Beacon** | Wi-Fi channel analyser for macOS ← *you are here* |
+| **PiNT-Beacon** | Wi-Fi channel analyser ← *you are here* |
 | *(more coming)* | |
 
 ---
@@ -133,15 +175,15 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 ## Acknowledgements
 
-- Apple's [CoreWLAN](https://developer.apple.com/documentation/corewlan) framework documentation
+- The `iw` and `wireless-tools` maintainers
 - The wider WLAN engineering community for keeping 802.11 interesting
 
 ---
 
-*PiNT-Beacon is not affiliated with or endorsed by Apple Inc.*
+*PiNT-Beacon is not affiliated with or endorsed by the Raspberry Pi Foundation.*
 
 Got questions or feedback? Reach out at reece@pinetworktools.com
 
-Built as a Swift learning project — vibe coded with Claude 🍺
+Built as a Python learning project — vibe coded with Claude 🍺
 
 Fully open source — built with ❤️ for the networking community
