@@ -5,6 +5,7 @@ import os
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -75,6 +76,16 @@ def _check_cancel(cancelled):
         raise InterruptedError("Download cancelled.")
 
 
+def _https_context():
+    context = ssl.create_default_context()
+    # A frozen Mac app may still point to the build machine's OpenSSL prefix.
+    # Keep certificate and hostname validation enabled, and respect local overrides.
+    if (sys.platform == "darwin" and not context.get_ca_certs()
+            and "SSL_CERT_FILE" not in os.environ and "SSL_CERT_DIR" not in os.environ):
+        context.load_verify_locations(cafile="/etc/ssl/cert.pem")
+    return context
+
+
 def _receive(path, accept, private, consume, limit, cancelled):
     _check_cancel(cancelled)
     last_read = time.monotonic()
@@ -96,7 +107,7 @@ def _receive(path, accept, private, consume, limit, cancelled):
 
     if not private:
         request = Request(API + path, headers={"Accept": accept, "User-Agent": "PiNT-Beacon/" + VERSION})
-        with urlopen(request, timeout=20) as response:
+        with urlopen(request, timeout=20, context=_https_context()) as response:
             if not response.url.startswith("https://"):
                 raise ValueError("An HTTPS download is required.")
             return copy(response)
@@ -152,9 +163,19 @@ def check():
 
 def mark(path):
     if sys.platform == "darwin":
-        value = f"0083;{int(time.time()):x};PiNT Beacon;".encode()
-        os.setxattr(path, "com.apple.quarantine", value)
-        if os.getxattr(path, "com.apple.quarantine") != value:
+        # CPython's os.setxattr is unavailable on macOS. Use the system tool
+        # and read the value back before allowing any response bytes to be saved.
+        name = "com.apple.quarantine"
+        value = f"0083;{int(time.time()):x};PiNT Beacon;"
+        target = os.path.abspath(path)
+        try:
+            subprocess.run(["/usr/bin/xattr", "-w", name, value, target],
+                           capture_output=True, check=True, timeout=5)
+            stored = subprocess.run(["/usr/bin/xattr", "-p", name, target],
+                                    capture_output=True, check=True, timeout=5)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise OSError("Could not set quarantine. Choose a local Mac folder.") from exc
+        if stored.stdout.rstrip(b"\r\n") != value.encode():
             raise OSError("Could not set quarantine.")
     elif sys.platform == "win32":
         zone = Path(str(path) + ":Zone.Identifier")

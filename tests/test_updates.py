@@ -1,9 +1,11 @@
-"""Offline release fixtures. Neither a network request nor a real CLI can run."""
+"""Offline release fixtures, including a macOS file quarantine check."""
 from contextlib import ExitStack
 import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -169,18 +171,44 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(self.destination.exists())
         self.fetch.assert_not_called()
 
+    def test_mac_ca_bundle_used_only_if_runtime_has_no_trust_roots_or_overrides(self):
+        with patch.object(updates.sys, "platform", "darwin"), \
+                patch.dict(updates.os.environ, {}, clear=True), \
+                patch.object(updates.ssl, "create_default_context") as create:
+            context = create.return_value
+            context.get_ca_certs.return_value = []
+            self.assertIs(updates._https_context(), context)
+            context.load_verify_locations.assert_called_once_with(cafile="/etc/ssl/cert.pem")
+            context.load_verify_locations.reset_mock()
+            for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+                with patch.dict(updates.os.environ, {name: "custom"}):
+                    updates._https_context()
+            context.get_ca_certs.return_value = [{}]
+            updates._https_context()
+            context.load_verify_locations.assert_not_called()
+
     def test_mac_quarantine_must_round_trip(self):
         with patch.object(updates.sys, "platform", "darwin"), \
-                patch.object(updates.os, "setxattr", create=True) as write, \
-                patch.object(updates.os, "getxattr", create=True) as read:
-            read.side_effect = lambda *_: write.call_args.args[-1]
+                patch.object(subprocess, "run") as run, \
+                patch.object(updates.time, "time", return_value=16):
+            value = "0083;10;PiNT Beacon;"
+            run.return_value.stdout = value.encode() + b"\n"
             updates.mark(self.destination)
-            self.assertEqual(write.call_args.args[:2], (self.destination, "com.apple.quarantine"))
-            self.assertTrue(write.call_args.args[-1].startswith(b"0083;"))
-            read.side_effect = None
-            read.return_value = b""
+            self.assertEqual(run.call_args_list[0].args[0],
+                             ["/usr/bin/xattr", "-w", "com.apple.quarantine", value, str(self.destination)])
+            self.assertEqual(run.call_args_list[1].args[0],
+                             ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(self.destination)])
+            run.return_value.stdout = b""
             with self.assertRaises(OSError):
                 updates.mark(self.destination)
+
+    def test_mac_xattr_error_cancels_before_transfer(self):
+        with patch.object(updates.sys, "platform", "darwin"), \
+                patch.object(subprocess, "run", side_effect=subprocess.CalledProcessError(1, "xattr")):
+            with self.assertRaisesRegex(OSError, "quarantine"):
+                self.download()
+            self.fetch.assert_not_called()
+            self.assertFalse(self.destination.exists())
 
     def test_windows_internet_zone_must_round_trip(self):
         with patch.object(updates.sys, "platform", "win32"), \
@@ -193,3 +221,16 @@ class UpdateTests(unittest.TestCase):
             read.return_value = marker.replace(b"=3", b"=30")
             with self.assertRaises(OSError):
                 updates.mark(self.destination)
+
+
+@unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+class MacDownloadTests(unittest.TestCase):
+    def test_quarantine_survives_writing_the_download(self):
+        with tempfile.TemporaryDirectory(prefix="Beacon download ") as directory, \
+                patch.object(updates, "urlopen", return_value=response(PAYLOAD)):
+            asset = release("99.0.0")["assets"][0].copy()
+            asset.update(digest=DIGEST, private=False)
+            path = Path(updates.download(Path(directory), asset, threading.Event(), lambda _: None))
+            self.assertEqual(path.read_bytes(), PAYLOAD)
+            attr = subprocess.check_output(["/usr/bin/xattr", "-p", "com.apple.quarantine", path])
+            self.assertRegex(attr.strip(), rb"^0083;[0-9a-f]+;PiNT Beacon;$")
