@@ -1,0 +1,85 @@
+function reviewPage() {
+  return heading('Review', 'Check the measurements, compare scans and prepare the engineer handover.',
+    btn('export:csv','CSV','export')+btn('export:xlsx','Excel','export','primary'))+
+    `<div class="segmented reviewnav">${[['checks','Survey checks'],['compare','Compare scans'],['case','Handover']].map(([tab,name])=>
+       btn('review:'+tab,name,'',reviewTab===tab?'chosen':'')).join('')}</div>`+
+    (reviewTab==='checks'?checks():reviewTab==='compare'?comparison():handoverForm())
+}
+const resultTag = result=>`<span class="tag ${result==='Pass'?'good':result==='Review'?'warn':''}">${result}</span>`
+function checks() {
+  const assessed=doc.measurements.map(m=>({m,...assess(m,doc.limits)}))
+  const limits=doc.limits
+  return `<section class="panel content">
+    <div class="split"><h2>Associated link</h2>${btn('limits','Edit targets','sliders')}</div>
+    <p>Window averages · RSSI ≥ ${limits.rssi} dBm · SNR ≥ ${limits.snr} dB. Missing readings are excluded from averages.</p>
+    ${assessed.length?`<div class="scroll"><table><thead><tr><th>Room</th><th>RSSI</th><th>SNR</th><th>AP changes</th><th>Result</th><th>Next check</th></tr></thead>
+    <tbody>${assessed.map(s=>`<tr data-action="pin:${s.m.id}"><td><button class="cell">#${s.m.id} · ${esc(s.m.room)}</button></td>
+    <td>${fmt(s.rssi,' dBm')}</td><td>${fmt(s.snr,' dB')}</td><td>${fmt(s.changes)}</td><td>${resultTag(s.status)}</td><td>${advice(s)}</td></tr>`).join('')}</tbody></table></div>`:
+    empty('Capture a sample on Survey to check its signal and SNR.')}
+    </section>
+    <section class="panel content"><h2>Secondary coverage</h2>
+    <p>Strongest other BSSID on the associated SSID and band at each scan. Target ≥ ${limits.secondary} dBm. A matching name alone cannot confirm a usable roaming candidate or a different physical AP.</p>
+    ${doc.scans.length?`<div class="scroll"><table><thead><tr><th>Scan</th><th>SSID</th><th>Band</th><th>Other BSSID</th><th>Signal</th><th>Result</th></tr></thead>
+    <tbody>${doc.scans.map((s,i)=>{
+      const result=secondary(s,limits)
+      return `<tr data-action="show:${i}"><td><button class="cell">${scanName(s,i)}</button></td><td>${fmt(s.link?.ssid)}</td><td>${fmt(s.link?.band,' GHz')}</td>
+        <td class="mono">${fmt(result.best?.bssid)}</td><td>${fmt(result.best?.rssi,' dBm')}</td><td>${resultTag(result.status)}</td></tr>`
+    }).join('')}</tbody></table></div>`:empty('Capture a frequency scan at each location to check alternate coverage.')}
+    </section>`
+}
+function advice(s) {
+  if (s.weak.includes('RSSI')) return 'Repeat at the edge and check the alternate AP.'
+  if (s.weak.includes('SNR')) return 'Compare noise and channel use at the same spot.'
+  if (s.missing.length) return 'Missing '+s.missing.join(', ')+'. Check the adapter or repeat.'
+  if (s.changes) return 'Correlate the AP change with the symptom.'
+  return 'Both averages meet target.'
+}
+function scanName(s,i) {
+  return '#'+(i+1)+' · '+(s.room?esc(s.room)+' · ':'')+dateTime(s.time,true)
+}
+function scanChoices() {
+  return doc.scans.map((s,i)=>[i,'#'+(i+1)+' · '+(s.room?s.room+' · ':'')+dateTime(s.time,true)])
+}
+function comparison() {
+  if (doc.scans.length<2) return `<section class="panel content">${empty('Two scans are needed. Repeat a scan after a change, or in a second room.',btn('page:map','Frequency map','map'))}</section>`
+  const list=compare(doc.scans[fromIndex],doc.scans[toIndex])
+  const channel = r=>r?fmt(r.band,' GHz')+' · '+fmt(r.channel)+' / '+fmt(widthText(r),' MHz'):'–'
+  const options=scanChoices()
+  return `<section class="panel content"><div class="row"><label>Baseline${select('from',options,fromIndex,'Baseline')}</label>
+    <label>Compare with${select('to',options,toIndex,'Comparison')}</label></div>
+    <p>Matched by BSSID. Missing identities are excluded. Changed covers SSID, channel, width, centre, band or security. Signal change is shown separately.</p>
+    ${fromIndex===toIndex?alertBox('Choose two different scans.'):`<div class="scroll"><table><thead><tr><th>Network</th><th>BSSID</th><th>Baseline</th><th>Comparison</th><th>RSSI change</th><th>Observation</th></tr></thead>
+    <tbody>${list.map(({first,last,delta,change},i)=>`<tr data-action="diff:${i}"><td><button class="cell">${esc(label(last||first))}</button></td><td class="mono">${esc((first||last).bssid)}</td>
+      <td>${channel(first)}</td><td>${channel(last)}</td><td>${delta>0?'+':''}${fmt(delta,' dB')}</td><td>${change}</td></tr>`).join('')}</tbody></table></div>`}
+    </section>`
+}
+const questions=[['symptom','What happened, where and when?'],['device','Affected device and application'],['expected','Expected behaviour'],['tried','Checks already tried or changes made']]
+function handoverForm() {
+  return `<section class="panel content"><h2>Incident notes</h2><p>Describe what the user saw. Beacon will attach the signal checks, observations and test results.</p>
+    <div class="formgrid">${questions.map(([key,q])=>`<label>${q}<textarea data-case="${key}">${esc(doc.case[key])}</textarea></label>`).join('')}</div>
+    <div class="split"><p>${doc.measurements.length} measurements · ${doc.scans.length} scans · ${doc.plans.length} plans</p>
+    <div class="row">${btn('save','Save workspace','save')}${btn('export:html','Export handover','export','primary')}</div></div>
+    ${alertBox('The offline HTML summary includes room names and notes. Send the .beacon file separately for raw traces, identifiers and embedded plans. Review sensitive information before sharing.')}
+    </section>`
+}
+function handover() {
+  const limits=doc.limits
+  return `<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <title>${esc(doc.name)} | PiNT Beacon</title><style>body{max-width:980px;margin:5% auto;padding:0 24px;font:16px/1.5 system-ui;color:#172537}b,h2{color:#006758}h1{border-top:4px solid #0e9678;padding-top:16px}p{white-space:pre-line;overflow-wrap:anywhere}article{border-top:1px solid #bdc8ca;break-inside:avoid}small{color:#415460}</style>
+    <small>PiNT Beacon ${version} · ${isDemo()?'DEMO DATA · ':''}${esc(new Date().toLocaleString('en-GB'))}</small>
+    <h1>${esc(doc.name)}</h1>${questions.map(([k,q])=>`<b>${q}</b><p>${esc(doc.case[k]||'Not recorded')}</p>`).join('')}
+    <h2>Survey checks</h2><p>Average RSSI ≥ ${limits.rssi} dBm · Average SNR ≥ ${limits.snr} dB · Secondary RSSI ≥ ${limits.secondary} dBm</p>
+    ${doc.measurements.map(m=>{
+      const s=assess(m,limits)
+      return `<article><h3>#${m.id} · ${esc(m.room)} · ${s.status}</h3>
+      <small>${esc(m.time)} · ${m.samples.length} samples · ${fmt(s.changes)} AP changes</small>
+      <p>RSSI ${fmt(s.rssi,' dBm')} · SNR ${fmt(s.snr,' dB')} · Tx PHY ${fmt(mean(m.samples,'tx_rate'),' Mbps')}</p>
+      <p>${esc(m.note)}</p>${m.tests.map(t=>`<p>${esc(t.end)} · ${esc(t.provider)} · Down ${fmt(t.download,' Mbps')} · Up ${fmt(t.upload,' Mbps')} · HTTP ${fmt(t.latency,' ms')} ${t.changed?' · Link changed':''}</p>`).join('')}
+      <p>${advice(s)}</p></article>`
+    }).join('')||'No samples captured.'}
+    <h2>Scan evidence</h2>${doc.scans.map(s=>{
+      const check=secondary(s,limits)
+      return `<p>${esc(s.room)} · ${esc(s.time)} · ${s.radios.length} beacons · Secondary ${fmt(check.best?.rssi,' dBm')} (${check.status})</p>`
+    }).join('')||'No scans captured.'}
+    <p>Secondary coverage uses the strongest other observed BSSID on the associated SSID and band. It cannot confirm roaming suitability. Counts describe visibility only. Missing readings are excluded from averages.</p></html>`
+}

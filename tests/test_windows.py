@@ -1,0 +1,236 @@
+"""Offline Native Wi-Fi fixtures, including ABI layout and call lifetimes."""
+
+import ctypes as C
+from types import SimpleNamespace
+import struct
+import unittest
+from unittest.mock import patch
+
+from beacon import windows as win
+from beacon.ie import frequency, parse_ies, planned_center
+
+
+def ie(tag, payload):
+    return bytes((tag, len(payload))) + payload
+
+
+class Elements(unittest.TestCase):
+    def test_channels(self):
+        for band, channel in (("2.4", 1), ("2.4", 14), ("5", 36), ("5", 184),
+                              ("6", 1), ("6", 2), ("6", 233)):
+            self.assertEqual(win._channel(frequency(channel, band)), (band, channel))
+        self.assertEqual(win._channel(0), (None, None))
+
+    def test_nominal_centres(self):
+        self.assertEqual(planned_center(177, "5", 80), 5855)
+        self.assertEqual(planned_center(161, "5", 40), 5795)
+        self.assertEqual(planned_center(221, "6", 80), 7025)
+        self.assertIsNone(planned_center(225, "6", 80))
+        self.assertIsNone(planned_center(6, "2.4", 40))
+        self.assertIsNone(planned_center(42, "5", 80))
+        self.assertIsNone(planned_center(36, "5", 160))
+
+    def test_ht(self):
+        for secondary, width, centre in ((0, 20, 2437), (1, 40, 2447), (3, 40, 2427)):
+            data = ie(61, bytes((6, secondary)) + bytes(20))
+            info = parse_ies(data, 6, "2.4")
+            self.assertEqual((info["width"], info["center"]), (width, centre))
+            self.assertIsNone(parse_ies(data, 7, "2.4")["width"])
+
+    def test_vht(self):
+        for code, a, b, width, centre in ((1, 42, 0, 80, 5210), (1, 42, 50, 160, 5250),
+                                         (2, 50, 0, 160, 5250), (1, 106, 0, None, None)):
+            info = parse_ies(ie(192, bytes((code, a, b, 0, 0))), 36, "5")
+            self.assertEqual((info["width"], info["center"]), (width, centre))
+        info = parse_ies(ie(192, bytes((1, 42, 106, 0, 0))), 36, "5")
+        self.assertEqual(info["segment_centers"], [5210, 5530])
+        self.assertIsNone(info["width"])
+
+    def test_he_and_eht(self):
+        he = ie(255, bytes((36, 0, 0xc0, 2, 24, 0, 0, 0, 0, 0, 0, 5, 3, 7, 15, 0)))
+        info = parse_ies(he, 5, "6")
+        self.assertEqual((info["width"], info["center"], info["bss_colour"]), (160, 6025, 24))
+        eht = ie(255, bytes((106, 3, 0, 0, 0, 0, 4, 15, 31, 0x80, 0)))
+        info = parse_ies(eht + he, 5, "6")
+        self.assertEqual((info["width"], info["center"]), (320, 6105))
+        self.assertEqual(info["disabled_subchannel_bitmap"], 128)
+
+    def test_load_rsn_and_truncated_elements(self):
+        rsn = bytes.fromhex("0100 000fac04 0100 000fac04 0200 000fac02 000fac08")
+        data = ie(7, b"GB ") + ie(11, bytes((3, 1, 51, 0, 0))) + ie(48, rsn)
+        info = parse_ies(data + b"\xc0\x05\x01", 36, "5")
+        self.assertEqual(info["security"], "WPA2/WPA3 Personal")
+        self.assertEqual(info["country"], "GB")
+        self.assertEqual((info["station_count"], info["channel_utilisation"]), (259, 20.0))
+        self.assertIsNone(info["width"])
+        self.assertEqual(parse_ies(ie(48, rsn[:-1]), None, None)["security"], "RSN")
+
+
+def _sample(kind):
+    record = kind()
+    record.ssid.size = 4
+    record.ssid.data[:4] = b"Test"
+    record.bssid[:] = b"\x02\x00\x00\x00\x00\xde"
+    record.phy, record.quality = 10, 95
+    return record
+
+
+def _bss_list():
+    entry = _sample(win._Bss)
+    entry.frequency_khz, entry.rssi = 5180000, -63
+    entry.rates.size = 4
+    entry.rates.rates[:2] = [0x800c, 108]
+    payload = ie(192, bytes((1, 42, 0, 0, 0)))
+    entry.ie_offset, entry.ie_size = C.sizeof(entry), len(payload)
+    return struct.pack("<II", 8 + C.sizeof(entry) + len(payload), 1) + bytes(entry) + payload
+
+
+class NativeFixture:
+    """Use C callbacks even on macOS to exercise real ctypes pointer conversion."""
+    def __init__(self):
+        self.buffers = {}
+        self.closed = 0
+        self.scans = 0
+        self.status = 0
+        self.state = 1
+        self.outcome = win._SCAN_COMPLETE
+        self.queries = []
+        current = _sample(win._Connection)
+        current.state, current.auth = 1, 9
+        current.rx, current.tx = 1201000, 600500
+        self.results = {win._CURRENT: bytes(current), win._CHANNEL: struct.pack("<I", 36),
+                        win._RSSI: struct.pack("<i", -57)}
+
+    def allocate(self, pointer, data):
+        buffer = C.create_string_buffer(data)
+        self.buffers[C.addressof(buffer)] = buffer
+        win.PTR.from_address(pointer).value = C.addressof(buffer)
+        return 0
+
+    def bind(self):
+        u, p, i = win.U32, win.PTR, win.I32
+        api = SimpleNamespace()
+        for name, args, fn in (
+            ("WlanOpenHandle", (u, p, p, p), lambda *args: 0),
+            ("WlanCloseHandle", (p, p), self.close),
+            ("WlanEnumInterfaces", (p, p, p), self.interfaces),
+            ("WlanQueryInterface", (p, p, u, p, p, p, p), self.query),
+            ("WlanGetNetworkBssList", (p, p, p, u, i, p, p), lambda *args: self.allocate(args[-1], _bss_list())),
+            ("WlanRegisterNotification", (p, u, i, p, p, p, p), self.register),
+            ("WlanScan", (p, p, p, p, p), self.scan),
+            ("ConvertInterfaceGuidToLuid", (p, p), lambda *args: 0),
+            ("GetIfEntry2", (p,), lambda *args: 0),
+            ("GetIpAddrTable", (p, p, i), self.address),
+        ):
+            setattr(api, name, C.CFUNCTYPE(u, *args)(fn))
+        api.WlanFreeMemory = C.CFUNCTYPE(None, p)(self.buffers.pop)
+        return api
+
+    def close(self, *args):
+        self.closed += 1
+        return 0
+
+    def interfaces(self, handle, reserved, output):
+        chosen = win._Interface(state=self.state)
+        chosen.description[:4] = [ord(c) for c in "WiFi"]
+        return self.allocate(output, struct.pack("<II", 2, 0) + bytes(win._Interface(state=4)) + bytes(chosen))
+
+    def query(self, handle, guid, opcode, reserved, size, pointer, source):
+        self.queries.append(opcode)
+        if self.status or opcode not in self.results:
+            return self.status or 50
+        data = self.results[opcode]
+        win.U32.from_address(size).value = len(data)
+        return self.allocate(pointer, data)
+
+    def register(self, handle, source, ignore, callback, *args):
+        self.callback = C.CFUNCTYPE(None, C.POINTER(win._Notification), win.PTR)(callback)
+        return 0
+
+    def scan(self, *args):
+        self.scans += 1
+        self.callback(C.byref(win._Notification(source=8, code=self.outcome)), None)
+        return self.status
+
+    def address(self, table, size, order):
+        if not table:
+            win.U32.from_address(size).value = 28
+            return 122
+        C.memmove(table, struct.pack("<I4s", 1, bytes((192, 0, 2, 8))), 8)
+        return 0
+
+
+class Windows(unittest.TestCase):
+    def setUp(self):
+        self.native = NativeFixture()
+        dll = self.native.bind()
+        for mock in (patch.object(win, "os", SimpleNamespace(name="nt")),
+                     patch.object(C, "WinDLL", return_value=dll, create=True),
+                     patch.object(C, "WINFUNCTYPE", C.CFUNCTYPE, create=True)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        win._apis.cache_clear()
+        self.addCleanup(win._apis.cache_clear)
+        self.addCleanup(win._counters.clear)
+
+    def tearDown(self):
+        self.assertFalse(self.native.buffers)
+
+    def test_struct_layouts(self):
+        self.assertEqual(C.sizeof(win._Connection), 604)
+        self.assertEqual(C.sizeof(win._Interface), 532)
+        self.assertEqual(C.sizeof(win._Bss), 360)
+        self.assertEqual(win._Bss.ie_offset.offset, 352)
+        self.assertEqual(C.sizeof(win._Link), 272)
+        self.assertEqual(C.sizeof(win._IfRow), 1352)
+
+    def test_connected_no_scan(self):
+        info = win.connection()
+        self.assertEqual((info["status"], info["interface"], info["ssid"]), ("connected", "WiFi", "Test"))
+        self.assertEqual(info["bssid"], "02:00:00:00:00:de")
+        self.assertEqual((info["tx_rate"], info["rx_rate"], info["rssi"]), (600.5, 1201, -57))
+        self.assertEqual((info["width"], info["center"], info["band"]), (80, 5210, "5"))
+        self.assertEqual(info["ipv4"], "192.0.2.8")
+        self.assertEqual(self.native.scans, 0)
+        self.assertEqual(self.native.closed, 1)
+        self.assertIsNone(info["mcs"])
+
+    def test_missing_rssi_and_realtime_link(self):
+        del self.native.results[win._RSSI]
+        self.assertIsNone(win.connection()["rssi"])
+        link = win._Link(frequency=5180, bandwidth=40, rssi=-56)
+        self.native.results[win._REALTIME] = bytes(20) + struct.pack("<I", 1) + bytes(link)
+        info = win.connection()
+        self.assertEqual((info["rssi"], info["width"], info["center"]), (-56, 40, 5190))
+        self.assertEqual(info["center_source"], "channel plan")
+
+    def test_permission_and_disconnection(self):
+        self.native.status = 5
+        self.assertEqual(win.connection()["status"], "unavailable")
+        with self.assertRaisesRegex(PermissionError, "Location"):
+            win.scan()
+        self.native.state = 4
+        self.assertEqual(win.connection()["status"], "disconnected")
+        self.assertEqual(self.native.closed, 3)
+
+    def test_scan(self):
+        radio, = win.scan()
+        self.assertEqual((radio["channel"], radio["rssi"], radio["width"]), (36, -63, 80))
+        self.assertEqual((radio["rates_mbps"], radio["basic_rates_mbps"]), ([6, 54], [6]))
+        self.native.outcome = win._SCAN_FAILED
+        with self.assertRaisesRegex(OSError, "complete"):
+            win.scan()
+        self.assertEqual(self.native.closed, 2)
+
+    def test_corrupt_bss_extents(self):
+        data = bytearray(_bss_list())
+        struct.pack_into("<I", data, 8 + 352, 0xffffffff)
+        self.assertIsNone(win._parse_bss(data, "test")[0]["width"])
+        with self.assertRaises(OSError):
+            win._parse_bss(data[:-1], "test")
+
+    def test_counter_deltas(self):
+        with patch.object(win.time, "monotonic", side_effect=[1, 3, 4]):
+            self.assertEqual(win._traffic(win._IfRow(rx=100, tx=10)), (None, None))
+            self.assertEqual(win._traffic(win._IfRow(rx=1000100, tx=500010)), (4, 2))
+            self.assertEqual(win._traffic(win._IfRow()), (None, None))

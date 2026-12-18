@@ -1,0 +1,88 @@
+"""Package assembly with temporary fixtures and mocked macOS tools only."""
+import plistlib
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+import package
+
+
+class PackagingTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.output = self.root / "output"
+        self.output.mkdir()
+        paths = patch.multiple(package, ROOT=self.root, DIST=self.output, BUILD=self.root / "build")
+        paths.start()
+        self.addCleanup(paths.stop)
+        self.documents = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
+        for name in self.documents:
+            (self.root / name).write_bytes(b"fixture")
+        self.old = self.output / "prior.zip"
+        self.old.write_bytes(b"original")
+        self.manifest = self.output / "SHA256SUMS.txt"
+        self.previous = f"{package.sha256(self.old)}  prior.zip\n"
+        self.manifest.write_text(self.previous)
+
+    def test_documents_in_both_archives(self):
+        for windows in (True, False):
+            archive = self.root / f"{windows}.zip"
+            with zipfile.ZipFile(archive, "w") as output:
+                output.writestr("original", b"unchanged")
+            package.add_documents(archive, windows=windows)
+            with zipfile.ZipFile(archive) as result:
+                self.assertEqual(result.read("original"), b"unchanged")
+                for name in self.documents:
+                    self.assertEqual(result.read(("PiNT Beacon/" if windows else "") + name), b"fixture")
+                self.assertIsNone(result.testzip())
+
+    def test_prior_checksum_mismatch_stops_publication(self):
+        self.old.write_bytes(b"changed")
+        staged = self.root / "release.dmg"
+        staged.write_bytes(b"new")
+        with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+            package.publish_outputs([staged])
+        self.assertEqual(self.manifest.read_text(), self.previous)
+        self.assertFalse((self.output / staged.name).exists())
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS package layout")
+    def test_image_only_uses_a_clean_copy_and_keeps_prior_outputs(self):
+        app = self.output / "PiNT Beacon.app"
+        (app / "Contents").mkdir(parents=True)
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": package.IDENTIFIER, "CFBundleShortVersionString": package.VERSION}))
+        (app / ".DS_Store").write_bytes(b"original metadata")
+        calls = []
+
+        def tool(args, check):
+            self.assertTrue(check)
+            calls.append((args[0], args[1]))
+            if args[0] == "/usr/bin/ditto":
+                shutil.copytree(args[-2], args[-1])
+            if args[1] == "create":
+                volume = args[args.index("-srcfolder") + 1]
+                self.assertEqual(set(p.name for p in volume.iterdir()),
+                                 {app.name, "Applications", *self.documents})
+                self.assertEqual((volume / "Applications").readlink(), Path("/Applications"))
+                self.assertFalse((volume / app.name / ".DS_Store").exists())
+                self.assertEqual(args[args.index("-format") + 1], "UDZO")
+                args[-1].write_bytes(b"fixture image")
+
+        with patch.object(sys, "argv", ["package.py", "--dmg-only"]), \
+                patch.object(package.subprocess, "run", side_effect=tool), \
+                patch.object(package, "freeze") as freeze, patch("builtins.print"):
+            package.main()
+            freeze.assert_not_called()
+        self.assertEqual(calls.count(("/usr/bin/codesign", "--verify")), 2)
+        self.assertEqual(calls[-1], ("/usr/bin/hdiutil", "verify"))
+        self.assertEqual((app / ".DS_Store").read_bytes(), b"original metadata")
+        self.assertEqual(self.old.read_bytes(), b"original")
+        image, = self.output.glob("*.dmg")
+        self.assertEqual(self.manifest.read_text(),
+                         self.previous + f"{package.sha256(image)}  {image.name}\n")

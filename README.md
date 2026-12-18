@@ -1,189 +1,126 @@
-# 📡 PiNT-Beacon
+# PiNT Beacon
 
-> A Raspberry Pi Wi-Fi channel analyser with a web interface. Visualise 2.4 GHz and 5 GHz network density across all channels — identify congestion and plan smarter channel allocation.
+PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-Part of the **PiNT** (Pi Network Tools) suite.
+**[v0.1.0 · Initial Early Access Release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.1.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.0/PiNT-Beacon-0.1.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.0/PiNT-Beacon-0.1.0-Windows-AMD64.exe)
 
----
+![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
-## Overview
+## Install
 
-PiNT-Beacon is a lightweight, open-source Wi-Fi analyser built to run on a Raspberry Pi. It scans for nearby networks using Linux wireless tools and serves a web interface on **port 5001** for visualising channel utilisation across the **2.4 GHz** and **5 GHz** bands.
+| Platform | Requirements | Getting started |
+| --- | --- | --- |
+| macOS | Apple Silicon, macOS 26.0 or later | Open the DMG, drag **PiNT Beacon** into **Applications** and eject the disk image. Launch the app from Applications. |
+| Windows | Windows 11 x64 with Microsoft Edge WebView2 | Run the standalone EXE. If you prefer the ZIP, extract the whole folder and open `PiNT Beacon.exe` inside it. |
 
-It's built for Wi-Fi professionals, network engineers, and curious tinkerers who want a no-nonsense view of the RF environment around them — running 24/7 on cheap hardware in the corner of a lab or office.
+The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
 
-> **Note:** PiNT-Beacon performs active scanning (`iw`/`iwlist` scan) rather than true passive monitoring. Results are snapshots; continuous awareness requires polling. This is a Linux wireless tool limitation on most Pi hardware, not a bug.
+Early access testing included live Wi-Fi on an Apple Silicon Mac and simulated scans on Windows 11 under x64 emulation. A physical Windows Wi-Fi adapter still needs field testing. [Report an issue](https://github.com/ReeceRRG12/PiNT-Beacon/issues) with your OS version, adapter and steps to reproduce. Remove customer details, network identifiers and floor plans before posting.
 
----
+## Try it
 
-## Features
+Open **PiNT Beacon** to start a fresh live frequency map. The first scan starts immediately. The map then refreshes every 15 seconds. Choose **Manual** in the toolbar to pause active scans or select a 30 or 60 second interval. Scans can briefly disrupt Wi-Fi traffic.
 
-- 📶 Scan for nearby Wi-Fi networks across 2.4 GHz and 5 GHz bands
-- 📊 Visualise channel utilisation — see which channels are crowded at a glance
-- 🔍 Per-network detail: SSID, BSSID, RSSI, channel, band, channel width, security
-- 🌐 Browser-based interface — accessible from any device on the network
-- 🔄 Configurable scan interval / manual refresh
-- 🥧 Runs on Raspberry Pi — headless, low power, always-on
+To explore the app offline, launch it with `--demo` or choose **Load demo** from the folder menu. Demo surveys and reports are marked. You can also build a standalone `dist/Preview.html` from source. This preview uses simulated data, keeps settings for the current session and needs the desktop app for live work and full file support.
 
----
+## Personal settings
 
-## Platform & Hardware
+Use the gear in the top right to switch between **Midnight**, **Daylight** and **Dusk**. The appearance and three defaults below are saved immediately for this user, separately from the survey file.
 
-| Requirement | Details |
-|---|---|
-| **Hardware** | Raspberry Pi 3B+ or later (Pi 4 / Pi 5 recommended) |
-| **OS** | Raspberry Pi OS (Bookworm or Bullseye), 64-bit |
-| **Wi-Fi adapter** | Built-in Pi adapter or USB 802.11ac/ax adapter |
-| **Bands supported** | 2.4 GHz (Ch 1–13), 5 GHz (Ch 36–177) |
-| **Web interface** | `http://<pi-ip>:5001` |
-| **Python** | 3.10 or later |
+![Theme picker and survey defaults in the offline preview with Dusk selected](docs/settings.png)
 
-> The built-in Wi-Fi adapter on Pi 3B+/4/5 supports both 2.4 GHz and 5 GHz. For simultaneous scanning of both bands without association drop, a secondary USB adapter is recommended.
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Opening band | Auto | Select the associated band if visible, otherwise prefer 5 GHz or the first available band. Choose 2.4, 5 or 6 GHz to open there instead. You can switch tabs during the scan. |
+| Minimum signal | All signals | Filter the plot and table by RSSI. A selected minimum hides weaker and unknown signals. Band totals, raw readings, review and exports still include the full scan. |
+| Sample duration | 10 seconds | Start new survey measurements with a 5, 10, 15 or 30 second window. The Survey toolbar can override this for the current session. |
 
----
+**Restore defaults** resets the theme and these three choices. It leaves the survey targets and update preference alone. Desktop preferences are stored in `preferences.json` under `~/Library/Application Support/PiNT Beacon` on macOS or `%LOCALAPPDATA%\PiNT Beacon` on Windows.
 
-## How It Works
+## Collect a real case
 
-PiNT-Beacon uses standard Linux wireless tooling to gather scan data:
+1. Open the folder menu and rename **Nearby Wi-Fi** for the site, or choose **New live survey** to start again. Use **Save** in that menu to create a `.beacon` file. Changes then save automatically. An asterisk marks pending changes. Use **Save as** to keep a separate copy.
+2. Under **Settings → Wi-Fi permissions**, allow the radio to identify networks. On macOS choose **Request access** for **PiNT Beacon Radio**. On Windows allow Location services and desktop app access. Check the associated AP under **Survey**.
+3. At the problem position, choose 5, 10, 15 or 30 seconds. Select **Capture sample** or click a point on an imported plan. Add a room and notes, then stay still. The position labels your physical reading. Repeat in a known-good location.
+4. On **Frequency map**, choose **Scan now** and label the location. Scan after the timed measurement to avoid interrupting it. Keep one scan from before and one from after a change. A scan can briefly disrupt active traffic.
+5. In **Review**, check the targets and record the symptom, device, expected behaviour and checks already tried. Export the handover. Include the workspace when the receiving engineer needs the original measurements or plans.
 
-- `iw dev <interface> scan` — primary scan method, provides SSID, BSSID, RSSI, channel, channel width, and IEs
-- Falls back to `iwlist <interface> scan` if `iw` is unavailable
-- Scan results are parsed and served via a Python web server (Flask) on port 5001
-- The frontend polls for updated data and renders channel graphs in the browser
+### Survey
 
-No kernel modules, no monitor mode, no special drivers required for basic operation.
+- See the current association, RSSI, noise, SNR, channel and width, PHY, security, Tx/Rx rates, MCS, streams and interface details where available. The capture records a timestamped trace and counts observed BSSID transitions. A change alone cannot measure roam duration or establish why a call dropped.
+- Import several PDF pages or PNG/JPEG drawings. Each plan uses a rendered PNG up to 4096 pixels on its longest side. Use Fit, zoom, scroll or right-drag. Select a pin or table row to inspect samples, edit a note or run a speed test. Shift-click a pin to repeat at the same coordinates.
+- A user-started test sends payload to an authorised [OpenSpeedTest server](https://github.com/openspeedtest/Speed-Test#server-requirements). Use a wired LAN endpoint such as `http://192.168.1.20:3000`. Beacon’s own single-stream HTTP client measures payload throughput, median HTTP latency and successive latency variation. It applies no overhead correction. Expect different numbers from a multi-stream browser test. Each direction is limited to 128 MiB of measured payload or roughly five seconds, with additional time possible for socket operations. Cancellation takes effect between operations.
+- The system route may use Ethernet or a VPN. The history records Wi-Fi context before and after every completed test, flags observed changes and keeps throughput separate from negotiated link rate and live interface traffic.
 
----
+### Frequency map
 
-## Getting Started
+Select 2.4, 5 or 6 GHz. Height is received signal in dBm. Horizontal span is nominal channel width. The primary channel and its frequency are in the table. The double slash compresses the gap between channels 64 and 100. Select a shape or row to see the centre frequency, overlapping ranges, security, advertised load, client count, country, raw information elements and other fields supplied by the adapter.
 
-> 🚧 **This project is in early development.** The repo is a placeholder while the initial build is underway.
+A dashed vertical marker means only the primary frequency can be placed reliably. For standard 40/80 MHz groups on 5 or 6 GHz, a centre derived from the primary and width is labelled `center_source: channel plan`. Split 80+80 MHz operation uses two ranges. Puncturing data, where reported, is retained in the details. The plot shows the nominal channel envelope.
 
-### Prerequisites
+Use **Scans** for previous snapshots. Timed scans run on the latest live map and pause when you inspect an older scan, open a dialogue or switch pages. Search and band selection survive refreshes. Each session keeps the latest 60 timed scans alongside the initial scan, manual captures and any previously loaded evidence. Reopened workspaces start on Manual so inspecting an existing file cannot add observations from the current site. Choose an interval to resume. CSV exports the complete survey.
 
-- Raspberry Pi running Raspberry Pi OS
-- Python 3.10+
-- `iw` and `wireless-tools` installed (`sudo apt install iw wireless-tools`)
-- Wi-Fi interface not managed exclusively by NetworkManager (or with scan permissions granted)
+These are OS scan snapshots. Counts include multiple BSSIDs that can belong to the same physical AP. Overlapping ranges do not measure airtime, spectrum energy, contention or non-Wi-Fi interference. AP-reported BSS load, if supplied, is a separate field. The OS may return cached or incomplete results.
 
-### Installation
+### Three ways to review the evidence
 
-```bash
-git clone https://github.com/reece/PiNT-Beacon.git
-cd PiNT-Beacon
-pip install -r requirements.txt
+| Tool | What it tells you |
+| --- | --- |
+| **Survey checks** | Compare average RSSI and SNR with your requirements. Inspect the strongest other BSSID on the same SSID and band at each scan. An alternate radio needs separate verification for roaming suitability. |
+| **Compare scans** | Match BSSIDs between any two snapshots. Inspect which appeared, disappeared or changed, including signal deltas, security, channel placement and width. Missing identifiers are excluded. |
+| **Handover** | Write an incident summary with the observed symptoms and checks already tried. Export a standalone, printable HTML report containing measurements, exceptions, next checks and throughput findings. |
+
+The editable starting points are −67 dBm for signal and secondary coverage and 25 dB for SNR. Adjust them for the client and application. Missing readings stay blank. Missing link readings can produce an incomplete result. See [design evidence and platform trade-offs](docs/design.md) for how the public ECSE material informed these choices.
+
+## Data, sharing and updates
+
+`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. Keep a backup before a long survey. Opening a live document starts associated-link polling. Demo readings remain separate.
+
+- **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
+- Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
+- Beacon runs locally without a listening web server, geographic tracking, account login or automatic uploads. The app never asks for Wi-Fi passwords or reads packet payloads. Use it only where authorised.
+- **Settings → Check for updates** looks for stable releases in the PiNT Beacon GitHub repository. Checking on launch is opt-in. Private repositories require an existing GitHub CLI sign-in. A compatible ZIP must match the expected platform name, size and GitHub SHA-256 digest. This checks integrity against GitHub’s metadata and does not independently authenticate the publisher. The download preserves macOS quarantine or Windows Mark of the Web. Save your survey before installing manually. No update is run automatically.
+
+## Run from source
+
+Use CPython 3.13 x64 on Windows 11 or CPython 3.13/3.14 on macOS with Xcode Command Line Tools. Source builds use the OS web view and native radio APIs. A physical Wi-Fi adapter is required for live telemetry. VMs frequently expose only Ethernet.
+
+**macOS**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
 ```
 
-### Running
+**Windows PowerShell**
 
-```bash
-sudo python app.py
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
 ```
 
-> `sudo` is required for `iw scan` on most Pi configurations. See the [Permissions](#permissions) section for alternatives.
+**Build and verify**
 
-Then open a browser on any device on the same network:
+Using the project environment on the target OS, run the following commands. The Node check uses the built-in test dependencies only and is optional for running Beacon.
 
-```
-http://<your-pi-ip>:5000
-```
-
-### Run as a Service
-
-To run PiNT-Beacon automatically on boot:
-
-```bash
-sudo cp pint-beacon.service /etc/systemd/system/
-sudo systemctl enable pint-beacon
-sudo systemctl start pint-beacon
+```sh
+python -m pip install -r requirements-build.txt
+python -m unittest discover -s tests -v
+node tests/analysis.cjs
+python tests/desktop_smoke.py
+python tests/live_map_smoke.py
+python package.py
+python app.py --preview dist/Preview.html
 ```
 
----
+The desktop checks use simulated readings. The live map check waits for a real 15-second timer and writes preferences to a temporary directory.
 
-## Permissions
+On macOS, `python package.py` produces an app, ZIP and DMG. Run `python package.py --dmg-only` to package the existing app into a fresh disk image. On Windows, `python package.py --onefile` produces both the ZIP and standalone EXE. Output goes into `dist/` with checksums. Distribute the licence and third-party notices alongside the standalone EXE.
 
-`iw dev scan` typically requires root or `CAP_NET_ADMIN`. Options:
+The optional `--live-map` flag has the same effect as normal launch. The application also accepts `--smoke` to load the demo chart and table in a hidden window and exit. See [field verification](docs/design.md#field-verification) for the remaining hardware checks.
 
-1. **Run with `sudo`** — simplest for a lab environment
-2. **Grant capability** — `sudo setcap cap_net_admin=eip $(which python3)` (use with care)
-3. **sudoers entry** — allow the pi user to run `iw scan` without a password
+## Licence
 
----
-
-## Roadmap
-
-### v0.1 — Foundation
-- [ ] `iw` scan integration and parser
-- [ ] Channel list view: networks grouped by band and channel
-- [ ] Basic RSSI indicator per network
-- [ ] Flask web server on port 5001
-- [ ] Manual refresh
-
-### v0.2 — Visualisation
-- [ ] Channel graph: bar/histogram view of network density per channel (2.4 GHz and 5 GHz)
-- [ ] Channel overlap visualisation (especially relevant for 2.4 GHz — channels 1, 6, 11)
-- [ ] Colour-coded congestion indicators
-
-### v0.3 — Detail & Polish
-- [ ] Per-network detail panel
-- [ ] Auto-refresh with configurable interval
-- [ ] RSSI history / signal strength over time
-- [ ] Export scan results (CSV / JSON)
-
-### Future
-- [ ] Channel recommendation engine ("best channel" suggestions)
-- [ ] Multi-adapter support for simultaneous dual-band scanning
-- [ ] 6 GHz band support (Wi-Fi 6E) — requires compatible USB adapter
-- [ ] Integration with other PiNT tools
-
----
-
-## Limitations
-
-- **Active scan only** — standard Linux Wi-Fi scanning sends probe requests. True passive monitoring requires monitor mode and a compatible adapter.
-- **Snapshot results** — each scan is a point-in-time result; continuous monitoring requires repeated polling.
-- **Hidden SSIDs** — networks not broadcasting their SSID will not appear without directed probes.
-- **No packet capture** — PiNT-Beacon is a scanner, not a protocol analyser. For deep packet inspection, use Wireshark with a monitor-mode capable adapter.
-- **Scan disrupts association** — on a single-adapter Pi, scanning may briefly interrupt the active Wi-Fi connection. Use Ethernet for the Pi's management connection in production.
-
----
-
-## Part of the PiNT Suite
-
-PiNT (Pi Network Tools) is a collection of open-source network utilities designed to run on Raspberry Pi hardware.
-
-| Tool | Description |
-|---|---|
-| **PiNT-Beacon** | Wi-Fi channel analyser ← *you are here* |
-| *(more coming)* | |
-
----
-
-## Contributing
-
-Contributions are welcome. If you're a Wi-Fi professional with thoughts on what data matters most, open an issue — this tool is being built with real-world network engineering use cases in mind.
-
-Please open an issue before submitting a significant PR so we can discuss the approach first.
-
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-## Acknowledgements
-
-- The `iw` and `wireless-tools` maintainers
-- The wider WLAN engineering community for keeping 802.11 interesting
-
----
-
-*PiNT-Beacon is not affiliated with or endorsed by the Raspberry Pi Foundation.*
-
-Got questions or feedback? Reach out at reece@pinetworktools.com
-
-Built as a Python learning project — vibe coded with Claude 🍺
-
-Fully open source — built with ❤️ for the networking community
+PiNT Beacon is released under the [MIT License](LICENSE). Bundled dependencies retain their own licences. See [third-party notices](THIRD_PARTY_NOTICES.txt) for the components and terms included in the downloadable builds.
