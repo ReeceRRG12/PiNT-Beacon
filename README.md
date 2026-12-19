@@ -2,7 +2,7 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[v0.2.0 · Lab Mode](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.2.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.2.0/PiNT-Beacon-0.2.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.2.0/PiNT-Beacon-0.2.0-Windows-AMD64.exe)
+**[v0.3.0 · Optional iPerf3 client](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.3.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-Windows-AMD64.exe)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
@@ -28,6 +28,8 @@ To explore the app offline, launch it with `--demo` or choose **Load demo** from
 ## Lab Mode
 
 Choose **Lab** to plan WLAN-001 experiments, time external workloads, import receiver measurements and compare results. Use `python app.py --lab` for a start without a scan or Wi-Fi permission request. **Load simulated example** works without accessories. See the [Lab guide and five-minute check](docs/lab.md) for the pilot, templates, CSV format, comparison method and printable exports.
+
+See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional wired, TCP and UDP tests. Import JSON on either desktop without an executable. Live tests require a trusted, user-installed iPerf3 client, a reviewed local route and explicit authorisation. Windows live testing is experimental and opt-in. Demo and preview stay offline.
 
 ## Personal settings
 
@@ -120,6 +122,7 @@ node tests/lab_run.cjs
 node tests/lab_compare.cjs
 node tests/lab_io.cjs
 python tests/lab_smoke.py
+python tests/iperf_smoke.py
 python tests/desktop_smoke.py
 python tests/live_map_smoke.py
 python package.py

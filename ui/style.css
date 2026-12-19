@@ -256,6 +256,9 @@ pre{background:var(--inset);line-height:1.7;border-radius:8px;padding:12px;white
 .lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:0 14px}
 .lab-grid label{margin:7px 0;min-width:0}
 .lab-grid select{max-width:100%}
+.lab [hidden]{display:none}
+#ip-station{width:100%}
+.lab pre{overflow:auto;max-height:24rem}
 .lab-scroll{overflow:auto;max-width:100%;margin:14px 0 0}
 .lab-scroll:focus-visible{outline:2px solid var(--mint)}
 .lab-scroll td,.lab-scroll th{padding:6px 12px}

@@ -174,7 +174,7 @@ function labExport(e,kind,redact=false) {
       lines.push(labCSVLine(header.map(k=>row[k])))
     }
   }
-  const method='External traffic. Use receiver goodput in Mbps over identical windows. Keep manual summaries and timestamped CSV samples separate. All times are UTC.'
+  const method='Use receiver goodput in Mbps over identical windows. Keep manual summaries, timestamped CSV samples and iPerf3 results separate. All times are UTC.'
   const limitations='Blank values mean unavailable. RSSI belongs to the observer laptop. Check client association, channel conditions and wired headroom. A configured feature does not prove OFDMA scheduling. Results alone cannot establish cause or determine success.'
   write('Experiment',title)
   write('Method',method)
@@ -202,7 +202,7 @@ function labExport(e,kind,redact=false) {
   // Reference each distinct saved setup once, even for many repetitions.
   const setups=new Map()
   function setupNumber(config) {
-    const {scenario,scenarios,schedule,runs,baselineId,...settings}=config
+    const {scenario,scenarios,schedule,runs,baselineId,iperf,...settings}=config
     const key=JSON.stringify(settings)
     if (!setups.has(key)) {
       const rows=setup(config)
@@ -218,6 +218,37 @@ function labExport(e,kind,redact=false) {
   for (const s of e.scenarios)
     write('Scenario',describe(s)+(s.id===e.baselineId?' · Baseline':''),{scenario_id:id('Scenario',s)})
   const snapshots=e.runs.map(r=>setupNumber(r.config))
+  // Export only typed iPerf3 summaries. Raw stdout, command arguments,
+  // clock notes, addresses and route observations stay in the workspace.
+  for (const g of e.iperf?.groups||[]) {
+    const code=alias('Test',g.code)
+    const group={run_id:code,round:number(g.round),scenario_id:g.wired?'':id('Scenario',g.config.scenario)}
+    for (const entry of g.entries) {
+      if (entry.status!=='completed') continue
+      const client=g.config.clients.find(c=>c.id===entry.clientId)
+      const info={...group,client_id:g.wired?'Wired':alias('Client',entry.clientId),ap_id:g.wired?'':alias('AP',client.apId)}
+      const r=entry.result, prefix=code+' · '+info.client_id+' · '+r.protocol+' '+r.direction
+      const metric=(name,value,unit)=>{
+        if (Number.isFinite(value)) write('iPerf3',prefix+' · '+name+' · '+value+' '+unit,
+          {...info,metric:name,unit,value})
+      }
+      metric('Receiver',r.receiverMbps,'Mbps')
+      if (r.targetBps>0) metric('Offered',r.targetBps*r.streams/1e6,'Mbps')
+      metric('TCP retransmissions',r.retransmits,'count')
+      metric('UDP receiver loss',r.lossPercent,'%')
+      metric('UDP jitter',r.jitterMs,'ms')
+      for (const [period,p] of Object.entries(entry.probe?.periods||{})) {
+        metric('ICMP '+period+' valid',p.count,'count')
+        for (const key of ['median','p95','p99']) metric('ICMP '+period+' '+key,p[key],'ms')
+        metric('ICMP '+period+' timeouts',p.timeoutPercent,'%')
+        if (p.warning) write('Probe warning',prefix+' · '+period+' · '+p.warning,info)
+      }
+    }
+    const c=g.common
+    if (Number.isFinite(c?.receiverMbps)) write('Matched iPerf3 receiver',
+      code+' · '+c.receiverMbps+' Mbps · '+c.seconds+' s · '+c.count+' complete intervals',
+      {...group,start:c.startUtc,end:c.endUtc,metric:'Receiver',value:c.receiverMbps,unit:'Mbps'})
+  }
   if (kind==='html') html.push(labCompare(e,redact),'<h2>Run log and notes</h2>')
   for (const [i,r] of e.runs.entries()) {
     const info={run_id:id('Run',r),repetition_id:alias('Repetition',r.repetitionId),round:number(r.round),scenario_id:alias('Scenario',r.scenarioId)}

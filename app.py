@@ -4,6 +4,7 @@ import base64
 import json
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -11,14 +12,14 @@ import time
 
 import webview
 
-from beacon import VERSION, preferences, reports, throughput, updates, workspace
+from beacon import VERSION, iperf, preferences, reports, throughput, updates, workspace
 
 UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review",
-               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab", "actions"]
+               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
     return (page.replace("/*CSS*/", (UI / "style.css").read_text(encoding="utf-8"))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
@@ -64,6 +65,9 @@ class Desktop:
         self._cancel = threading.Event()
         self._release = None
         self._fraction = 0
+        self._review = self._active = None
+        self._live_file = False
+        self._closing = False
 
     def preferences(self):
         return {**({} if self._smoke else preferences.load()),
@@ -118,11 +122,78 @@ class Desktop:
 
     def scan(self):
         with self._radio:
+            if self._active:
+                raise RuntimeError("Scanning is paused during an iPerf3 run.")
             return {"radios": collector().scan(), "time": throughput.now()}
 
     def speed(self, target):
         self._cancel.clear()
         return throughput.measure(target, self.connection, self._cancel)
+
+    def iperf_commands(self, profile, count):
+        if type(count) is not int or count < 1 or count > 65535:
+            raise ValueError("Choose a scenario with loaded clients.")
+        clean = iperf.tool.validate(profile)
+        return {"profile": clean, "commands": [
+            " ".join(iperf.tool.argv(dict(clean, port=clean["port"] + i))) for i in range(count)]}
+
+    def iperf_import(self):
+        with self._files:
+            path = pick("iPerf3 output", ["json", "jsonl", "ndjson"])
+            return iperf.read_result(path) if path else None
+
+    def iperf_common(self, entries):
+        return iperf.results.common(entries)
+
+    def iperf_review(self, profile, manual, experimental, expected):
+        with self._files:
+            self._review = None
+            if not self._live_file or self._smoke or self._active or self._closing:
+                raise ValueError("Save a live workspace before reviewing a new run.")
+            selected = None
+            if manual:
+                files = webview.active_window().create_file_dialog(webview.FileDialog.OPEN)
+                if not files:
+                    return None
+                selected = Path(files if isinstance(files, str) else files[0])
+            binary = iperf.tool.inspect_tool(selected, experimental, self._path)
+            client = iperf.Client(profile, binary, self.connection, expected)
+            ticket = secrets.token_hex(16)
+            self._review = ticket, client, self._path
+            return dict(ticket=ticket, path=binary["path"], evidence=client.evidence)
+
+    def iperf_run(self, ticket, authorised):
+        # pywebview calls each method on a worker. Do not hold the file
+        # lock during the measurement, so stop and checkpoints stay usable.
+        with self._files:
+            if (authorised is not True or not self._review or ticket != self._review[0]
+                    or not self._live_file or self._path != self._review[2] or self._closing):
+                raise ValueError("Review and authorise this client again.")
+            _, client, path = self._review
+            self._review = None
+            self._active = ticket, client
+        try:
+            return client.run(path)
+        finally:
+            with self._files:
+                self._active = None
+
+    def iperf_progress(self, ticket, checkpoint):
+        active = self._active
+        if active and ticket == active[0]:
+            return active[1].progress(checkpoint)
+
+    def iperf_stop(self, ticket):
+        with self._files:
+            current = self._active or self._review
+            if current and ticket == current[0]:
+                current[1].cancel.set()
+
+    def _shutdown(self):
+        self._closing = True
+        active = self._active
+        if active:
+            active[1].cancel.set()
 
     def lab_csv(self):
         with self._files:
@@ -159,6 +230,8 @@ class Desktop:
     def reset_file(self):
         with self._files:
             self._path = None
+            self._review = None
+            self._live_file = False
 
     def open_file(self):
         with self._files:
@@ -167,6 +240,8 @@ class Desktop:
                 if path.suffix.lower() != ".beacon":
                     raise ValueError("Open a .beacon document.")
                 doc = workspace.read(path)
+                self._review = None
+                self._live_file = doc["mode"] == "live"
                 self._path = path
                 return doc
 
@@ -178,6 +253,7 @@ class Desktop:
                 path = pick("Beacon survey", ["beacon"], self._filename(doc) + ".beacon")
             if path:
                 workspace.atomic(path, data)
+                self._live_file = doc["mode"] == "live"
                 self._path = path
                 return True
             return False
@@ -215,11 +291,13 @@ def main():
         args.preview.write_text(render(False), encoding="utf-8")
         return
     webview.settings["ALLOW_FILE_URLS"] = False
-    window = webview.create_window("PiNT Beacon", html=render(), js_api=Desktop(args.smoke, not args.demo, args.lab), width=1370,
+    backend = Desktop(args.smoke, not args.demo, args.lab)
+    window = webview.create_window("PiNT Beacon", html=render(), js_api=backend, width=1370,
                                    height=920, min_size=(940, 675), text_select=True,
                                    background_color="#0b1018", hidden=args.smoke, confirm_close=not args.smoke,
                                    localization={"global.quitConfirmation": "Close PiNT Beacon? Any unsaved changes will be lost."})
     result = []
+    window.events.closed += backend._shutdown
     def smoke():
         try:
             if not window.events.loaded.wait(90):
@@ -234,7 +312,10 @@ def main():
                     break
         finally:
             window.destroy()
-    webview.start(smoke if args.smoke else None, gui="edgechromium" if sys.platform == "win32" else "cocoa")
+    try:
+        webview.start(smoke if args.smoke else None, gui="edgechromium" if sys.platform == "win32" else "cocoa")
+    finally:
+        backend._shutdown()
     if args.smoke and not any(result):
         raise SystemExit("Desktop UI failed to load.")
 

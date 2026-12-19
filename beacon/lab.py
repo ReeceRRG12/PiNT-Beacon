@@ -3,6 +3,8 @@ from datetime import datetime
 import math
 import re
 
+from . import iperf_results, iperf_tool, iperf_local
+
 
 _UNITS = {"receiver": "Mbps", "latency": "ms", "p95": "ms",
           "loss": "%", "retry": "%", "utilisation": "%"}
@@ -142,12 +144,101 @@ def _run(run, e, schedule):
     _measurements(run, clients)
 
 
+def _probe(probe):
+    _texts(probe, "type target limitations")
+    samples = _list(probe, "samples")
+    for sample in samples:
+        _timestamp(sample["time"])
+        _require(_number(sample["elapsed"]) and sample["elapsed"] >= 0)
+        _require(sample["period"] in ("idle", "test", "transition", "loaded", "recovery"))
+        _require(sample["status"] in ("ok", "timeout", "error"))
+        rtt = sample["rttMs"]
+        _require((_number(rtt) and rtt >= 0) if sample["status"] == "ok" else rtt is None)
+    _require(probe["periods"] == iperf_local.periods(samples))
+
+
+def _iperf(e):
+    data = e["iperf"]
+    _integer(data["version"], 1, 1)
+    _require(not e["simulated"])
+    if "profile" in data:
+        _require(iperf_tool.validate(data["profile"]) == data["profile"])
+    codes = set()
+    for group in _index(data, "groups").values():
+        _require(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", group["code"]) and group["code"] not in codes)
+        codes.add(group["code"])
+        config = group["config"]
+        clients = _settings(config)
+        _require(all(e[k] == config[k] for k in ("id", "simulated", "criteria", "hypothesis", "band", "mode")))
+        _scenario(config["scenario"])
+        _integer(group["round"], 1, config["repetitions"])
+        _require(type(group["wired"]) is bool)
+        if "planned" in group:
+            _require(iperf_tool.validate(group["planned"]) == group["planned"])
+        loaded = {ap["id"] for ap, key in zip(config["aps"], ("loadA", "loadB"))
+                  if config["scenario"][key] == "loaded"}
+        expected = {"wired"} if group["wired"] else {k for k, c in clients.items() if c["apId"] in loaded}
+        complete = {}
+        cookies = set()
+        for entry in _list(group, "entries"):
+            _texts(entry, "source raw clientId status")
+            client = entry["clientId"]
+            _require(client in expected and entry["source"] in ("live", "import"))
+            if entry["source"] == "live":
+                _require(iperf_tool.validate(entry["profile"]) == entry["profile"])
+                _require(group["wired"] == (entry["profile"]["preset"] == "wired"))
+                _texts(entry, "toolVersion reviewedAt")
+                _require(isinstance(entry["routes"], dict) and
+                         isinstance(entry["routes"].get(entry["profile"]["address"]), dict))
+                for route in entry["routes"].values():
+                    _texts(route, "kind")
+                    _require(isinstance(route["warnings"], list) and
+                             all(isinstance(w, str) for w in route["warnings"]))
+                target = entry["profile"]["probe"]
+                if entry["status"] == "completed":
+                    _require(bool(target) == ("probe" in entry))
+                if "probe" in entry:
+                    _probe(entry["probe"])
+                    _require(target and entry["probe"]["target"] == target)
+            else:
+                _require(entry["status"] == "completed" and
+                         not any(k in entry for k in ("probe", "routes", "profile", "arguments")))
+            if entry["status"] != "completed":
+                _require(entry["status"] in ("running", "interrupted", "stopped", "timeout", "failed")
+                         and "result" not in entry)
+                continue
+            _require(client not in complete)
+            if entry["source"] == "live":
+                _require(entry["exitCode"] == 0)
+            result = iperf_results.parse(entry["raw"])
+            _require(entry["result"] == result)
+            _require(not group["wired"] or result["protocol"] == "TCP")
+            if result["cookie"]:
+                _require(result["cookie"] not in cookies)
+                cookies.add(result["cookie"])
+            if entry.get("startUtc") is not None:
+                _timestamp(entry["startUtc"])
+                _require(_number(entry["uncertaintyMs"]) and entry["uncertaintyMs"] >= 0)
+                _texts(entry, "clockSource")
+                _require(entry["clockSource"].strip())
+            complete[client] = entry
+        common = group.get("common")
+        if common is not None:
+            _require(isinstance(common, dict))
+            if len(complete) == len(expected) and len(expected) > 1:
+                _require(common == iperf_results.common(list(complete.values())))
+            else:
+                _require(common.get("receiverMbps") is None)
+
+
 def validate(section, demo):
     try:
         _integer(section["version"], 1, 1)
         for e in _index(section, "experiments").values():
             _settings(e)
             _require(not demo or e["simulated"])
+            if "iperf" in e:
+                _iperf(e)
             scenarios = _index(e, "scenarios")
             _require(e["baselineId"] in scenarios)
             for s in scenarios.values():

@@ -2,6 +2,7 @@
 let labSelected, labRunId, labTab, labPending
 function labExperiment() { return doc.lab?.experiments.find(e=>e.id===labSelected) }
 function labReset(opened) {
+  ipReset()
   labSelected=labRunId=labPending=null
   labTab='plan'
   if (opened && doc.lab) labRecover(doc.lab.experiments)
@@ -17,6 +18,7 @@ function labCommit(tab) {
   draw()
 }
 function labChoose(e,tab) {
+  ipReset()
   labSelected=e?.id
   labRunId=e?.runs.at(-1)?.id
   labTab=tab || (labRunId?'runs':'plan')
@@ -37,7 +39,7 @@ function labHome() {
   return heading('Lab','Plan a controlled comparison and record measurements from external clients.')+
     `<section class="panel lab-card lab-welcome">
       <h2>${icon('lab',24)} WLAN-001 · Two access points</h2>
-      <p>Compare shared and separate channels, then test OFDMA settings or Wi-Fi modes. Use a timer or enter a measured window. Beacon sends no test traffic in Lab.</p>
+      <p>Compare shared and separate channels, then test OFDMA settings or Wi-Fi modes. Time external traffic, enter a measured window or use the optional iPerf3 client. Live traffic needs review and Start.</p>
       <div class="row">${btn('labNew','New experiment','plus','primary')}${btn(all.length?'labResume':'open','Resume','folder')}${btn('labExample','Load simulated example','history')}</div>
     </section>`+
     (all.length?`<section class="panel lab-card"><div class="split"><h2>Experiments in this workspace</h2>${btn('open','Open workspace','folder')}</div>
@@ -54,13 +56,13 @@ function labSaveStatus() {
 function labPage() {
   const e=labExperiment()
   if (!e) return '<div class="lab">'+labHome()+'</div>'
-  if (labActive) return '<div class="lab">'+labTimer(e,labActive.run)+'</div>'
-  const tabs=[['plan','Plan'],['runs','Runs'],['compare','Compare']]
+  if (labActive) return '<div class="lab">'+(labActive.iperf?ipTimer(labActive):labTimer(e,labActive.run))+'</div>'
+  const tabs=[['plan','Plan'],['runs','Runs'],['iperf','iPerf3'],['compare','Compare']]
   return `<div class="lab">${heading(esc(e.name),`${labBadge(e)} ${esc(e.band)} GHz · ${e.runs.length} attempts · <span id="lab-saved">${labSaveStatus()}</span>`,
     btn('labHome','Experiments','folder')+btn('labDuplicate','Duplicate','plus')+btn('save','Save','save'))}
     <div class="split reviewnav"><div class="segmented">${tabs.map(([key,label])=>btn('labTab:'+key,label,'',labTab===key?'chosen':'',`aria-pressed="${labTab===key}"`)).join('')}</div>
       ${btn('labExport','Export','export')}</div>
-    ${labTab==='plan'?labPlan(e):labTab==='runs'?labRuns(e):labCompare(e)}
+    ${labTab==='plan'?labPlan(e):labTab==='runs'?labRuns(e):labTab==='iperf'?ipPage(e):labCompare(e)+ipSummary(e)}
   </div>`
 }
 function labNewDialog() {
@@ -98,7 +100,7 @@ function labRuns(e) {
   const r=e.runs.find(r=>r.id===labRunId) || e.runs.at(-1)
   return `<section class="panel lab-card">
     <div class="split"><h2>Run schedule</h2><small>${complete.size} of ${slots.length} completed</small></div>
-    <p>Confirm your criteria and configuration first. Use external traffic sources. Lab only times the run and records your evidence.</p>
+    <p>Use external traffic for timed and manual attempts. The iPerf3 tab records separate client tests and imports.</p>
     <div class="row">${select('lab-slot',slots,next?.id,'Planned repetition')}
       ${btn('labPrepare','Time a run','history','primary')}${btn('labExternal','Enter measured window','plus')}</div>
     </section>

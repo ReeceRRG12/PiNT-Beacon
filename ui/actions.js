@@ -207,8 +207,9 @@ async function perform(action, event) {
     return
   }
   if (working) return
-  if (labActive && !['labStop','labCancel','labNote','save','close'].includes(cmd))
+  if (labActive && !(labActive.iperf?['ipStop']:['labStop','labCancel','labNote','save','close']).includes(cmd))
     return toast('Stop or cancel the Lab run first. Scanning is paused.')
+  if (cmd.startsWith('ip')) return ipAction(cmd,arg)
   if (cmd.startsWith('lp')) return labPlanAction(cmd,arg)
   if (cmd.startsWith('lab')) return labAction(cmd,arg)
   if (!desktop && ['live','open','permission','updates','import','settingsOS','request'].includes(cmd)) return needApp()
@@ -340,10 +341,10 @@ document.addEventListener('mouseover',e=>{
   $('#chart')?.classList.toggle('focus',id!=null)
 })
 document.addEventListener('keydown',e=>{
-  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s'&&!working) {
+  if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s'&&!working && !labActive?.iperf) {
     e.preventDefault();save(e.shiftKey)
   }
-  if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working) dlg.querySelector('footer .primary')?.click()
+  if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise')) dlg.querySelector('footer .primary')?.click()
 })
 dlg.addEventListener('cancel',e=>{if (working) e.preventDefault()})
 window.addEventListener('resize',()=>{if ($('#chart')) plot(radios());$('.viewport')?.fit()})
@@ -361,7 +362,7 @@ async function start() {
     draw()
     await scanNow(false,true)
   } else useWorkspace(example())
-  if (prefs.updates && !prefs.lab) {
+  if (prefs.updates && !prefs.lab && !isDemo()) {
     try {
       const release=await api().check_updates()
       if (release && !working && !dlg.open) releaseDialog(release)

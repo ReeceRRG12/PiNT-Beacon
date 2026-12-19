@@ -11,7 +11,7 @@ function labId() {
 function labCopy(value) { return JSON.parse(JSON.stringify(value)) }
 
 function labAttempt(e,slot) {
-  const {runs,scenarios,schedule,baselineId,...settings}=e
+  const {runs,scenarios,schedule,baselineId,iperf,...settings}=e
   const scenario=scenarios.find(s=>s.id===slot.scenarioId)
   return {id:labId(),scenarioId:scenario.id,repetitionId:slot.id,round:slot.round,
     config:labCopy({...settings,scenario}),status:'warmup',startedAt:clock(),start:null,end:null,
@@ -19,6 +19,9 @@ function labAttempt(e,slot) {
     ofdmaUL:'unknown',ofdmaDL:'unknown',evidence:'',summaries:[],samples:[]}
 }
 function labRecover(experiments) {
+  for (const e of experiments) for (const group of e.iperf?.groups||[]) {
+    for (const entry of group.entries) if (entry.status==='running') entry.status='interrupted'
+  }
   for (const e of experiments) for (const run of e.runs) {
     if (['warmup','measuring'].includes(run.status)) run.status='interrupted'
   }

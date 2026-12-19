@@ -1,0 +1,19 @@
+{
+  "start": {
+    "version": "iperf 3.22.2",
+    "cookie": "fixture-reverse",
+    "connecting_to": {"host": "192.0.2.1", "port": 5202},
+    "timestamp": {"timesecs": 1767225600, "timemillisecs": 1767225600123},
+    "test_start": {"protocol": "TCP", "num_streams": 1, "reverse": 1, "duration": 4, "omit": 0, "bidir": 0, "interval": 1}
+  },
+  "intervals": [
+    {"sum": {"start": 0, "end": 1, "omitted": false, "sender": false, "bits_per_second": 65000000}},
+    {"sum": {"start": 1, "end": 2, "omitted": false, "sender": false, "bits_per_second": 90000000}},
+    {"sum": {"start": 2, "end": 3, "omitted": false, "sender": false, "bits_per_second": 80000000}},
+    {"sum": {"start": 3, "end": 4, "omitted": false, "sender": false, "bits_per_second": 85000000}}
+  ],
+  "end": {
+    "sum_sent": {"seconds": 4.001, "sender": false, "bits_per_second": 88000000, "retransmits": 7},
+    "sum_received": {"seconds": 4, "sender": false, "bits_per_second": 80000000}
+  }
+}

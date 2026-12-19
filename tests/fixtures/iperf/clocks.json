@@ -1,0 +1,4 @@
+[
+  {"clientId": "station-a", "startUtc": "2026-01-01T00:00:01Z", "uncertaintyMs": 2},
+  {"clientId": "station-b", "startUtc": "2026-01-01T00:00:11Z", "uncertaintyMs": 5}
+]

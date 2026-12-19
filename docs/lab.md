@@ -2,7 +2,7 @@
 
 Lab is a local workflow in PiNT Beacon for comparing controlled wireless experiments. It is available from v0.2.0.
 
-Open **Lab** in the desktop app. To start directly in Lab without the normal map scan, permission request or launch update check, run `python app.py --lab` from the project environment. On macOS you can also run the packaged executable inside `PiNT Beacon.app/Contents/MacOS/` with `--lab`. Lab works without an adapter or Wi-Fi permissions. You supply the external traffic and receiver measurements. Lab never starts OpenSpeedTest. The existing Survey speed test remains a separate, user-started operation.
+Open **Lab** in the desktop app. To start directly in Lab without the normal map scan, permission request or launch update check, run `python app.py --lab` from the project environment. On macOS you can also run the packaged executable inside `PiNT Beacon.app/Contents/MacOS/` with `--lab`. Lab works without an adapter or Wi-Fi permissions. Supply external traffic for **Runs**, or use the [optional iPerf3 tab in v0.3](iperf3.md) for local client tests, imports and clock-checked comparisons. The existing Survey OpenSpeedTest remains a separate, user-started operation.
 
 ## Set up a comparison
 

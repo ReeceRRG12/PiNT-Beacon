@@ -1,5 +1,5 @@
-// Each WLAN-001 plan covers a single band. The laptop is a passive observer,
-// separate from every external client in these two groups.
+// Each WLAN-001 plan covers a single band. The observer in timed runs
+// is separate from the test clients. iPerf3 can designate this laptop as one.
 const labModes = {standard:'Channel comparison', ofdma:'OFDMA comparison', wifi:'Wi-Fi mode comparison'}
 
 function labNew(kind='standard',band='5',pilot=false) {
@@ -87,7 +87,8 @@ function labSchedule(e) {
 }
 
 function labDuplicate(e) {
-  const copy=labCopy({...e,runs:[],schedule:[]})
+  const {iperf,...plan}=e
+  const copy=labCopy({...plan,runs:[],schedule:[]})
   copy.id=labId()
   copy.name=e.name+' · copy'
   for (const ap of copy.aps) {
@@ -127,7 +128,7 @@ function labPlan(e) {
       <p>Verify spare wired capacity before measuring. Record positions, background activity and any changes.</p>
       ${facts([['Layout',e.layout],['Background',e.background],['Wired (Mbps)',e.wiredMbps],['Headroom check',e.headroom]])}
     </details>
-    ${e.runs.length?'<p>Criteria are locked. Edits apply to future runs. Duplicate to start a fresh comparison.</p>':''}
+    ${e.runs.length || e.iperf?.groups.length?'<p>Criteria are locked. Edits apply to future runs. Duplicate to start a fresh comparison.</p>':''}
   </section>
   <section class="panel lab-card">
     <div class="split"><h2>Scenarios <span>${e.scenarios.length}</span></h2>
@@ -160,9 +161,10 @@ function labPlanDialog(e,kind,index) {
   let title,body,canRemove=false
   if (kind==='Method') {
     title='Experiment method'
-    body=name+(e.runs.length?'<p>Hypothesis, criteria and band are locked after the first run.</p>':
+    const locked=e.runs.length || e.iperf?.groups.length
+    body=name+(locked?'<p>Hypothesis, criteria and band are locked after the first run.</p>':
       choice('band','Band',[['5','5 GHz'],['2.4','2.4 GHz']])+'<p>Changing band remaps the template channels and Wi-Fi modes. Check custom settings before testing.</p>')+
-      '<div class="formgrid">'+area('hypothesis','Hypothesis',e.runs.length)+area('criteria','Success criteria',e.runs.length)+
+      '<div class="formgrid">'+area('hypothesis','Hypothesis',locked)+area('criteria','Success criteria',locked)+
       area('layout','Layout and wired server')+area('background','Background activity')+
       field('wiredMbps','Wired link capacity (Mbps)','type="number" min="0.001" step="any"')+
       field('headroom','How did you verify wired headroom?')+'</div>'

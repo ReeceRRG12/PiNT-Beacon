@@ -1,0 +1,18 @@
+{
+  "start": {
+    "version": "iperf 3.16",
+    "cookie": "fixture-udp",
+    "connecting_to": {"host": "192.0.2.1", "port": 5201},
+    "timestamp": {"timesecs": 1767225600},
+    "test_start": {"protocol": "UDP", "num_streams": 1, "reverse": 0, "duration": 2, "omit": 0, "blksize": 1000, "target_bitrate": 20000000}
+  },
+  "intervals": [
+    {"sum": {"start": 0, "end": 1, "omitted": false, "sender": true, "bits_per_second": 20000000, "packets": 2500}},
+    {"sum": {"start": 1, "end": 2, "omitted": false, "sender": true, "bits_per_second": 20000000, "packets": 2500}}
+  ],
+  "end": {
+    "sum": {"seconds": 2, "sender": true, "bits_per_second": 20000000, "jitter_ms": 0.432, "packets": 5000, "lost_packets": 250, "lost_percent": 5},
+    "sum_sent": {"seconds": 2, "sender": true, "bits_per_second": 20000000, "jitter_ms": 0, "packets": 5000, "lost_packets": 0, "lost_percent": 0},
+    "sum_received": {"seconds": 2, "sender": false, "bits_per_second": 19000000, "jitter_ms": 0.432, "packets": 5000, "lost_packets": 250, "lost_percent": 5}
+  }
+}

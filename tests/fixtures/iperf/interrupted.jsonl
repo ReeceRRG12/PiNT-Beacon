@@ -1,0 +1,3 @@
+{"event":"start","data":{"version":"iperf 3.17.1","cookie":"fixture-stream","connecting_to":{"host":"192.0.2.1","port":5201},"test_start":{"protocol":"TCP","num_streams":1,"reverse":1,"duration":4,"omit":1}}}
+{"event":"interval","data":{"sum":{"start":0,"end":1,"omitted":true,"sender":false,"bits_per_second":2000000}}}
+{"event":"interval","data":{"sum":{"start":0,"end":1,"omitted":false,"sender":false,"bits_per_second":90000000}}}
