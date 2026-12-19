@@ -1,0 +1,166 @@
+// Only the evidence below lives in the document. A clock and polling handles
+// belong to this window and can only be created by an explicit start.
+let labActive=null
+function labId() {
+  // Some embedded web views lack randomUUID on an in-memory page.
+  const bytes=crypto.getRandomValues(new Uint8Array(16))
+  bytes[6]=(bytes[6]&15)|64
+  bytes[8]=(bytes[8]&63)|128
+  return Array.from(bytes,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('')
+}
+function labCopy(value) { return JSON.parse(JSON.stringify(value)) }
+
+function labAttempt(e,slot) {
+  const {runs,scenarios,schedule,baselineId,...settings}=e
+  const scenario=scenarios.find(s=>s.id===slot.scenarioId)
+  return {id:labId(),scenarioId:scenario.id,repetitionId:slot.id,round:slot.round,
+    config:labCopy({...settings,scenario}),status:'warmup',startedAt:clock(),start:null,end:null,
+    elapsed:0,exclusion:'',notes:[],observations:[],observer:[],scanPause:0,
+    ofdmaUL:'unknown',ofdmaDL:'unknown',evidence:'',summaries:[],samples:[]}
+}
+function labRecover(experiments) {
+  for (const e of experiments) for (const run of e.runs) {
+    if (['warmup','measuring'].includes(run.status)) run.status='interrupted'
+  }
+}
+function labExternalRun(e,slot,start,end) {
+  const first=Date.parse(start), last=Date.parse(end)
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last<=first)
+    throw Error('Enter a measured end after the start, both in UTC.')
+  const run=labAttempt(e,slot)
+  return {...run,status:'completed',external:true,startedAt:null,
+    start:new Date(first).toISOString(),end:new Date(last).toISOString(),elapsed:(last-first)/1000}
+}
+function labExample() {
+  const e=labNew('standard','5',false)
+  e.simulated=true
+  e.name='WLAN-001 · Shared and separate channels'
+  e.repetitions=2
+  e.schedule=labSchedule(e)
+  e.wiredMbps=1000
+  e.layout='Fixed APs and clients in two groups. One wired server.'
+  e.background='No other traffic in this simulation.'
+  e.criteria='Compare the measured receiver totals for the two channel plans.'
+  const epoch=Date.UTC(2026,0,1,10)
+  for (const [i,values] of [[0,[80,90]],[1,[100,100]],[2,[]]]) {
+    const sid=e.scenarios[i===1?5:4].id
+    const slot=e.schedule.find(s=>s.scenarioId===sid && s.round===(i===2?2:1))
+    const time=epoch+i*180000
+    const run=labExternalRun(e,slot,new Date(time).toISOString(),new Date(time+120000).toISOString())
+    run.summaries=values.map((value,j)=>({clientId:e.clients[j].id,metric:'receiver',
+      value,unit:'Mbps',source:'sim-receiver-'+(j+1),start:run.start,end:run.end,time:null}))
+    e.runs.push(run)
+  }
+  return e
+}
+
+function labLinkChanges(run) {
+  const known={}, changes=[]
+  for (const row of run.observer) {
+    for (const key of ['bssid','channel','interface','band','status']) {
+      if (row[key]==null) continue
+      if (known[key]!=null && known[key]!==row[key])
+        changes.push({time:row.time,key,from:known[key],to:row[key]})
+      known[key]=row[key]
+    }
+  }
+  return changes
+}
+async function labObserve(session) {
+  if (session.reading || session!==labActive) return
+  session.reading=true
+  let row
+  try { row=await api().connection(false) }
+  catch { row={status:'unavailable'} }
+  session.reading=false
+  if (session!==labActive) return
+  const {status,interface:adapter,bssid,channel,band,rssi}=row
+  session.run.observer.push({time:clock(),status:status||'unavailable',interface:adapter??null,
+    bssid:bssid??null,channel:channel??null,band:band??null,rssi:rssi??null})
+  const field=$('#lab-observer')
+  if (field) field.textContent=labObserverStatus(session.run)
+}
+function labObserverStatus(run) {
+  const last=run.observer.at(-1)
+  if (!last && run.observe && !labActive) return 'No observer reading available'
+  if (!last) return run.observe?'Waiting for the observer laptop…':'Observer readings off'
+  return 'Observer laptop · '+[last.status,last.interface,last.bssid||'BSSID unavailable',
+    last.channel && 'Ch '+last.channel,last.band && last.band+' GHz',last.rssi!=null && last.rssi+' dBm',
+    labLinkChanges(run).length+' changes'].filter(Boolean).join(' · ')
+}
+
+// Derive both phases from a single monotonic origin, including delayed ticks.
+// UTC timestamps anchor the window, even if the wall clock changes mid-run.
+function labAdvance(run,seconds,stop=false) {
+  const t=Math.max(0,seconds-run.config.warmup)
+  if (seconds<run.config.warmup) return false
+  const start=Date.parse(run.startedAt)+run.config.warmup*1000
+  run.start=new Date(start).toISOString()
+  run.status='measuring'
+  run.elapsed=Math.min(run.config.duration,Math.floor(t*1000)/1000)
+  if (!stop && t<run.config.duration) return false
+  run.end=new Date(start+Math.round(run.elapsed*1000)).toISOString()
+  return true
+}
+function labTick(finish='') {
+  const session=labActive
+  if (!session) return
+  const {run,origin}=session
+  const seconds=(performance.now()-origin)/1000
+  const phase=run.status
+  const done=labAdvance(run,seconds,!!finish)
+  if (done || finish) {
+    clearInterval(session.timer)
+    clearInterval(session.poll)
+    run.status=finish==='cancel' || !run.elapsed?'cancelled':'completed'
+    const draft=$('#lab-note').value.trim()
+    if (draft) run.notes.push({time:clock(),text:draft})
+    labActive=null
+    setIntervalSeconds(run.scanPause)
+    labCommit('runs')
+    return
+  }
+  if (phase!==run.status || seconds-session.checkpoint>=10) {
+    session.checkpoint=seconds
+    changed()
+  }
+  const warming=run.status==='warmup'
+  const target=warming?run.config.warmup:run.config.duration
+  const elapsed=warming?seconds:run.elapsed
+  $('#lab-phase').textContent=warming?'Warm-up':'Measuring'
+  $('#lab-remaining').textContent=Math.ceil(target-elapsed)+' s left'
+  $('#lab-progress').value=elapsed/target
+  $('[data-action=labStop]').disabled=warming
+}
+async function labStart(e,slot,observe) {
+  if (refreshing) throw Error('A scan is still in progress. Wait for it to finish before starting.')
+  const run=labAttempt(e,slot)
+  run.scanPause=interval
+  run.observe=desktop && !e.simulated && observe
+  busy('Preparing run','Save the workspace first so an interrupted run can be recovered.',false)
+  try {
+    if (desktop && !saved) {
+      await save()
+      if (!saved) return
+    }
+    e.runs.push(run)
+    // Persist the pending attempt before arming any timers or device reads.
+    await changed()
+    if (desktop && dirty) {
+      e.runs.pop()
+      return
+    }
+  } finally { endBusy() }
+  setIntervalSeconds(0)
+  run.startedAt=clock()
+  labActive={run,origin:performance.now(),checkpoint:-10}
+  labSelectRun(run)
+  draw()
+  window.scrollTo(0,0)
+  labActive.timer=setInterval(()=>labTick(),200)
+  if (run.observe) {
+    labObserve(labActive)
+    labActive.poll=setInterval(()=>labObserve(labActive),2000)
+  }
+  labTick()
+}

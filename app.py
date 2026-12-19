@@ -17,7 +17,8 @@ UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
-    scripts = ["radio", "demo", "core", "map", "survey", "review", "actions"]
+    scripts = ["radio", "demo", "core", "map", "survey", "review",
+               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
     return (page.replace("/*CSS*/", (UI / "style.css").read_text(encoding="utf-8"))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
@@ -53,7 +54,8 @@ def pick(title, extensions, name=None):
 
 
 class Desktop:
-    def __init__(self, smoke=False, live_map=True):
+    def __init__(self, smoke=False, live_map=True, lab=False):
+        self._lab = lab
         self._live_map = live_map and not smoke
         self._smoke = smoke
         self._path = None
@@ -65,7 +67,7 @@ class Desktop:
 
     def preferences(self):
         return {**({} if self._smoke else preferences.load()),
-                "updates": not self._smoke and updates.preference().exists(),
+                "updates": not self._smoke and updates.preference().exists(), "lab": self._lab,
                 "platform": sys.platform, "liveMap": self._live_map}
 
     def save_preferences(self, values):
@@ -121,6 +123,32 @@ class Desktop:
     def speed(self, target):
         self._cancel.clear()
         return throughput.measure(target, self.connection, self._cancel)
+
+    def lab_csv(self):
+        with self._files:
+            path = pick("Lab results", ["csv"])
+            if not path:
+                return None
+            if path.suffix.lower() != ".csv":
+                raise ValueError("Choose a CSV file.")
+            limit = 8 * 1024 * 1024
+            with path.open("rb") as stream:
+                data = stream.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError("Choose a CSV file up to 8 MiB.")
+            return data.decode("utf-8-sig")
+
+    def lab_export(self, kind, contents, simulated):
+        formats = {"csv": "Lab results", "html": "Lab report", "sample": "Lab sample"}
+        suffix = "html" if kind == "html" else "csv"
+        with self._files:
+            title = formats[kind]
+            name = ("SIMULATED - " if simulated else "") + title + "." + suffix
+            path = pick(title, [suffix], name)
+            if not path:
+                return False
+            workspace.atomic(path, contents.encode("utf-8"))
+            return True
 
     def import_plan(self, page):
         with self._files:
@@ -180,13 +208,14 @@ def main():
     launch.add_argument("--smoke", action="store_true", help="Check the desktop demo and exit")
     launch.add_argument("--live-map", dest="demo", action="store_false", help="Open the live map (default)")
     launch.add_argument("--demo", action="store_true", help="Start with example data without using Wi-Fi")
+    launch.add_argument("--lab", action="store_true", help="Start in Lab without a scan or a permission request")
     parser.set_defaults(demo=False)
     args = parser.parse_args()
     if args.preview:
         args.preview.write_text(render(False), encoding="utf-8")
         return
     webview.settings["ALLOW_FILE_URLS"] = False
-    window = webview.create_window("PiNT Beacon", html=render(), js_api=Desktop(args.smoke, not args.demo), width=1370,
+    window = webview.create_window("PiNT Beacon", html=render(), js_api=Desktop(args.smoke, not args.demo, args.lab), width=1370,
                                    height=920, min_size=(940, 675), text_select=True,
                                    background_color="#0b1018", hidden=args.smoke, confirm_close=not args.smoke,
                                    localization={"global.quitConfirmation": "Close PiNT Beacon? Any unsaved changes will be lost."})

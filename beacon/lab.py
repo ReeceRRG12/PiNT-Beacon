@@ -1,0 +1,165 @@
+"""Validation for the optional, independently versioned Lab workspace section."""
+from datetime import datetime
+import math
+import re
+
+
+_UNITS = {"receiver": "Mbps", "latency": "ms", "p95": "ms",
+          "loss": "%", "retry": "%", "utilisation": "%"}
+
+
+def _require(ok):
+    if not ok:
+        raise ValueError("Invalid or incompatible Beacon Lab data.")
+
+
+def _texts(obj, names):
+    _require(isinstance(obj, dict) and all(isinstance(obj.get(k), str) for k in names.split()))
+
+
+def _number(x):
+    return type(x) in (int, float) and math.isfinite(x)
+
+
+def _integer(x, low, high):
+    _require(type(x) is int and low <= x <= high)
+
+
+def _timestamp(value):
+    _require(isinstance(value, str) and value.endswith("Z"))
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _list(obj, key):
+    rows = obj[key]
+    _require(isinstance(rows, list) and all(isinstance(r, dict) for r in rows))
+    return rows
+
+
+def _index(obj, key):
+    rows = _list(obj, key)
+    for row in rows:
+        _require(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", row["id"]))
+    by_id = {row["id"]: row for row in rows}
+    _require(len(by_id) == len(rows))
+    return by_id
+
+
+def _scenario(s):
+    _texts(s, "name wifiMode profile offered direction")
+    _require(s["ofdma"] in ("on", "off", "unknown"))
+    for group in ("A", "B"):
+        _integer(s["channel" + group], 1, 233)
+        _require(s["load" + group] in ("loaded", "idle", "off"))
+
+
+def _settings(e):
+    _texts(e, "name hypothesis criteria layout background headroom seed")
+    _require(e["mode"] in ("standard", "ofdma", "wifi") and e["band"] in ("5", "2.4"))
+    _require(e["order"] in ("counterbalanced", "shuffled") and type(e["simulated"]) is bool)
+    _integer(e["repetitions"], 1, 100)
+    _integer(e["warmup"], 0, 86400)
+    _integer(e["duration"], 1, 86400)
+    _require(e["wiredMbps"] is None or _number(e["wiredMbps"]) and e["wiredMbps"] > 0)
+    aps = _index(e, "aps")
+    _require(len(aps) == 2)
+    for ap in aps.values():
+        _texts(ap, "name model firmware ssid bssid position power")
+        _integer(ap["width"], 1, 320)
+    clients = _index(e, "clients")
+    for client in clients.values():
+        _texts(client, "name apId model os position")
+    _require({c["apId"] for c in clients.values()} == set(aps))
+    return clients
+
+
+def _measurements(run, clients):
+    for key in ("samples", "summaries"):
+        seen = set()
+        for row in _list(run, key):
+            _require(run["status"] == "completed" and row["clientId"] in clients)
+            _texts(row, "metric source unit")
+            _require(0 < len(row["source"].strip()) <= 256 and _UNITS[row["metric"]] == row["unit"])
+            value = row["value"]
+            _require(value is None or _number(value) and value >= 0 and (row["unit"] != "%" or value <= 100))
+            subject = clients[row["clientId"]]["apId"] if row["metric"] == "utilisation" else row["clientId"]
+            identity = (subject, row["metric"])
+            if not run["config"]["simulated"]:
+                _require(not re.match(r"SIMULATED\b", row["source"].strip(), re.I))
+
+            start, end, time = row["start"], row["end"], row["time"]
+            if key == "samples":
+                if time is not None:
+                    _require(start is None and end is None)
+                    first = last = _timestamp(time)
+                else:
+                    first, last = _timestamp(start), _timestamp(end)
+                    _require(first < last)
+                _require(_timestamp(run["start"]) <= first <= last <= _timestamp(run["end"]))
+                identity += (row["source"], first, last)
+            else:
+                _require(time is None and ((start is None and end is None) or
+                                           (start == run["start"] and end == run["end"])))
+            _require(identity not in seen)
+            seen.add(identity)
+
+
+def _run(run, e, schedule):
+    slot = schedule[run["repetitionId"]]
+    _require(run["scenarioId"] == slot["scenarioId"] and run["round"] == slot["round"])
+    config = run["config"]
+    clients = _settings(config)
+    _require(all(e[k] == config[k] for k in ("id", "simulated", "criteria", "hypothesis", "band", "mode")))
+    _scenario(config["scenario"])
+    _require(config["scenario"]["id"] == run["scenarioId"])
+    _require(run["status"] in ("warmup", "measuring", "completed", "cancelled", "interrupted"))
+    _require(_number(run["elapsed"]) and run["elapsed"] >= 0)
+    _require(_number(run["scanPause"]) and run["scanPause"] >= 0)
+    for key in ("startedAt", "start", "end"):
+        if run[key] is not None:
+            _timestamp(run[key])
+    if run["status"] == "completed":
+        seconds = (_timestamp(run["end"]) - _timestamp(run["start"])).total_seconds()
+        _require(seconds > 0 and abs(seconds - run["elapsed"]) < .002)
+    _texts(run, "exclusion evidence")
+    for k in ("ofdmaUL", "ofdmaDL"):
+        _require(run[k] in ("yes", "no", "unknown"))
+        _require(run[k] == "unknown" or run["evidence"].strip())
+    for note in _list(run, "notes"):
+        _texts(note, "text")
+        _timestamp(note["time"])
+    for entry in _list(run, "observations"):
+        _require(entry["clientId"] in clients)
+        _texts(entry, "bssid")
+    for row in _list(run, "observer"):
+        _require(not e["simulated"])
+        _timestamp(row["time"])
+        _texts(row, "status")
+        for key in ("interface", "band", "bssid"):
+            _require(row[key] is None or isinstance(row[key], str))
+        for key in ("channel", "rssi"):
+            _require(row[key] is None or _number(row[key]))
+    _measurements(run, clients)
+
+
+def validate(section, demo):
+    try:
+        _integer(section["version"], 1, 1)
+        for e in _index(section, "experiments").values():
+            _settings(e)
+            _require(not demo or e["simulated"])
+            scenarios = _index(e, "scenarios")
+            _require(e["baselineId"] in scenarios)
+            for s in scenarios.values():
+                _scenario(s)
+            schedule = _index(e, "schedule")
+            pairs = set()
+            for slot in schedule.values():
+                _require(slot["scenarioId"] in scenarios)
+                _integer(slot["round"], 1, e["repetitions"])
+                pairs.add((slot["scenarioId"], slot["round"]))
+            _require(len(pairs) == len(schedule) == len(scenarios) * e["repetitions"])
+            for run in _index(e, "runs").values():
+                _run(run, e, schedule)
+    except (KeyError, TypeError, OverflowError, AttributeError, ValueError) as exc:
+        raise ValueError("Invalid or incompatible Beacon Lab data.") from exc

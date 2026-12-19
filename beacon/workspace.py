@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from . import lab
+
 MAX_SIZE = 96 * 1024 * 1024
 
 
@@ -48,6 +50,10 @@ def validate(doc):
     for s in doc["scans"]:
         require(isinstance(s.get("time"), str) and isinstance(s.get("radios"), list))
         require(all(isinstance(r, dict) for r in s["radios"]))
+    # Legacy workspaces remain byte-for-byte untouched on open. The extension
+    # is only added when the first experiment is created.
+    if "lab" in doc:
+        lab.validate(doc["lab"], doc["mode"] == "demo")
     return doc
 
 

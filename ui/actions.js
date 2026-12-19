@@ -75,7 +75,7 @@ async function download() {
 let refreshing=false
 let timedScans=[]
 function mayRefresh() {
-  return interval>0 && !working && !dlg.open && page==='map' &&
+  return !labActive && interval>0 && !working && !dlg.open && page==='map' &&
     (!doc.scans.length || scanIndex===doc.scans.length-1)
 }
 function setIntervalSeconds(seconds) {
@@ -88,6 +88,7 @@ function setIntervalSeconds(seconds) {
 function useWorkspace(next, opened=false, startOnMap=false) {
   generation++
   doc=next
+  labReset(opened)
   saved=opened; dirty=false; revision=0; error=''; search=''
   timedScans=[];radioColours.clear()
   planId=doc.plans[0]?.id; zoom=1; duration=prefs.duration
@@ -96,16 +97,19 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   link=isDemo()?recent().link:{}
   band=preferredBand(recent())
   page=startOnMap || isDemo() || opened && recent()?'map':'survey'
+  if (opened && doc.lab?.experiments.length) page='lab'
   reviewTab='checks'
   clearInterval(pollTimer)
   // Opening evidence for review must never start writing to that file.
   setIntervalSeconds(!opened && !isDemo()?15:0)
   dlg.close()
   draw()
-  if (!isDemo()) {
-    if (!startOnMap) refresh().catch(failure)
-    pollTimer=setInterval(()=>{if (page==='survey' && !dlg.open) refresh().catch(failure)},2000)
-  }
+  if (!isDemo() && !opened && !startOnMap) pollSurvey()
+}
+function pollSurvey() {
+  refresh().catch(failure)
+  clearInterval(pollTimer)
+  pollTimer=setInterval(()=>{if (page==='survey' && !dlg.open) refresh().catch(failure)},2000)
 }
 function addSnapshot(snapshot, timed) {
   if (timed) {
@@ -132,6 +136,7 @@ function redrawAfterScan() {
   $('#beacons').scrollLeft=left
 }
 async function scanNow(auto=false, requestAccess=false) {
+  if (labActive) return toast('Scanning is paused during a Lab run.')
   if (working || refreshing) return
   const workspaceId=generation, schedule=timer
   const stale=()=>workspaceId!==generation || (auto && (timer!==schedule || !mayRefresh()))
@@ -202,6 +207,10 @@ async function perform(action, event) {
     return
   }
   if (working) return
+  if (labActive && !['labStop','labCancel','labNote','save','close'].includes(cmd))
+    return toast('Stop or cancel the Lab run first. Scanning is paused.')
+  if (cmd.startsWith('lp')) return labPlanAction(cmd,arg)
+  if (cmd.startsWith('lab')) return labAction(cmd,arg)
   if (!desktop && ['live','open','permission','updates','import','settingsOS','request'].includes(cmd)) return needApp()
   if (['live','open','demo'].includes(cmd)) {
     await saveQueue
@@ -210,7 +219,7 @@ async function perform(action, event) {
   const m=measure(arg)
   switch(cmd) {
     case 'close': dlg.close();break
-    case 'page': page=arg;draw();window.scrollTo(0,0);if(page==='survey'&&!isDemo()) await refresh();break
+    case 'page': page=arg;draw();window.scrollTo(0,0);if(page==='survey'&&!isDemo()) pollSurvey();break
     case 'band': band=arg;search='';draw();break
     case 'sort': descending=sortBy===arg?!descending:false;sortBy=arg;drawMap();break
     case 'radio': radioDetails(+arg);break
@@ -341,13 +350,18 @@ window.addEventListener('resize',()=>{if ($('#chart')) plot(radios());$('.viewpo
 async function start() {
   prefs={...defaults,...(desktop?await api().preferences():{})}
   document.documentElement.dataset.theme=prefs.theme
-  if (desktop && prefs.liveMap) {
+  if (desktop && prefs.lab) {
+    useWorkspace(blank('Lab'),false,true)
+    setIntervalSeconds(0)
+    page='lab'
+    draw()
+  } else if (desktop && prefs.liveMap) {
     useWorkspace(blank('Nearby Wi-Fi'))
     page='map'
     draw()
     await scanNow(false,true)
   } else useWorkspace(example())
-  if (prefs.updates) {
+  if (prefs.updates && !prefs.lab) {
     try {
       const release=await api().check_updates()
       if (release && !working && !dlg.open) releaseDialog(release)

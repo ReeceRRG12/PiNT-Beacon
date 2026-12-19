@@ -2,7 +2,7 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[v0.1.2 · New Beacon icon](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.1.2)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.2/PiNT-Beacon-0.1.2-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.2/PiNT-Beacon-0.1.2-Windows-AMD64.exe)
+**[v0.2.0 · Lab Mode](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.2.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.2.0/PiNT-Beacon-0.2.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.2.0/PiNT-Beacon-0.2.0-Windows-AMD64.exe)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
@@ -24,6 +24,10 @@ Early access testing included live Wi-Fi on an Apple Silicon Mac and simulated s
 Open **PiNT Beacon** to start a fresh live frequency map. The first scan starts immediately. The map then refreshes every 15 seconds. Choose **Manual** in the toolbar to pause active scans or select a 30 or 60 second interval. Scans can briefly disrupt Wi-Fi traffic.
 
 To explore the app offline, launch it with `--demo` or choose **Load demo** from the folder menu. Demo surveys and reports are marked. You can also build a standalone `dist/Preview.html` from source. This preview uses simulated data, keeps settings for the current session and needs the desktop app for live work and full file support.
+
+## Lab Mode
+
+Choose **Lab** to plan WLAN-001 experiments, time external workloads, import receiver measurements and compare results. Use `python app.py --lab` for a start without a scan or Wi-Fi permission request. **Load simulated example** works without accessories. See the [Lab guide and five-minute check](docs/lab.md) for the pilot, templates, CSV format, comparison method and printable exports.
 
 ## Personal settings
 
@@ -76,7 +80,7 @@ The editable starting points are −67 dBm for signal and secondary coverage and
 
 ## Data, sharing and updates
 
-`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. Keep a backup before a long survey. Opening a live document starts associated-link polling. Demo readings remain separate.
+`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. Keep a backup before a long survey. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
 
 - **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
@@ -111,6 +115,11 @@ Using the project environment on the target OS, run the following commands. The 
 python -m pip install -r requirements-build.txt
 python -m unittest discover -s tests -v
 node tests/analysis.cjs
+node tests/lab_plan.cjs
+node tests/lab_run.cjs
+node tests/lab_compare.cjs
+node tests/lab_io.cjs
+python tests/lab_smoke.py
 python tests/desktop_smoke.py
 python tests/live_map_smoke.py
 python package.py

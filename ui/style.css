@@ -243,3 +243,31 @@ pre{background:var(--inset);line-height:1.7;border-radius:8px;padding:12px;white
  .heading .row{gap:6px}
  .heading button,.heading .primary{padding:0 10px}
 }
+
+/* Lab shares the survey panels, theme colours and native form controls. */
+.lab{overflow-wrap:anywhere}
+.lab .row,.lab .split{flex-wrap:wrap}
+.lab .split>*,.lab .row>*{min-width:0;max-width:100%}
+.lab-card{padding:22px 24px}
+.lab-welcome{max-width:730px;margin:5vh auto 32px;padding:32px}
+.lab-welcome p{max-width:65ch;margin:14px 0 26px;font-size:15px}
+.lab-item{padding:16px 0;border-top:1px solid var(--edge);margin-top:14px}
+.lab-item>div{flex:1}
+.lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:0 14px}
+.lab-grid label{margin:7px 0;min-width:0}
+.lab-grid select{max-width:100%}
+.lab-scroll{overflow:auto;max-width:100%;margin:14px 0 0}
+.lab-scroll:focus-visible{outline:2px solid var(--mint)}
+.lab-scroll td,.lab-scroll th{padding:6px 12px}
+#lab-remaining{font-size:32px;color:var(--mint)}
+#lab-slot,#lab-run{max-width:min(100%,480px)}
+@media(max-width:1060px){
+ nav{gap:10px}nav svg{display:none}
+ .tools{gap:8px}
+}
+@media(max-width:650px){
+ .lab-card{padding:16px}
+ .lab .row{gap:8px}
+ .lab .row button{padding:0 10px}
+ .lab .segmented button{padding:0 8px}
+}
