@@ -94,6 +94,11 @@ class Receiver:
                 self._ticket = self._port = self._worker = None
                 raise
 
+    def _stream_error(self, message):
+        # A failed stop or release must not hide an earlier loss of samples.
+        with self._data:
+            self._error = f"{self._error} {message}" if self._error else message
+
     def _receive(self):
         port, decoder = self._port, self._decoder
         deadline = time.monotonic() + self._timeout
@@ -121,10 +126,10 @@ class Receiver:
                         elif not self._error:
                             self._queue.extend(events)
             if decoder.end[0] or not stopping:
-                self._error = f"Unexpected spectrum end (status {decoder.end[0]})."
+                self._stream_error(f"Unexpected spectrum end (status {decoder.end[0]}).")
             device.release(port)
         except Exception as exc:
-            self._error = f"Receiver disconnected or stream interrupted. {exc}"
+            self._stream_error(f"Receiver disconnected or stream interrupted. {exc}")
         finally:
             port.close()
 

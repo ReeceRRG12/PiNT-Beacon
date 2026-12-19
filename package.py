@@ -67,6 +67,13 @@ def check_runtime(root):
                 raise RuntimeError(f"Bundled UI differs from {source.name}")
 
 
+def mac_versions(version):
+    """Keep the release number numeric and encode beta builds in CFBundleVersion."""
+    base, beta, number = version.partition("-beta.")
+    return {"CFBundleShortVersionString": base,
+            "CFBundleVersion": f"{base}b{number}" if beta else base}
+
+
 def mac_bundle(staging, archive):
     from PyInstaller.utils.osx import macosx_version_min
     from beacon.macos import prepare
@@ -83,7 +90,7 @@ def mac_bundle(staging, archive):
     print(f"Minimum macOS version from bundled binaries: {target}")
     info = contents / "Info.plist"
     settings = plistlib.loads(info.read_bytes())
-    settings.update(CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION,
+    settings.update(**mac_versions(VERSION),
                     LSMinimumSystemVersion=target, NSHighResolutionCapable=True,
                     NSLocalNetworkUsageDescription="Run throughput tests against a local server you choose.")
     info.write_bytes(plistlib.dumps(settings))
@@ -116,7 +123,8 @@ def add_documents(archive, *, windows):
 def mac_image(app, image):
     """Create a compressed, read-only image from a copy of a signed app."""
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    if info.get("CFBundleIdentifier") != IDENTIFIER or info.get("CFBundleShortVersionString") != VERSION:
+    expected = {"CFBundleIdentifier": IDENTIFIER, **mac_versions(VERSION)}
+    if any(info.get(key) != value for key, value in expected.items()):
         raise RuntimeError("The application does not match this PiNT Beacon release.")
     verify = ["/usr/bin/codesign", "--verify", "--deep", "--strict"]
     subprocess.run([*verify, app], check=True)

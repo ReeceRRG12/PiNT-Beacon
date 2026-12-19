@@ -1,4 +1,5 @@
 """In-memory exercise of the real command, stream and teardown state machine."""
+import threading
 import time
 import unittest
 
@@ -39,6 +40,31 @@ class Cable(FakePort):
 
     def close(self):
         self.closed = True
+
+
+class FloodCable(Cable):
+    """Feed a full reader queue before the consumer makes its first poll."""
+
+    def __init__(self, fail_stop):
+        super().__init__("flood")
+        self.fail_stop = fail_stop
+        self.stops = 0
+        self.finished = threading.Event()
+
+    def write(self, data):
+        if data == b"\n":
+            self.stops += 1
+            if self.fail_stop:
+                raise OSError("Unplugged during stop")
+        n = super().write(data)
+        if data.startswith(b"SPEC "):
+            for i in range(514):
+                self.pending.extend(packet(i, i * 32768, bins=1024, span=4096))
+        return n
+
+    def close(self):
+        super().close()
+        self.finished.set()
 
 
 class Transport(unittest.TestCase):
@@ -89,6 +115,37 @@ class Transport(unittest.TestCase):
             self.assertTrue(self.usb.stop(ticket)["error"])
             self.assertTrue(self.port.closed)
             self.assertNotIn("RELEASE", self.port.commands)
+
+    def test_stalled_consumer_preserves_prefix_and_reports_loss_even_if_stop_fails(self):
+        for unplug in (False, True):
+            with self.subTest(unplug=unplug):
+                self.port = FloodCable(unplug)
+                ticket = self.connect()["ticket"]
+                self.usb.start(ticket, 36, 1024, -1)
+                self.assertTrue(self.port.finished.wait(5))
+                first = self.usb.read(ticket)
+                self.assertEqual(len(first["events"]), 256)
+                self.assertFalse(first["ended"])
+                result = self.usb.stop(ticket)
+                self.assertTrue(result["ended"])
+                self.assertIn("queue full", result["error"])
+                self.assertIn("Tail samples lost", result["error"])
+                self.assertEqual(self.port.stops, 1)
+                if unplug:
+                    self.assertIn("Unplugged during stop", result["error"])
+                    self.assertNotIn("RELEASE", self.port.commands)
+                else:
+                    self.assertEqual(self.port.commands[-1], "RELEASE")
+                # 512 frames and 511 gaps fit. The next gap/frame pair would
+                # exceed the 1,024-event budget, so neither half is retained.
+                events = first["events"] + result["events"]
+                self.assertEqual([e["seq"] for e in events], list(range(1023)))
+                self.assertEqual([e["wireSeq"] for e in events[::2]], list(range(512)))
+                self.assertTrue(all(e["type"] == "gap" for e in events[1::2]))
+                self.assertTrue(all(e["origin"] == "physical" and e["receiver"] == "C5-fixture-a"
+                                    for e in events))
+                with self.assertRaises(ValueError):
+                    self.usb.read(ticket)
 
     def test_missing_changed_and_forged_ports(self):
         choice, = self.usb.choices()

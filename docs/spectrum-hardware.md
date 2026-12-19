@@ -10,7 +10,7 @@ The desktop uses pySerial 3.5 under the [three-clause BSD licence](../THIRD_PART
 
 ## Connect and capture
 
-1. Start the desktop app with `python app.py --training` in the project environment to skip the normal Wi-Fi scan. Connect one prepared board directly with a USB-C data cable.
+1. [Launch Beacon with `--training`](spectrum.md#launch-training) to skip the normal Wi-Fi scan. Connect one prepared board directly with a USB-C data cable.
 2. Choose **Spectrum → USB receiver → List USB ports**. Listing filters for `303A:1001` without opening ports. Other Espressif devices share this ID. Confirm which entry appears when you connect your board. Select only your receiver and choose **Connect and identify**. Opening a port can reset the board.
 3. Beacon synchronises the serial session and checks the C5 protocol 6 identity, USB transport, firmware revision, limits and spectrum capabilities before changing receiver settings. Record the displayed revision, FFT choices and gain range. Use **Disconnect** to leave without recording.
 4. Pick one 2.4 or 5 GHz channel and an advertised FFT size. Use a fixed manual gain index for comparisons. Record the antenna and position. Choose **Start and record**, then **Stop recording**. To retune or change gain, reconnect and make a separate recording. Live captures cannot seek.

@@ -51,12 +51,24 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(self.manifest.read_text(), self.previous)
         self.assertFalse((self.output / staged.name).exists())
 
+    def test_mac_beta_build_is_distinct_from_stable(self):
+        self.assertEqual(package.mac_versions("0.4.0-beta.1"),
+                         {"CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "0.4.0b1"})
+        self.assertEqual(package.mac_versions("0.4.0"),
+                         {"CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "0.4.0"})
+        app = self.output / "PiNT Beacon.app"
+        (app / "Contents").mkdir(parents=True)
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": package.IDENTIFIER, **package.mac_versions("0.4.0")}))
+        with patch.object(package, "VERSION", "0.4.0-beta.1"), self.assertRaisesRegex(RuntimeError, "match"):
+            package.mac_image(app, self.output / "beta.dmg")
+
     @unittest.skipUnless(sys.platform == "darwin", "macOS package layout")
     def test_image_only_uses_a_clean_copy_and_keeps_prior_outputs(self):
         app = self.output / "PiNT Beacon.app"
         (app / "Contents").mkdir(parents=True)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleIdentifier": package.IDENTIFIER, "CFBundleShortVersionString": package.VERSION}))
+            "CFBundleIdentifier": package.IDENTIFIER, **package.mac_versions(package.VERSION)}))
         (app / ".DS_Store").write_bytes(b"original metadata")
         calls = []
 

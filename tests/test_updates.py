@@ -63,6 +63,20 @@ class UpdateTests(unittest.TestCase):
         self.assertIsNone(updates.select(rows, "Windows", "x86"))
         self.assertIsNone(updates.select([release("0.1"), release("0.0.9")], "Darwin", "arm64"))
 
+    def test_beta_only_offers_stable_releases_at_or_above_its_base_version(self):
+        for system, arch, suffix in (("Darwin", "arm64", "macOS-arm64"),
+                                     ("Windows", "AMD64", "Windows-AMD64")):
+            rows = [release("0.3.0", suffix), release("0.4.0-beta.2", suffix, prerelease=True),
+                    release("0.4.1", suffix, draft=True), release("0.5.0-beta.1", suffix)]
+            with self.subTest(system=system), patch.object(updates, "VERSION", "0.4.0-beta.1"):
+                self.assertIsNone(updates.select(rows, system, arch))
+                rows.append(release("0.4.0", suffix))
+                self.assertEqual(updates.select(rows, system, arch)["tag"], "v0.4.0")
+                rows.insert(0, release("0.4.1", suffix))
+                self.assertEqual(updates.select(rows, system, arch)["tag"], "v0.4.1")
+            with patch.object(updates, "VERSION", "0.4.0"):
+                self.assertIsNone(updates.select(rows[1:], system, arch))
+
     def test_invalid_or_oversized_assets_do_not_mask_a_usable_release(self):
         rows = [None, {}, release(assets=None), release(tag_name=4), release(assets=[None])]
         for key, value in (("id", True), ("id", -1), ("digest", None), ("digest", DIGEST),

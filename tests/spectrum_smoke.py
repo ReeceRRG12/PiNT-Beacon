@@ -1,4 +1,6 @@
 """Exercise the bundled production page with all active measurement APIs denied."""
+from contextlib import nullcontext
+import json
 from pathlib import Path
 import sys
 import subprocess
@@ -26,6 +28,54 @@ class Offline(app.Desktop):
         raise AssertionError('Unexpected external action')
 
     scan = connection = permission = check_updates = iperf_run = iperf_review = speed = forbidden
+
+
+class TornWrite(app.traces.Store):
+    """Let the normal writer persist the first 24 s, then stall inside a partial write."""
+    stalled = threading.Event()
+
+    def append(self, key, lines):
+        rows = lines.splitlines(keepends=True)
+        for i, row in enumerate(rows):
+            if json.loads(row).get('seq') == 240:
+                if i:
+                    super().append(key, ''.join(rows[:i]))
+                with self._path(key).open('ab', buffering=0) as stream:
+                    stream.write(row.encode()[:32])
+                    self.stalled.set()
+                    threading.Event().wait(60)
+                    raise TimeoutError('Parent did not terminate the recording fixture')
+        return super().append(key, lines)
+
+
+def crash_recovery(root):
+    """Kill only our child web view while its journal has an incomplete final row."""
+    with subprocess.Popen([sys.executable, __file__, '--interrupt', root]) as child:
+        try:
+            deadline = time.monotonic() + 90
+            while not (root / 'ready').exists():
+                if child.poll() is not None or time.monotonic() >= deadline:
+                    raise AssertionError('Recording did not reach the interruption point')
+                time.sleep(.05)
+        finally:
+            child.kill()
+            child.wait(timeout=15)
+        assert child.returncode != 0
+    store = app.traces.Store(root / 'history')
+    interrupted, neighbour = store.history()
+    assert (interrupted['status'], interrupted['duration'], interrupted['origin']) == ('interrupted', 24, 'simulated')
+    assert neighbour['status'] == 'stopped'
+    path = store._path(interrupted['id'])
+    original = path.read_bytes()
+    complete = store.read(interrupted['id']).encode()
+    assert original.startswith(complete) and len(original) - len(complete) == 32
+    subprocess.run([sys.executable, __file__, '--recover', root], check=True, timeout=90)
+    assert (root / 'fixture.spectrum').read_bytes() == complete
+    assert path.read_bytes() == original
+    assert store._path(neighbour['id']).read_bytes() == (root / 'neighbour.spectrum').read_bytes()
+    assert store.history() == [interrupted, neighbour]
+    print('Forced closure recovered 240 observations including 20 gaps, paused and labelled SIMULATED. '
+          'Copy excluded the torn 32 bytes. Both History files are unchanged.')
 
 
 def snapshot(window, name):
@@ -75,6 +125,42 @@ def exercise(window, backend, failures):
         assert window.events.loaded.wait(45)
         check("page==='spectrum' && interval===0 && !!$('#rf-summary')?.textContent")
         check("$('#rf-origin').innerText==='SIMULATED • TRAINING'")
+        if '--interrupt' in sys.argv:
+            # Preserve a real earlier recording alongside the one being interrupted.
+            click('rf:record')
+            check('SpectrumFiles.active() && RF.player.playing && !SpectrumFiles.locked')
+            js('RF.player.advance(1)')
+            click('rf:stop')
+            check('!SpectrumFiles.active() && !SpectrumFiles.locked')
+            store = backend._traces
+            neighbour, = store.history()
+            store.save(neighbour['id'], store.root.parent / 'neighbour.spectrum')
+            click('rf:record')
+            check('SpectrumFiles.active() && RF.player.playing && !SpectrumFiles.locked')
+            js('RF.player.advance(25)')
+            assert store.stalled.wait(45)
+            assert not backend.calls and not backend.enumerations
+            (store.root.parent / 'ready').touch()
+            threading.Event().wait(60)
+            raise AssertionError('Expected forced closure')
+        if '--recover' in sys.argv:
+            click('rf:history')
+            check("dlg.open && dlg.innerText.includes('interrupted') && !SpectrumFiles.locked")
+            click('rf:read0')
+            check("RF.player.source.result==='interrupted' && !dlg.open && !SpectrumFiles.locked")
+            check("!RF.player.playing && RF.player.elapsed===0 && !SpectrumFiles.active() && !interval")
+            check("$('#rf-origin').textContent==='SIMULATED • TRAINING · Recorded'")
+            check("RF.player.source.duration===24 && JSON.stringify(RF.player.source.records)==="
+                  "JSON.stringify(new Spectrum.Simulator().events(23.9))")
+            seek(24)
+            check("RF.player.analyser.peak[160]===-40 && RF.player.analyser.peak[96]===-45 && "
+                  "RF.player.analyser.history.filter(e=>e.type==='gap').length===20")
+            click('rf:history')
+            check("dlg.open && !SpectrumFiles.locked")
+            click('rf:copy0')
+            check("!dlg.open && !SpectrumFiles.locked")
+            assert not backend.calls and not backend.enumerations
+            return
         if '--reopen' in sys.argv:
             click('rf:open')
             check("RF.player.source.meta?.origin==='simulated' && !RF.player.playing && !SpectrumFiles.locked")
@@ -263,14 +349,18 @@ def exercise(window, backend, failures):
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as root:
+    # Child processes share the parent's disposable fixture. A killed child cannot clean up.
+    child_mode = len(sys.argv) > 1 and sys.argv[1] in ('--record', '--reopen', '--interrupt', '--recover')
+    folder = nullcontext(sys.argv[2]) if child_mode else tempfile.TemporaryDirectory()
+    with folder as root:
+        if '--crash-recovery' in sys.argv:
+            crash_recovery(Path(root))
+            raise SystemExit(0)
         if '--round-trip' in sys.argv:
             for flag in ('--record', '--reopen'):
                 subprocess.run([sys.executable, __file__, flag, root,
                                 *(v for v in sys.argv if v in ('--snapshots', '--realtime'))], check=True, timeout=120)
             raise SystemExit(0)
-        if '--record' in sys.argv or '--reopen' in sys.argv:
-            root = sys.argv[2]
         backend, failures = Offline(), []
         backend.enumerations = 0
         backend.fixture = Cable()
@@ -280,7 +370,8 @@ if __name__ == '__main__':
             return {'mock': 'receiver-01'}
 
         backend._usb = app.spectrum_usb.Receiver(enumerate_fixture, lambda path: backend.fixture, 60)
-        backend._traces = app.traces.Store(Path(root) / 'history')
+        store_type = TornWrite if '--interrupt' in sys.argv else app.traces.Store
+        backend._traces = store_type(Path(root) / 'history')
         with patch.object(app, 'pick', lambda title, extensions, name=None: Path(root) / ('fixture.' + extensions[0])), \
                 patch.object(app, 'collector', side_effect=AssertionError):
             window = webview.create_window('Spectrum fixture', html=app.render(), js_api=backend,

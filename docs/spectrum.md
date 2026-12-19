@@ -2,15 +2,17 @@
 
 Start with **Play**. The simulated receiver is selected and paused at the start of a 30-second reference. The chart, cursor, recording and replay use the same analyser as USB snapshots. No receiver, location access, network, controller or iPerf installation is needed. **SIMULATED • TRAINING** stays on simulated plots, including recorded sessions.
 
-## Launch locally
+## Launch Training
 
-From the source directory with the project environment installed, run one of the following.
+Download [v0.4.0-beta.1](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.4.0-beta.1) and follow the [installation guide](../README.md#install). Save open work before switching versions. For a scan-free session use the command for your copy of the app. On Windows, open PowerShell in the folder containing the executable.
 
 | Platform | Command |
 | --- | --- |
-| Apple Silicon Mac | `.venv/bin/python app.py --training` |
-| Windows 11 | `.\.venv\Scripts\python.exe app.py --training` |
-| Local Mac build in this checkout | `"build/spectrum/dist/PiNT Beacon.app/Contents/MacOS/PiNT Beacon" --training` |
+| Apple Silicon Mac, installed in Applications | `open -n "/Applications/PiNT Beacon.app" --args --training` |
+| Windows 11, standalone EXE | `.\PiNT-Beacon-0.4.0-beta.1-Windows-AMD64.exe --training` |
+| Windows 11, extracted ZIP | `& ".\PiNT Beacon.exe" --training` |
+| Mac, from source | `.venv/bin/python app.py --training` |
+| Windows, from source | `.\.venv\Scripts\python.exe app.py --training` |
 
 For a normal launch, Beacon still opens its live map and can request Wi-Fi access. Use **Spectrum** from any page or **WLAN-001 Training** from Lab. Entering Spectrum leaves automatic scans on Manual. Cancel the prompt to keep an active Lab run going, or explicitly stop and save first. End a recording before changing exercises. A stopped device never restarts on opening evidence.
 
@@ -56,7 +58,11 @@ Run these commands from the project root on Mac. The desktop scripts use test do
 for suite in tests/*.cjs; do node --expose-gc "$suite" || exit 1; done
 .venv/bin/python tests/spectrum_smoke.py --snapshots --round-trip
 .venv/bin/python tests/spectrum_smoke.py --round-trip --realtime
+.venv/bin/python tests/spectrum_smoke.py --crash-recovery
+.venv/bin/python tests/spectrum_usb_soak.py
 for suite in desktop live_map lab iperf; do .venv/bin/python "tests/${suite}_smoke.py" || exit 1; done
 ```
+
+The recovery check forcibly closes a disposable child process during a partial write. A fresh process opens the recording paused and checks the intact observations and original files. The USB stress test uses an in-memory cable with 625 packets per second for one minute, a corrupt packet and a one-second pause in reading from the queue. The packet rate is a test input. Actual board throughput is still unknown.
 
 For the protocol revision, receiver setup, fault handling and physical results table see [Experimental USB receiver](spectrum-hardware.md).

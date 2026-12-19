@@ -2,7 +2,9 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[v0.3.0 · Optional iPerf3 client](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.3.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-Windows-AMD64.exe)
+**[Stable v0.3.0 · Optional iPerf3 client](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.3.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-Windows-AMD64.exe)
+
+**[Pre-release v0.4.0-beta.1 · Spectrum Analysis and Training Mode](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.4.0-beta.1)** · [Start the offline walkthrough](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
@@ -25,11 +27,11 @@ Open **PiNT Beacon** to start a fresh live frequency map. The first scan starts 
 
 To explore the app offline, launch it with `--demo` or choose **Load demo** from the folder menu. Demo surveys and reports are marked. You can also build a standalone `dist/Preview.html` from source. This preview uses simulated data, keeps settings for the current session and needs the desktop app for live work and full file support.
 
-## Spectrum and Training · local development
+## Spectrum and Training in the beta
 
-For a scan-free start from source, run `.venv/bin/python app.py --training` on Mac or `.\.venv\Scripts\python.exe app.py --training` on Windows. Press **Play** for the 30-second reference. **Spectrum** also opens Training from the existing app. The default launch still starts the live map.
+Choose **Spectrum** and press **Play** for a 30-second reference signal. Explore ten guided exercises, try a blind challenge or compare simulated client measurements in WLAN-001. Record and reopen a session to inspect the same trace, peaks and gaps at different speeds.
 
-See the [five-minute walkthrough and recording guide](docs/spectrum.md) and [experimental ESP32-C5 checklist](docs/spectrum-hardware.md). These changes are local. The v0.3.0 downloads above predate Spectrum.
+The default launch starts the live map. [Start with `--training`](docs/spectrum.md#launch-training) to skip scanning and work offline without a receiver. Training and the experimental USB path share the same analyser. [ESP32-C5 support](docs/spectrum-hardware.md) awaits physical testing on both platforms. The updater checks for stable releases only. Download the beta separately and keep a backup of your workspaces.
 
 ## Lab Mode
 

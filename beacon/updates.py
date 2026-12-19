@@ -44,7 +44,9 @@ def select(releases, system, arch):
         return None
     if not isinstance(releases, list):
         raise ValueError("Unexpected release list.")
-    current = tuple(map(int, VERSION.split(".")))
+    # A stable build supersedes a beta with the same numeric version.
+    base, separator, _ = VERSION.partition("-")
+    current = (tuple(map(int, base.split("."))), not separator)
     best = None
     for row in releases:
         if not isinstance(row, dict) or row.get("draft") or row.get("prerelease"):
@@ -54,7 +56,8 @@ def select(releases, system, arch):
             continue
         parts = tuple(map(int, tag[1:].split(".")))
         parts += (0,) * (3 - len(parts))
-        if parts <= current or not isinstance(row.get("assets"), list):
+        candidate = (parts, True)
+        if candidate <= current or not isinstance(row.get("assets"), list):
             continue
         name = f"PiNT-Beacon-{tag[1:]}-{suffix}"
         for a in row["assets"]:
@@ -63,7 +66,7 @@ def select(releases, system, arch):
                     and type(a.get("id")) is int and a["id"] > 0
                     and isinstance(a.get("digest"), str)
                     and re.fullmatch("sha256:[0-9a-f]{64}", a["digest"])):
-                current = parts
+                current = candidate
                 notes = row.get("body")
                 best = dict(tag=tag, notes=notes[:4000] if isinstance(notes, str) else "", name=name,
                             size=a["size"], digest=a["digest"][7:], id=a["id"])
