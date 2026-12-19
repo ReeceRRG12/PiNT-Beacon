@@ -1,0 +1,11 @@
+.rf-graph{min-width:0;padding:0 12px}
+#rf-plot{width:100%;height:clamp(385px,47vh,540px);display:block;cursor:crosshair;touch-action:pan-y}
+#rf-plot:focus-visible{outline:2px solid var(--mint);outline-offset:-2px;border-radius:6px}
+.rf-key,.rf-readouts{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:8px 4px;font-size:12px;color:var(--soft)}
+.rf-key span{display:inline-flex;align-items:center;gap:6px}
+.rf-key b{width:20px;border-top:2px solid var(--mint)}
+.rf-key .rf-mean{border-top:2px dotted var(--radio-5)}
+.rf-key .rf-held{border-top:2px dashed var(--amber)}
+.rf-readouts{border-top:1px solid var(--edge);justify-content:space-between;min-height:40px}
+#rf-cursor{color:var(--ink);overflow-wrap:anywhere}
+#rf-summary{color:var(--muted)}

@@ -7,6 +7,7 @@ const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
 const api = () => window.pywebview.api
 const icons = {
+ spectrum:'M3 19h18M4 15v-2m4 2V7m4 8V4m4 11V9m4 6v-4',
  lab:'M9 3h6m-5 0v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M8 14h8',
  survey:'M12 22s7-7 7-13a7 7 0 1 0-14 0c0 6 7 13 7 13Z M15 9a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
  map:'M2 19h20M3 16q4 0 5-8t5 0 4 8M11 16q1-6 4-6t4 6h2',
@@ -48,18 +49,21 @@ const plan = () => doc.plans.find(p=>p.id===planId)
 const measure = id => doc.measurements.find(m=>m.id===+id)
 
 function header() {
+  const spectrumLabel=$('#rf-origin')?.textContent||''
   if ($('#lab-saved')) $('#lab-saved').textContent=labSaveStatus()
   $('header').innerHTML = `<div class="brand">${logo}<span>PiNT <b>Beacon</b></span></div>
-    <nav>${[['survey','Survey'],['map','Frequency map'],['review','Review'],['lab','Lab']].map(([id,label])=>
+    <nav>${[['survey','Survey'],['map','Frequency map'],['review','Review'],['lab','Lab'],['spectrum','Spectrum']].map(([id,label])=>
       btn('page:'+id,label,id,page===id?'active':'')).join('')}</nav>
     <div class="row tools">
-      ${page==='lab' && (isDemo() || labExperiment()?.simulated) ? '<span class="tag warn">SIMULATED</span>' : isDemo()?btn('live','<i></i>Demo data'+(desktop?'<span class="startlive">Go live</span>':''),'','demo','title="Start a live survey"'):`<span class="status"><i></i>Live mode</span>`}
-      ${btn('project',`<span>${esc(doc.name)}${dirty?' *':''}</span>${icon('down',14)}`,'folder','plain project','title="Survey files"')}
+      ${page==='spectrum'?'<span class="tag warn" id="rf-origin"></span>':page==='lab' && (isDemo() || labExperiment()?.simulated) ? '<span class="tag warn">SIMULATED</span>' : isDemo()?btn('live','<i></i>Demo data'+(desktop?'<span class="startlive">Go live</span>':''),'','demo','title="Start a live survey"'):`<span class="status"><i></i>Live mode</span>`}
+      ${page==='spectrum'?'':btn('project',`<span>${esc(doc.name)}${dirty?' *':''}</span>${icon('down',14)}`,'folder','plain project','title="Survey files"')}
       ${btn('settings','','gear','square plain','aria-label="Settings" title="Settings"')}
     </div>`
+  if ($('#rf-origin')) $('#rf-origin').textContent=spectrumLabel
 }
 function draw() {
   header()
+  if (page==='spectrum') return RF.render()
   $('#page').innerHTML = page==='map' ? mapPage() : page==='survey' ? surveyPage() : page==='lab' ? labPage() : reviewPage()
   if (page==='map') drawMap()
   if (page==='survey') enablePan()

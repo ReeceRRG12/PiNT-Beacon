@@ -83,7 +83,7 @@ function plot(rows) {
   if (!chart) return
   if (band==='all' || !rows.length) {
     chart.innerHTML=empty(band==='all'?'Choose one band to see its channel map.':scan()&&(search||prefs.minRssi!=null)?'No beacons match the filters.':scan()?'No readings for this band in the selected scan.':'No scan recorded yet.',
-    !scan()?btn('scan','Scan now','scan','primary'):'')
+    !scan()?btn('scan','Scan now','scan','primary')+btn('page:spectrum','Training','spectrum'):'')
     return
   }
   const w=Math.max(580,chart.clientWidth), h=chart.clientHeight||325

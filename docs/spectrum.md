@@ -1,0 +1,62 @@
+# Spectrum and Training
+
+Start with **Play**. The simulated receiver is selected and paused at the start of a 30-second reference. The chart, cursor, recording and replay use the same analyser as USB snapshots. No receiver, location access, network, controller or iPerf installation is needed. **SIMULATED • TRAINING** stays on simulated plots, including recorded sessions.
+
+## Launch locally
+
+From the source directory with the project environment installed, run one of the following.
+
+| Platform | Command |
+| --- | --- |
+| Apple Silicon Mac | `.venv/bin/python app.py --training` |
+| Windows 11 | `.\.venv\Scripts\python.exe app.py --training` |
+| Local Mac build in this checkout | `"build/spectrum/dist/PiNT Beacon.app/Contents/MacOS/PiNT Beacon" --training` |
+
+For a normal launch, Beacon still opens its live map and can request Wi-Fi access. Use **Spectrum** from any page or **WLAN-001 Training** from Lab. Entering Spectrum leaves automatic scans on Manual. Cancel the prompt to keep an active Lab run going, or explicitly stop and save first. End a recording before changing exercises. A stopped device never restarts on opening evidence.
+
+## Five-minute check
+
+1. **First minute**. Press **Play**. At 5 s find a peak at 2439.5 MHz. At 10 s the solid line drops 15 dB while the dashed peak stays at −40 dBFS. At 15 s the peak moves left to 2434.5 MHz. At 20–22 s look for hatching and **No sample**. A wide burst follows, then the floor returns at 27 s. Pause, explore the waterfall with the pointer, then clear peak hold.
+2. **Second minute**. Choose **Blind challenge** and **Play**. Pick an observed pattern, consider the cause and type a discriminating test. **Submit** gives feedback. **Reveal** skips the answer. “Insufficient evidence” is useful when several emitters could produce the same picture. Use **Developer test** to return to the reference.
+3. **Third minute**. Select **Record**. This restarts from zero and writes the observations to local History. Let it finish. Select **Save recording** to copy the trace outside History. Close the app.
+4. **Fourth minute**. Launch with `--training`, select **Open** and choose the `.spectrum` file. Check the simulated and recorded markings. It opens paused. Play at 4×, step through a gap, and seek back to 3 s. The future held tones should have disappeared. Use **Export** for CSV or printable HTML.
+5. **Fifth minute**. Select **WLAN-001** and **Both · shared**. Compare A1 and B1 at 8 s and 18 s. At 19.4 s RF is missing while client readings continue. Repeat with **Both · separate**. Channel 36 shows A only. Choose **Separate capture on channel 44** to inspect B in a new run. Try the OFDMA question. A setting alone cannot establish scheduling. Check suitable AP counters or an independent wireless capture.
+
+WLAN-001 has independent scripted RF and client fixtures. A alone, B idle, shared and separate are available in 5 GHz and 2.4 GHz (1/1 and 1/11). The script changes little under light load and shows increased latency in one bulk example. These are teaching examples. They predict no real experiment outcome.
+
+## Controls and interpretation
+
+- **Guided** offers ten exercises. Select the exercise, follow its timed hints and read the debrief at the end. Compare the two loads in the busy 5 GHz exercise. The receiver exercise includes disconnection, a gain change and clipping.
+- **Sandbox** changes gain, tuning or synthetic signal level and can inject two seconds without samples. Restart repeats the timed sequence. Editing earlier replaces later changes. Reset restores the reference. A retune or gain change clears incompatible histories. The full recording retains each configuration.
+- **Playback** supports 0.25× through 4×. Use Tab and Shift+Tab, Space or Return on buttons, and the arrow keys on the seek bar. Step advances by one observation, including a gap. Loop restarts with clean analysis state. Turn looping off for a debrief. Speed changes affect viewing only.
+- **Cursor**. Focus the plot. Left and right move one bin, or ten with Shift. Up and down move in time. Escape returns to the current sample. A time in a hatched interval has no measured power. A blank future region has not been sampled. An amber edge marks subpixel gaps in dense captures.
+- **Scale**. The horizontal axis uses ascending bin centres in MHz. The top trace gives the current power, linear-power mean and highest value per bin. The waterfall runs downwards with a matching intensity key. Display floor and range affect colours and trace height only. A mean restarts after missing data. A held peak retains earlier valid evidence until cleared.
+- **Meaning**. Simulation uses dBFS relative to a modelled digital ceiling of 0 dBFS. Modelled sources and noise sum in linear power before conversion to decibels, clipping and rounding to 0.01 dB. USB uses a different relative reference. Neither is calibrated Wi-Fi RSSI in dBm. Samples can miss short events. An occupied fraction of snapshots is not airtime.
+
+## Evidence and privacy
+
+**Record** starts a new journal. **Stop recording** retains the observed portion. Recording disables seeking and looping. **History** lists local originals and lets you replay or save copies. **Compare** requires the same origin, units, fixed tuning, gain and layout. The comparison summarises measured peaks and missing durations.
+
+The desktop writes unencrypted `.spectrum` files under `~/Library/Application Support/PiNT Beacon/Spectrum` or `%LOCALAPPDATA%\PiNT Beacon\Spectrum`. Display settings include session limits. Defaults are 8 MiB and 30 recordings, adjustable to 1–16 MiB and 1–100 recordings. Each file also has a 100,000-event ceiling. At the limit capture ends, saving space for the footer. If History fills, move files to a separate archive or raise its count. Nothing is automatically pruned.
+
+**Link workspace** stores an optional index of local recording IDs in the current `.beacon` document. Only demo workspaces accept training links. Use the folder menu to load a demo first. Physical evidence belongs to live workspaces. Copies moved to another computer need **Open**. Missing files and unknown indexes leave survey readings intact. A trace cannot open a device or start a test. Keep original files private. Exports hide receiver and run IDs by default. UTC times remain visible. Reports retain units, recording origin, settings and timing limitations.
+
+The version 1 journal contains a JSON header, one JSON object per frame or gap, and an end record. Each line is UTF-8 with a final newline. The header includes source identity, UTC start, settings, annotations and applicable Lab and generator metadata. Events carry sequence, monotonic offset and duration in seconds, origin, receiver, settings, quality flags and ascending power bins or a missing reason. Playback reads saved numbers directly. An interrupted write can recover complete lines up to the last flush. The unfinished tail can be lost. Unsupported formats and invalid complete rows are rejected. This format records provenance but does not authenticate a file's author.
+
+## Development and checks
+
+Add an object to `ui/spectrum_lessons.js` with a unique ID, name, duration, seed, channel, learning fields, timed cues and `signal(t, seed)`. Return components as `[centreMHz, peakDbfs, widthMHz]`. Return an empty array for quiet. Use `gap(t)` for missing samples and `gain(t)` for deliberate gain changes. Use independent seeded streams keyed by time. Add a test for the observable pattern. Keep answers away from the plot and blind controls.
+
+The reference uses first centre 2427 MHz, 256 bins at 78.125 kHz, snapshots at tenths of a second and half-open windows. Bin 160 steps from −40 to −55 dBFS, then bin 96 reads −45 dBFS. The level oracle allows 0.1 dB for quantisation and display rounding. Expect 280 valid observations and 20 missing times. The aggregate display retains up to 30 seconds, 4096 events or 1,048,576 bin slots, whichever fills first. Recording has its own budget.
+
+Run these commands from the project root on Mac. The desktop scripts use test doubles and temporary files. The real-time test uses a simulated clock at 1×. The optional screenshot flag captures the Mac web view locally.
+
+```sh
+.venv/bin/python -m unittest discover -s tests
+for suite in tests/*.cjs; do node --expose-gc "$suite" || exit 1; done
+.venv/bin/python tests/spectrum_smoke.py --snapshots --round-trip
+.venv/bin/python tests/spectrum_smoke.py --round-trip --realtime
+for suite in desktop live_map lab iperf; do .venv/bin/python "tests/${suite}_smoke.py" || exit 1; done
+```
+
+For the protocol revision, receiver setup, fault handling and physical results table see [Experimental USB receiver](spectrum-hardware.md).

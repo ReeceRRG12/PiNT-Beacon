@@ -12,16 +12,19 @@ import time
 
 import webview
 
-from beacon import VERSION, iperf, preferences, reports, throughput, updates, workspace
+from beacon import VERSION, iperf, preferences, reports, spectrum_usb, throughput, traces, updates, workspace
 
 UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review",
-               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "actions"]
+               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab",
+               "spectrum", "spectrum_lessons", "spectrum_training", "spectrum_plot",
+               "spectrum_trace", "spectrum_lab", "spectrum_files", "spectrum_usb", "spectrum_ui", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
-    return (page.replace("/*CSS*/", (UI / "style.css").read_text(encoding="utf-8"))
+    return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
+                                         for name in ("style.css", "spectrum_plot.css", "spectrum.css")))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
             .replace("/*PLATFORM*/", f"const desktop = {json.dumps(desktop)}, version = '{VERSION}';")
             .replace("/*SCRIPTS*/", "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
@@ -55,7 +58,10 @@ def pick(title, extensions, name=None):
 
 
 class Desktop:
-    def __init__(self, smoke=False, live_map=True, lab=False):
+    def __init__(self, smoke=False, live_map=True, lab=False, training=False):
+        self._training = training
+        self._traces = traces.Store()
+        self._usb = spectrum_usb.Receiver()
         self._lab = lab
         self._live_map = live_map and not smoke
         self._smoke = smoke
@@ -72,7 +78,7 @@ class Desktop:
     def preferences(self):
         return {**({} if self._smoke else preferences.load()),
                 "updates": not self._smoke and updates.preference().exists(), "lab": self._lab,
-                "platform": sys.platform, "liveMap": self._live_map}
+                "training": self._training, "platform": sys.platform, "liveMap": self._live_map}
 
     def save_preferences(self, values):
         with self._files:
@@ -191,9 +197,47 @@ class Desktop:
 
     def _shutdown(self):
         self._closing = True
+        self._usb.shutdown()
         active = self._active
         if active:
             active[1].cancel.set()
+
+    def usb_ports(self):
+        return self._usb.choices()
+
+    def usb_connect(self, key):
+        return self._usb.connect(key)
+
+    def usb_start(self, ticket, channel, bins, gain):
+        return self._usb.start(ticket, channel, bins, gain)
+
+    def usb_read(self, ticket):
+        return self._usb.read(ticket)
+
+    def usb_stop(self, ticket):
+        return self._usb.stop(ticket)
+
+    def trace_begin(self, header, limit, retention):
+        return self._traces.begin(header, limit, retention)
+
+    def trace_append(self, identifier, lines):
+        return self._traces.append(identifier, lines)
+
+    def trace_history(self):
+        return self._traces.history()
+
+    def trace_read(self, identifier=None):
+        if identifier:
+            return self._traces.read(identifier)
+        with self._files:
+            path = pick("Spectrum recording", ["spectrum"])
+            return traces.read_file(path) if path else None
+
+    def trace_save(self, identifier, simulated):
+        with self._files:
+            name = ("SIMULATED - " if simulated else "") + "Spectrum.spectrum"
+            path = pick("Spectrum recording", ["spectrum"], name)
+            return self._traces.save(identifier, path) if path else False
 
     def lab_csv(self):
         with self._files:
@@ -210,8 +254,9 @@ class Desktop:
             return data.decode("utf-8-sig")
 
     def lab_export(self, kind, contents, simulated):
-        formats = {"csv": "Lab results", "html": "Lab report", "sample": "Lab sample"}
-        suffix = "html" if kind == "html" else "csv"
+        formats = {"csv": "Lab results", "html": "Lab report", "sample": "Lab sample",
+                   "spectrum-html": "Spectrum report", "spectrum-csv": "Spectrum samples"}
+        suffix = "html" if kind in ("html", "spectrum-html") else "csv"
         with self._files:
             title = formats[kind]
             name = ("SIMULATED - " if simulated else "") + title + "." + suffix
@@ -285,13 +330,14 @@ def main():
     launch.add_argument("--live-map", dest="demo", action="store_false", help="Open the live map (default)")
     launch.add_argument("--demo", action="store_true", help="Start with example data without using Wi-Fi")
     launch.add_argument("--lab", action="store_true", help="Start in Lab without a scan or a permission request")
+    launch.add_argument("--training", action="store_true", help="Open offline Spectrum Training without a scan")
     parser.set_defaults(demo=False)
     args = parser.parse_args()
     if args.preview:
         args.preview.write_text(render(False), encoding="utf-8")
         return
     webview.settings["ALLOW_FILE_URLS"] = False
-    backend = Desktop(args.smoke, not args.demo, args.lab)
+    backend = Desktop(args.smoke, not args.demo, args.lab, args.training)
     window = webview.create_window("PiNT Beacon", html=render(), js_api=backend, width=1370,
                                    height=920, min_size=(940, 675), text_select=True,
                                    background_color="#0b1018", hidden=args.smoke, confirm_close=not args.smoke,

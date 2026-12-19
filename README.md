@@ -25,6 +25,12 @@ Open **PiNT Beacon** to start a fresh live frequency map. The first scan starts 
 
 To explore the app offline, launch it with `--demo` or choose **Load demo** from the folder menu. Demo surveys and reports are marked. You can also build a standalone `dist/Preview.html` from source. This preview uses simulated data, keeps settings for the current session and needs the desktop app for live work and full file support.
 
+## Spectrum and Training · local development
+
+For a scan-free start from source, run `.venv/bin/python app.py --training` on Mac or `.\.venv\Scripts\python.exe app.py --training` on Windows. Press **Play** for the 30-second reference. **Spectrum** also opens Training from the existing app. The default launch still starts the live map.
+
+See the [five-minute walkthrough and recording guide](docs/spectrum.md) and [experimental ESP32-C5 checklist](docs/spectrum-hardware.md). These changes are local. The v0.3.0 downloads above predate Spectrum.
+
 ## Lab Mode
 
 Choose **Lab** to plan WLAN-001 experiments, time external workloads, import receiver measurements and compare results. Use `python app.py --lab` for a start without a scan or Wi-Fi permission request. **Load simulated example** works without accessories. See the [Lab guide and five-minute check](docs/lab.md) for the pilot, templates, CSV format, comparison method and printable exports.

@@ -5,6 +5,7 @@ build/
 dist/
 *.spec
 *.beacon
+*.spectrum
 .DS_Store
 *.xlsx
 *.csv

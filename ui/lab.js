@@ -40,7 +40,7 @@ function labHome() {
     `<section class="panel lab-card lab-welcome">
       <h2>${icon('lab',24)} WLAN-001 · Two access points</h2>
       <p>Compare shared and separate channels, then test OFDMA settings or Wi-Fi modes. Time external traffic, enter a measured window or use the optional iPerf3 client. Live traffic needs review and Start.</p>
-      <div class="row">${btn('labNew','New experiment','plus','primary')}${btn(all.length?'labResume':'open','Resume','folder')}${btn('labExample','Load simulated example','history')}</div>
+      <div class="row">${btn('labNew','New experiment','plus','primary')}${btn(all.length?'labResume':'open','Resume','folder')}${btn('labExample','Load simulated example','history')+btn('labTraining','WLAN-001 Training','spectrum')}</div>
     </section>`+
     (all.length?`<section class="panel lab-card"><div class="split"><h2>Experiments in this workspace</h2>${btn('open','Open workspace','folder')}</div>
       ${all.map((e,i)=>`<div class="lab-item split"><div><b>${esc(e.name)}</b> ${labBadge(e)}
@@ -252,6 +252,9 @@ async function labAction(cmd,arg) {
   const r=e?.runs.find(run=>run.id===labRunId) || e?.runs.at(-1)
   const slot=e?.schedule.find(s=>s.id===(arg||$('#lab-slot')?.value))
   switch (cmd) {
+    case 'labTraining':
+      await perform('page:spectrum')
+      return RF.action('wlan')
     case 'labHome': return labChoose(null)
     case 'labResume': return labChoose(doc.lab.experiments[arg??doc.lab.experiments.length-1])
     case 'labNew': return labNewDialog()

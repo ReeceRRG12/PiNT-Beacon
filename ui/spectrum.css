@@ -1,0 +1,36 @@
+.rf .row,.rf .split{flex-wrap:wrap}
+.rf .row{gap:10px}
+.rf .row>*,.rf .split>*{max-width:100%;min-width:0}
+.rf-head,.rf-transport,.rf-settings{padding:14px 18px}
+.rf-head{background:var(--raised);border-bottom:1px solid var(--edge)}
+#rf-tuning,#rf-status{color:var(--soft);font-size:13px}
+.rf-transport .primary{min-width:84px}
+.rf-transport button:last-child{margin-left:auto}
+.rf-settings{border-top:1px solid var(--edge);margin:0}
+.rf-settings label{margin:10px 0}
+.rf-settings input[type=number]{width:105px}
+.rf summary{color:var(--soft);font-size:13px;font-weight:580}
+@media(max-width:1260px){header{gap:18px}nav{gap:14px}.tools{gap:8px}}
+@media(max-width:1140px){nav svg{display:none}.project span{max-width:10vw}}
+@media(max-width:900px){.project span{max-width:22vw}}
+@media(max-width:620px){.rf-transport button:last-child{margin-left:0}nav{gap:10px}nav button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.rf *{transition:none!important;animation:none!important}}
+.rf-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,24%);gap:18px;align-items:start}
+.rf-lesson{padding:18px;overflow-wrap:anywhere}
+.rf-lesson label:first-child{margin-top:0}
+.rf-lesson select{width:100%;max-width:100%}
+.rf-lesson h3{line-height:1.45}
+.rf-lesson small{display:block;border-top:1px solid var(--edge);padding-top:14px;margin-top:16px}
+.rf-lesson .text{display:block;margin-top:12px}
+#rf-cue{padding:12px;color:var(--mint);background:var(--chosen);border-radius:8px;font-size:13px;margin:14px 0}
+#rf-seek{display:block;width:calc(100% - 36px);padding:0;margin:0 18px 6px;accent-color:var(--mint);cursor:pointer}
+.rf-transport label{margin:0}
+.rf-transport button{padding:0 11px}
+@media(max-width:1080px){.rf-grid{display:block}.rf-lesson{padding:18px}.rf .heading{align-items:flex-start}}
+.rf-files{padding:12px 16px;border-top:1px solid var(--edge)}
+.rf-files b{color:var(--amber);font-size:13px}
+.rf-lesson pre{white-space:pre-wrap;max-height:260px;overflow:auto}
+.rf-lesson select{min-height:36px}
+.rf .heading .row{gap:6px}
+.rf .heading .segmented button{height:32px;padding:0 12px}
+@media(max-width:1160px){.rf .heading{align-items:flex-start;gap:12px}}

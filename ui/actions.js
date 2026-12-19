@@ -207,8 +207,24 @@ async function perform(action, event) {
     return
   }
   if (working) return
+  if (action==='page:spectrum' && labActive) {
+    if (!confirm('Stop and save the active Lab attempt first? Cancel keeps it running.')) return
+    if (labActive.iperf) {
+      await ipAction('ipStop')
+      while (labActive) await wait(100)
+    } else labTick('stop')
+    await saveQueue
+    if (dirty) return toast('Save the attempt before entering Training.')
+  }
   if (labActive && !(labActive.iperf?['ipStop']:['labStop','labCancel','labNote','save','close']).includes(cmd))
     return toast('Stop or cancel the Lab run first. Scanning is paused.')
+  if (page==='spectrum') {
+    if (cmd==='rf') return RF.action(arg)
+    if (cmd==='settings') return modal('Appearance','<div class="theme-options">'+themeTiles()+'</div>',btn('close','Done'))
+    if (cmd==='theme') {updatePreferences({theme:arg});RF.paint();return}
+    if (!['close','page'].includes(cmd)) return
+    if (cmd==='page' && !await RF.leave()) return
+  }
   if (cmd.startsWith('ip')) return ipAction(cmd,arg)
   if (cmd.startsWith('lp')) return labPlanAction(cmd,arg)
   if (cmd.startsWith('lab')) return labAction(cmd,arg)
@@ -220,7 +236,13 @@ async function perform(action, event) {
   const m=measure(arg)
   switch(cmd) {
     case 'close': dlg.close();break
-    case 'page': page=arg;draw();window.scrollTo(0,0);if(page==='survey'&&!isDemo()) pollSurvey();break
+    case 'page':
+      if (arg==='spectrum') {
+        setIntervalSeconds(0)
+        clearInterval(pollTimer)
+        RF.enter()
+      }
+      page=arg;draw();window.scrollTo(0,0);if(page==='survey'&&!isDemo()) pollSurvey();break
     case 'band': band=arg;search='';draw();break
     case 'sort': descending=sortBy===arg?!descending:false;sortBy=arg;drawMap();break
     case 'radio': radioDetails(+arg);break
@@ -342,7 +364,9 @@ document.addEventListener('mouseover',e=>{
 })
 document.addEventListener('keydown',e=>{
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s'&&!working && !labActive?.iperf) {
-    e.preventDefault();save(e.shiftKey)
+    e.preventDefault()
+    if (page==='spectrum') return RF.action('save').catch(failure)
+    save(e.shiftKey)
   }
   if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise')) dlg.querySelector('footer .primary')?.click()
 })
@@ -351,6 +375,11 @@ window.addEventListener('resize',()=>{if ($('#chart')) plot(radios());$('.viewpo
 async function start() {
   prefs={...defaults,...(desktop?await api().preferences():{})}
   document.documentElement.dataset.theme=prefs.theme
+  if (desktop && prefs.training) {
+    useWorkspace(blank('Offline session'),false,true)
+    await perform('page:spectrum')
+    return
+  }
   if (desktop && prefs.lab) {
     useWorkspace(blank('Lab'),false,true)
     setIntervalSeconds(0)
@@ -362,10 +391,10 @@ async function start() {
     draw()
     await scanNow(false,true)
   } else useWorkspace(example())
-  if (prefs.updates && !prefs.lab && !isDemo()) {
+  if (prefs.updates && page!=='spectrum' && !prefs.lab && !isDemo()) {
     try {
       const release=await api().check_updates()
-      if (release && !working && !dlg.open) releaseDialog(release)
+      if (release && page!=='spectrum' && !working && !dlg.open) releaseDialog(release)
     } catch {}
   }
 }
