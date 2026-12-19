@@ -2,7 +2,7 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[v0.1.1 · Initial Early Access Release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.1.1)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.1/PiNT-Beacon-0.1.1-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.1/PiNT-Beacon-0.1.1-Windows-AMD64.exe)
+**[v0.1.2 · New Beacon icon](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.1.2)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.2/PiNT-Beacon-0.1.2-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.1.2/PiNT-Beacon-0.1.2-Windows-AMD64.exe)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 

@@ -34,7 +34,7 @@ function btn(action,label='',symbol='',cls='',attrs='') {
 function select(id, items, value, title) {
   return `<select id="${id}" aria-label="${esc(title)}" title="${esc(title)}">${items.map(([k,v])=>`<option value="${esc(k)}" ${String(k)===String(value)?'selected':''}>${esc(v)}</option>`).join('')}</select>`
 }
-const logo = `<svg viewBox="0 0 40 40" width="36" height="36" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"><circle cx="20" cy="17" r="3" fill="currentColor"/><path d="M13.4 10.5a9.3 9.3 0 0 0 0 13M26.6 10.5a9.3 9.3 0 0 1 0 13M9 6a15.5 15.5 0 0 0 0 22m22-22a15.5 15.5 0 0 1 0 22M20 19v14"/></svg>`
+const logo = `<img src="${$('link[rel="icon"]').href}" width="36" height="36" alt="">`
 const dlg = $('#dialog')
 let doc, page='map', reviewTab='checks', band='5', sortBy='rssi', descending=true, search='', threshold=true
 let link={}, planId, zoom=1, duration=10, saved=false, dirty=false, working=false, cancelled=false

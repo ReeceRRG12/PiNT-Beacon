@@ -1,5 +1,6 @@
 """PiNT Beacon desktop entry point. The UI is bundled, with no network listener."""
 import argparse
+import base64
 import json
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
     return (page.replace("/*CSS*/", (UI / "style.css").read_text(encoding="utf-8"))
+            .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
             .replace("/*PLATFORM*/", f"const desktop = {json.dumps(desktop)}, version = '{VERSION}';")
             .replace("/*SCRIPTS*/", "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
 

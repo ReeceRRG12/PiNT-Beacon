@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <title>PiNT Beacon</title>
+  <defs>
+    <radialGradient id="navy" cx=".27" cy="0" r="1">
+      <stop stop-color="#13263d"/><stop offset=".58" stop-color="#071127"/><stop offset="1" stop-color="#01081b"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".16" y2="1">
+      <stop stop-color="#56e7d6"/><stop offset=".48" stop-color="#14929a"/><stop offset="1" stop-color="#04616b"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1=".2" x2="1" y2=".86">
+      <stop stop-color="#78f4d0"/><stop offset=".52" stop-color="#43d9c7"/><stop offset="1" stop-color="#17bbdb"/>
+    </linearGradient>
+  </defs>
+  <rect x="1.25" y="1.25" width="93.5" height="93.5" rx="22" fill="url(#navy)" stroke="url(#rim)" stroke-width="2" stroke-opacity=".84"/>
+  <rect x="3.5" y="3.5" width="89" height="89" rx="20" stroke="#bceffc" stroke-opacity=".046" stroke-width="2"/>
+  <path fill="#325277" opacity=".16" fill-rule="evenodd" d="M14 10h40a24 24 0 0 1 0 48H24v29H14zM24 21v26h30a13 13 0 1 0 0-26z"/>
+  <g stroke="url(#mint)" stroke-width="7.6" stroke-linecap="round">
+    <path d="M25 19a32.5 32.5 0 0 0 0 46m46-46a32.5 32.5 0 0 1 0 46"/>
+    <path d="M34.5 28.5a19.1 19.1 0 0 0 0 27m27-27a19.1 19.1 0 0 1 0 27"/>
+  </g>
+  <path d="M48 46v29" stroke="#eff7ff" stroke-width="7.4" stroke-linecap="round"/>
+  <circle cx="48" cy="42" r="9.4" fill="#f1f7ff"/>
+</svg>

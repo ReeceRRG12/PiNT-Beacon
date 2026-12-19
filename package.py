@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import math
 import os
 from pathlib import Path
 import platform
@@ -14,7 +13,7 @@ import sysconfig
 import tempfile
 import zipfile
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from beacon import VERSION
 
@@ -27,32 +26,14 @@ MAC = sys.platform == "darwin"
 
 
 def icon(path):
-    """Render the UI's beacon mark at native desktop icon sizes."""
-    image = Image.new("RGBA", (2048, 2048))
-    draw = ImageDraw.Draw(image)
-    pad = 200 if path.suffix == ".icns" else 92
-    draw.rounded_rectangle((pad, pad, 2048-pad, 2048-pad), radius=370,
-                           fill="#101923", outline="#273947", width=18)
-    mint = "#47e2bc"
-    scale = (2048 - 2 * pad) / 42
-    x, y = 1024, 1024 - 3 * scale
-    weight = round(3.3 * scale)
-
-    def dot(cx, cy, radius):
-        draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius), fill=mint)
-
-    for radius in (9.3 * scale, 15.5 * scale):
-        outer = radius + weight / 2
-        bounds = (x - outer, y - outer, x + outer, y + outer)
-        for angle in (0, 180):
-            draw.arc(bounds, angle - 45, angle + 45, fill=mint, width=weight)
-            for t in (angle - 45, angle + 45):
-                dot(x + radius * math.cos(math.radians(t)), y + radius * math.sin(math.radians(t)),
-                    weight / 2)
-    draw.line((x, y, x, y + scale * 16), fill=mint, width=weight)
-    dot(x, y, 4.4 * scale)
-    dot(x, y + scale * 16, weight/2)
-    image.resize((1024, 1024), Image.Resampling.LANCZOS).save(path)
+    """Package the Beacon artwork with the original platform-specific margins."""
+    padding = 100 if path.suffix == ".icns" else 46
+    size = 1024 - 2 * padding
+    canvas = Image.new("RGBA", (1024, 1024))
+    with Image.open(ROOT / "beacon.png") as artwork:
+        tile = artwork.resize((size, size), Image.Resampling.LANCZOS)
+        canvas.paste(tile, (padding, padding))
+    canvas.save(path)
 
 
 def freeze(staging, artwork, name, onefile=False):
@@ -81,7 +62,7 @@ def check_runtime(root):
         if not (root / relative).is_file():
             raise RuntimeError(f"Missing runtime file {relative}")
     for source in (ROOT / "ui").iterdir():
-        if source.suffix in (".html", ".js", ".css"):
+        if source.suffix in (".html", ".js", ".css", ".svg"):
             if (root / "ui" / source.name).read_bytes() != source.read_bytes():
                 raise RuntimeError(f"Bundled UI differs from {source.name}")
 
