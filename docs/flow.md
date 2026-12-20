@@ -1,14 +1,21 @@
 # PiNT Beacon v0.5.0 | PiNT Flow field guide
 
-[Download Beacon v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) for macOS or Windows. Both packages include iPerf3 3.22.2 for standard server tests and use the PiNT Flow v0.1.0 Beta 4 integration contract. The following IP test requires updated builds of both apps.
+[Download Beacon v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) for macOS or Windows. Both packages include iPerf3 3.22.2 for standard server tests and use the PiNT Flow v0.1.0 Beta 4 integration contract. The native LAN tests below require updated builds of both apps.
 
-## Native IP test
+## LAN speed test
 
-1. On the PC open **Flow → Server → IP test**, choose the LAN interface and start the server.
-2. Open **Lab → Test a PiNT Flow server**. Enter the server IPv4 address and check the local interface. Confirm authorisation and select **Start test**.
-3. Read the two receiver rates in the dialogue. The default is TCP 5202 with up to 1 Mbps for two seconds each way. To change the cap, raise the server limit and choose a rate within it under **More settings**, up to 100 Mbps.
+Use a trusted network. The first connection consumes the server’s test slot. Flow does not verify the other computer’s identity. The speed test has no rate cap and may slow other traffic.
 
-Use a trusted network. The first connection consumes the test slot and IP mode does not verify peer identity. The cap limits traffic, so this test cannot establish maximum link speed. Source builds include the matching Flow wheel. Use a fresh environment if a different 0.4 build is already installed.
+1. On the other computer open **Flow → Server → LAN speed test**. Select the LAN address and choose **Start server**. The default port is TCP 5202.
+2. In Beacon open **Lab → Test a PiNT Flow server**. Enter the server IPv4 address. Check the local interface, especially when Wi-Fi and Ethernet are both connected. Beacon selects the address for you only when there is one eligible source. Choose **Refresh** if your connection changes.
+3. Confirm authorisation. On Windows, tick **Enable experimental Windows live test**. Choose **Start speed test**. Beacon uploads for ten seconds and then downloads for ten seconds using one TCP stream. Choose **Stop** to end the test early.
+4. Read the upload and download rates in Mbps. Each rate uses the bytes and elapsed time recorded by the receiver, including any final data still in transit. A missing direction stays unavailable. Results stay in the dialogue. Start a new server session for another test.
+
+### Limited test
+
+For a short diagnostic, select **Limited test** in Flow before starting the server. In Beacon choose **More settings → Limited test** and enter a whole number from 1 to 100 Mbps within the server’s limit. The initial cap is 1 Mbps. Choose **Start limited test** after authorising. This checks transfer at a set rate for two seconds each way. A capped result cannot establish maximum link speed.
+
+**More settings** also lets you match a custom server port. Port 5201 is reserved for iPerf3. If you build from source, use the matching Flow wheel in a fresh environment if a different 0.4 build is already installed.
 
 ## Optional iPerf3 test
 
@@ -63,7 +70,7 @@ For an offline practice import select `simulated-client-a.json` and `simulated-c
 
 For Flow 0.4, import [the native example](../tests/fixtures/flow-04-offline-example.json) on its own. In **Channel comparison**, choose **A alone** and map the client to AP A. The `PiNT Flow TCP/1` example has `simulated` as both source and outcome. Beacon shows **SIMULATED · completed** and keeps both directions in the simulated plan. Failed, partial and cancelled attempts remain outside comparisons. A simulation measures no network traffic. Keep private invitations out of all files.
 
-Importing native records starts no connection. For a new native test, select **IP test** on both ends. Choose **iPerf3** only for a stock test.
+Importing native records starts no connection. For a new native test, use the same mode on both computers, either **LAN speed test** or **Limited test**. Choose **iPerf3** for a stock test.
 
 ### Managed Flow Beta 4
 

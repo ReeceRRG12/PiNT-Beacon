@@ -1,5 +1,6 @@
 """One explicitly authorised native client. No controller, discovery or fallback."""
 from dataclasses import asdict
+from math import isclose
 import os
 from socket import AF_INET
 import sys
@@ -9,8 +10,8 @@ from . import flow, flow_control, iperf_tool
 
 ENGINE = "PiNT Flow TCP/1"
 _OFFLINE = "Native Flow is offline."
-_UNAVAILABLE = "This installation needs PiNT Flow 0.4 with IP test support."
-_FAILED = "Native test failed. Check the addresses and IP test server."
+_UNAVAILABLE = "This installation needs PiNT Flow 0.4 with LAN speed test support."
+_FAILED = "Native test failed. Check the addresses and server mode."
 _WARNINGS = {"failed": _FAILED, "partial": "The test ended before final confirmation.",
              "cancelled": "Native test stopped."}
 
@@ -30,7 +31,8 @@ def _library():
             if safety.OFFLINE_NOTICE:
                 raise ValueError
             if (native.NAME == ENGINE and native.PORT == 5202
-                    and callable(getattr(native, "run_ip", None))):
+                    and callable(getattr(native, "run_ip", None))
+                    and callable(getattr(native, "speed_plan", None))):
                 return native, network, Plan
     except Exception:
         pass
@@ -73,11 +75,14 @@ def _portable(record, plan, interface):
     """Keep only portable evidence and never display dependency exception text."""
     doc = {k: v for k, v in record.items() if k != "raw"}
     outcome, rows = doc["outcome"], doc["summaries"]
+    duration = plan.duration
+    bps = plan.rate * 1_000_000
+    budget = bps * duration // 8
     limits = {"completed": (2,), "failed": (0,), "partial": (1, 2), "cancelled": (0, 1, 2)}
     if (doc["schema"] != "network.run/1" or doc["app"] != "0.4" or doc["source"] != "live"
             or doc["engine"] != ENGINE or doc["role"] != "client" or doc["config"] != asdict(plan)
             or len(rows) not in limits[outcome] or len(doc["legs"]) != len(rows)
-            or len(doc["intervals"]) != 2 * len(rows)):
+            or len(doc["intervals"]) != duration * len(rows)):
         raise ValueError
     if rows or "path" in doc:
         if not _matches(doc["path"], plan, interface):
@@ -87,15 +92,29 @@ def _portable(record, plan, interface):
         raise ValueError
     for i, summary in enumerate(rows):
         leg = doc["legs"][i]
-        windows = doc["intervals"][2*i:2*i+2]
+        windows = doc["intervals"][duration*i:duration*(i+1)]
         if (leg["observed"] != observed or leg["direction"] != plan.legs[i]
+                or type(leg["rate_bps"]) is not int or leg["rate_bps"] != bps
+                or type(leg["byte_limit"]) is not int or leg["byte_limit"] != budget
                 or any(row["role"] != "receiver" or row["direction"] != plan.legs[i]
                        for row in (summary, *windows))
+                or not duration - 0.1 <= summary["seconds"] <= duration + 1
+                or not isclose(summary["seconds"], leg["end"] - leg["start"], abs_tol=1e-6)
+                or not isclose(summary["seconds"], sum(row["seconds"] for row in windows), abs_tol=1e-6)
+                or summary["bytes"] <= 0
                 or summary["bytes"] != sum(row["bytes"] for row in windows)
-                or summary["bytes"] > plan.rate * 250_000):
+                or (budget and summary["bytes"] > budget)):
             raise ValueError
-    doc["warnings"] = ["Capped application payload. Maximum link capacity is unknown.",
-                       "IP test. Peer identity was not verified."]
+        # Each window covers a second, with the receiver tail in the final window.
+        for j, row in enumerate(windows):
+            end = leg["end"] if j == duration - 1 else leg["start"] + j + 1
+            if (row["omitted"] or row.get("timing_source") != "receiver-window"
+                    or not isclose(row["start"], leg["start"] + j, abs_tol=1e-6)
+                    or not isclose(row["end"], end, abs_tol=1e-6)):
+                raise ValueError
+    doc["warnings"] = ["Peer identity was not verified."]
+    if budget:
+        doc["warnings"].append("Capped application payload. Maximum link capacity is unknown.")
     if outcome in _WARNINGS:
         doc["warnings"].append(_WARNINGS[outcome])
     return flow.validate(doc)
@@ -104,15 +123,22 @@ def _portable(record, plan, interface):
 def run(review, source, host, port, rate, authorised, experimental, cancel):
     if authorised is not True or (sys.platform == "win32" and experimental is not True):
         raise ValueError("Confirm authorisation and Windows opt-in where applicable.")
+    automatic = rate == "auto"
     if (not _eligible(source) or source not in review or not _eligible(host) or host in review
             or type(port) is not int or not 1 <= port <= 65535 or port == 5201
-            or type(rate) is not int or not 1 <= rate <= 100):
+            or not (automatic or type(rate) is int and 1 <= rate <= 100)):
         raise ValueError("Review the local IPv4 source, server, native port and rate.")
     native, network, plan_type = _library()
     interface = review[source]
     try:
-        plan = plan_type(bind=source, host=host, port=port, rate=rate, duration=2,
-                         direction="sequential", protocol="TCP", streams=1)
+        if automatic:
+            plan = native.speed_plan(bind=source, host=host, port=port)
+            if (plan.bind, plan.host, plan.port, plan.rate, plan.duration, plan.direction,
+                    plan.protocol, plan.streams) != (source, host, port, 0, 10, "sequential", "TCP", 1):
+                raise ValueError
+        else:
+            plan = plan_type(bind=source, host=host, port=port, rate=rate, duration=2,
+                             direction="sequential", protocol="TCP", streams=1)
         native.validate_plan(plan)
 
         def verify(event, value):

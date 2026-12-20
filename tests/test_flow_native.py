@@ -15,6 +15,7 @@ from beacon import flow_control, flow_native
 SOURCE, SERVER = "192.0.2.50", "192.0.2.51"
 PRIVATE = "PF1." + "a" * 64 + "." + "B" * 43
 ARGS = dict(source=SOURCE, host=SERVER, port=5202, rate=1, authorised=True, experimental=True)
+AUTO = dict(ARGS, rate="auto")
 PATH = dict(source=SOURCE, destination=SERVER, interface="en7", port=5202, family="IPv4")
 FIXTURE = Path(__file__).parent / "fixtures" / "flow-04-offline-example.json"
 
@@ -40,6 +41,22 @@ def evidence(plan):
                host="fixture", observed=observed, path=PATH, raw=[], warnings=[PRIVATE])
     for leg in doc["legs"]:
         leg["observed"] = observed
+    if not plan.rate:
+        # Independent ten-window receiver totals with a tail and over 4 GiB per leg.
+        doc.update(intervals=[], summaries=[], legs=[], phases=[], started=None, ended=None, elapsed=20.25)
+        for i, direction in enumerate(plan.legs):
+            start, count = i * 10.125, 16380 * (32768 + i)
+            common = dict(direction=direction, role="receiver", repetition=1)
+            doc["legs"].append(dict(direction=direction, start=start, end=start+10.125,
+                                    rate_bps=0, byte_limit=0, observed=observed))
+            for j in range(10):
+                seconds = 1 if j < 9 else 1.125
+                doc["intervals"].append(dict(**common, bytes=count, seconds=seconds,
+                    mbps=count*8/seconds/1e6, start=start+j, end=start+j+seconds,
+                    omitted=False, timing_source="receiver-window", timing_uncertainty_ms=0,
+                    start_utc=None, end_utc=None))
+            doc["summaries"].append(dict(**common, bytes=count*10, seconds=10.125,
+                                         mbps=count*80/10.125/1e6))
     return doc
 
 
@@ -53,6 +70,7 @@ class NativeBridgeTests(unittest.TestCase):
         self.desktop = app.Desktop(lab=True)
         self.native, self.network = Mock(), Mock()
         self.network.native_path.return_value = PATH
+        self.native.speed_plan.return_value = Plan(SOURCE, SERVER, 5202, 0, 10, "sequential", "TCP", 1)
         self.native.run_ip.side_effect = lambda plan, *_: evidence(plan)
         self.adapters = Mock()
         self.enterContext(patch.dict(sys.modules, psutil=self.adapters))
@@ -97,7 +115,7 @@ class NativeBridgeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.desktop.flow_native_sources()
             stub.safety.OFFLINE_NOTICE = ""
-            stub.native = SimpleNamespace(NAME=flow_native.ENGINE, PORT=5202)
+            stub.native = SimpleNamespace(NAME=flow_native.ENGINE, PORT=5202, run_ip=Mock())
             with self.assertRaises(ValueError):
                 self.desktop.flow_native_sources()
         self.adapters.net_if_stats.assert_not_called()
@@ -110,6 +128,8 @@ class NativeBridgeTests(unittest.TestCase):
         self.native.validate_plan.assert_called_once_with(Plan(SOURCE, SERVER, 5202, 1, 2, "sequential", "TCP", 1))
         self.network.native_path.assert_called_once_with(SERVER, 5202, SOURCE)
         self.assertEqual(result["outcome"], "completed")
+        self.assertIn("Capped", " ".join(result["warnings"]))
+        self.native.speed_plan.assert_not_called()
         self.assertNotIn("raw", result)
         self.assertNotIn(PRIVATE, json.dumps(result))
         with self.assertRaises(ValueError):
@@ -117,18 +137,65 @@ class NativeBridgeTests(unittest.TestCase):
         self.native.run_ip.assert_called_once()
         self.native.run_native.assert_not_called()
 
+    def test_auto_uses_speed_plan_with_verified_receiver_windows(self):
+        self.fake_runtime()
+        self.desktop.flow_native_sources()
+        result = self.desktop.flow_native_run(**AUTO)
+        self.native.speed_plan.assert_called_once_with(bind=SOURCE, host=SERVER, port=5202)
+        self.native.validate_plan.assert_called_once_with(self.native.speed_plan.return_value)
+        self.assertEqual(self.native.run_ip.call_args.args[0], self.native.speed_plan.return_value)
+        self.assertEqual(result["outcome"], "completed")
+        self.assertEqual(len(result["intervals"]), 20)
+        self.assertEqual([s["direction"] for s in result["summaries"]], ["upload", "download"])
+        self.assertTrue(all(s["bytes"] > 2**32 and s["seconds"] == 10.125 for s in result["summaries"]))
+        self.assertNotIn("cap", " ".join(result["warnings"]).lower())
+        self.assertNotIn(PRIVATE, json.dumps(result))
+        with self.assertRaises(ValueError):
+            self.desktop.flow_native_run(**AUTO)
+
+    def test_auto_cannot_fall_back_to_a_limited_plan(self):
+        self.fake_runtime()
+        self.native.speed_plan.return_value = Plan(SOURCE, SERVER, 5202, 1, 2, "sequential", "TCP", 1)
+        self.desktop.flow_native_sources()
+        with self.assertRaises(ValueError):
+            self.desktop.flow_native_run(**AUTO)
+        self.network.native_path.assert_not_called()
+        self.native.run_ip.assert_not_called()
+
+    def test_speed_evidence_must_match_the_request_and_receiver_totals(self):
+        self.fake_runtime()
+        for target, index, edit in (
+            ("legs", 0, dict(rate_bps=1_000_000)),
+            ("legs", 1, dict(byte_limit=250000)),
+            ("intervals", 10, dict(omitted=True)),
+            ("intervals", 9, dict(role="sender")),
+            ("intervals", 18, dict(bytes=125000, mbps=1)),
+            ("intervals", 0, dict(start=0.1, end=1.1)),
+            ("summaries", 1, dict(bytes=1250000, seconds=10, mbps=1)),
+            ("summaries", 0, dict(seconds=11.1)),
+        ):
+            doc = evidence(self.native.speed_plan.return_value)
+            doc[target][index].update(edit)
+            self.native.run_ip.side_effect = lambda *_: doc
+            self.desktop.flow_native_sources()
+            with self.subTest(target=target, edit=edit), self.assertRaises(ValueError):
+                self.desktop.flow_native_run(**AUTO)
+
     def test_invalid_or_unapproved_inputs_do_not_reach_a_path_check(self):
         self.fake_runtime()
         with patch.object(sys, "platform", "win32"):
             for change in (dict(authorised=1), dict(experimental=False), dict(host="rack.example"),
                            dict(host="127.0.0.1"), dict(host=SOURCE), dict(source="192.0.2.52"),
                            dict(port=5201), dict(port=True), dict(rate=True), dict(rate=0),
-                           dict(rate=101), dict(host=PRIVATE)):
+                           dict(rate=101), dict(rate=1.5), dict(rate="0"), dict(rate=None),
+                           dict(rate="AUTO"), dict(rate="auto", experimental=False),
+                           dict(rate="auto", authorised=False), dict(host=PRIVATE)):
                 self.desktop.flow_native_sources()
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     self.desktop.flow_native_run(**dict(ARGS, **change))
         self.network.native_path.assert_not_called()
         self.native.run_ip.assert_not_called()
+        self.native.speed_plan.assert_not_called()
 
     def test_rebinding_and_transport_errors_release_the_slot(self):
         self.fake_runtime()
@@ -165,7 +232,7 @@ class NativeBridgeTests(unittest.TestCase):
         self.desktop.flow_native_stop()
         with self.assertRaises(ValueError):
             self.desktop.flow_native_run(**ARGS)
-        for stop in (self.desktop.flow_native_stop, self.desktop._shutdown):
+        for stop, args in ((self.desktop.flow_native_stop, AUTO), (self.desktop._shutdown, ARGS)):
             def running(plan, cancel, emit):
                 with self.assertRaises(ValueError):
                     self.desktop.flow_native_sources()
@@ -176,6 +243,6 @@ class NativeBridgeTests(unittest.TestCase):
                 return evidence(plan)
             self.native.run_ip.side_effect = running
             self.desktop.flow_native_sources()
-            self.assertEqual(self.desktop.flow_native_run(**ARGS)["outcome"], "cancelled")
+            self.assertEqual(self.desktop.flow_native_run(**args)["outcome"], "cancelled")
         with self.assertRaises(ValueError):
             self.desktop.flow_native_sources()

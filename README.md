@@ -41,7 +41,9 @@ See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional w
 
 ### Test a PiNT Flow server
 
-In this source build, open **Lab → Test a PiNT Flow server**, enter the IPv4 address shown by Flow in **IP test** mode and confirm the source. Select **Start test** to see upload and download. Use a trusted network. The default cap is 1 Mbps each way on TCP 5202. See the [Flow guide](docs/flow.md).
+In this source build, start **Flow → Server → LAN speed test** on the other computer. In Beacon, open **Lab → Test a PiNT Flow server**, enter the server’s IPv4 address and select your local interface. Confirm authorisation and choose **Start speed test**. Windows also requires experimental live testing opt-in.
+
+Beacon measures upload and download for ten seconds each over TCP 5202. The test may slow other traffic. Use **Stop** to end it early or **More settings → Limited test** for a short diagnostic with a rate cap. Use a trusted network. See the [Flow guide](docs/flow.md).
 
 Both the macOS and Windows packages include iPerf3 3.22.2. For a stock test, select **iPerf3** and enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
 

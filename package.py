@@ -71,8 +71,8 @@ def freeze(staging, artwork, name, onefile=False):
     if installed_version() != "0.4":
         raise RuntimeError("Install the rebuilt PiNT Flow 0.4 wheel before packaging.")
     from flow import native
-    if not callable(getattr(native, "run_ip", None)):
-        raise RuntimeError("This build requires PiNT Flow 0.4 with native.run_ip.")
+    if not all(callable(getattr(native, name, None)) for name in ("run_ip", "speed_plan")):
+        raise RuntimeError("This build requires PiNT Flow 0.4 with LAN speed test support.")
     _library()
     args.extend(["--copy-metadata", "pint-flow", "--hidden-import", "flow.control",
                  "--hidden-import", "flow.storage", "--hidden-import", "flow.model",
