@@ -60,6 +60,26 @@ def icon(path):
     canvas.save(path)
 
 
+def windows_version(staging, name):
+    """Give both Windows executables the app version shown in Settings."""
+    base, beta, number = VERSION.partition("-beta.")
+    parts = (*map(int, base.split(".")), int(number or 0))
+    path = staging / "Beacon.version"
+    path.write_text(f"""VSVersionInfo(
+    ffi=FixedFileInfo(filevers={parts!r}, prodvers={parts!r}, flags={2 if beta else 0}),
+    kids=[
+        StringFileInfo([StringTable('080904B0', [
+            StringStruct('FileDescription', {NAME!r}),
+            StringStruct('FileVersion', {VERSION!r}),
+            StringStruct('OriginalFilename', {name + '.exe'!r}),
+            StringStruct('ProductName', {NAME!r}),
+            StringStruct('ProductVersion', {VERSION!r})
+        ])]),
+        VarFileInfo([VarStruct('Translation', [2057, 1200])])
+    ])""", encoding="utf-8")
+    return path
+
+
 def freeze(staging, artwork, name, onefile=False):
     args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--noupx",
             "--onefile" if onefile else "--onedir", "--name", name, "--icon", artwork,
@@ -81,7 +101,8 @@ def freeze(staging, artwork, name, onefile=False):
         args.extend(["--osx-bundle-identifier", IDENTIFIER, "--target-arch", platform.machine(),
                      "--exclude-module", "beacon.windows"])
     else:
-        args.extend(["--hidden-import", "clr", "--exclude-module", "beacon.macos",
+        args.extend(["--version-file", windows_version(staging, name),
+                     "--hidden-import", "clr", "--exclude-module", "beacon.macos",
                      "--add-data", f"{windows_iperf(staging)}:engine"])
     subprocess.run([*args, "app.py"], cwd=ROOT, check=True,
                    env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(BUILD / "cache")})

@@ -43,6 +43,20 @@ class PackagingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "checksum"):
             package.windows_iperf(self.output)
 
+    def test_current_release_metadata(self):
+        version = package.VERSION
+        self.assertEqual(version, "0.5.5")
+        self.assertEqual(package.mac_versions(version),
+                         {"CFBundleShortVersionString": version, "CFBundleVersion": version})
+        notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.txt"
+        self.assertEqual(notices.read_text(encoding="utf-8").splitlines()[0], f"PiNT Beacon {version}")
+        for name in (package.NAME, f"PiNT-Beacon-{version}-Windows-AMD64"):
+            resource = package.windows_version(self.output, name).read_text(encoding="utf-8")
+            self.assertIn("filevers=(0, 5, 5, 0), prodvers=(0, 5, 5, 0), flags=0", resource)
+            self.assertIn(f"StringStruct('OriginalFilename', '{name}.exe')", resource)
+            for field in ("FileVersion", "ProductVersion"):
+                self.assertIn(f"StringStruct('{field}', '{version}')", resource)
+
     def test_documents_in_both_archives(self):
         for windows in (True, False):
             archive = self.root / f"{windows}.zip"

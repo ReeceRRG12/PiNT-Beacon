@@ -1,4 +1,4 @@
-PiNT Beacon 0.5.0
+PiNT Beacon 0.5.5
 Third-party notices for macOS arm64 and Windows x64
 ===================================================
 
@@ -9433,6 +9433,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+PiNT Flow 0.4 runtime and simulated LAN test fixture
 PiNT Flow Beta 4 integration schema and three SIMULATED test fixtures
 https://github.com/ReeceRRG12/PiNT-Flow/tree/main/docs/integration
 MIT License

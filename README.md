@@ -1,8 +1,8 @@
-# PiNT Beacon
+# PiNT Beacon 0.5.5
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Stable v0.5.0 · PiNT Flow and built-in iPerf3](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-Windows-AMD64.exe)
+**[Previous release v0.5.0 · PiNT Flow and built-in iPerf3](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-Windows-AMD64.exe)
 
 [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
@@ -41,7 +41,7 @@ See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional w
 
 ### Test a PiNT Flow server
 
-In this source build, start **Flow → Server → LAN speed test** on the other computer. In Beacon, open **Lab → Test a PiNT Flow server**, enter the server’s IPv4 address and select your local interface. Confirm authorisation and choose **Start speed test**. Windows also requires experimental live testing opt-in.
+Beacon 0.5.5 includes the PiNT Flow 0.4 client. On the other computer, start **Flow → Server → LAN speed test**. In Beacon, open **Lab → Test a PiNT Flow server**, enter the server’s IPv4 address and select your local interface. Confirm authorisation and choose **Start speed test**. Windows also requires experimental live testing opt-in.
 
 Beacon measures upload and download for ten seconds each over TCP 5202. The test may slow other traffic. Use **Stop** to end it early or **More settings → Limited test** for a short diagnostic with a rate cap. Use a trusted network. See the [Flow guide](docs/flow.md).
 
@@ -140,6 +140,7 @@ node tests/lab_run.cjs
 node tests/lab_compare.cjs
 node tests/lab_io.cjs
 node tests/flow_import.cjs
+node tests/flow_native.cjs
 node tests/flow_analysis.cjs
 node tests/flow_control.cjs
 python tests/flow_smoke.py

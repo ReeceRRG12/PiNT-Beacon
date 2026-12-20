@@ -1,6 +1,6 @@
-# PiNT Beacon v0.5.0 | PiNT Flow field guide
+# PiNT Beacon v0.5.5 | PiNT Flow field guide
 
-[Download Beacon v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) for macOS or Windows. Both packages include iPerf3 3.22.2 for standard server tests and use the PiNT Flow v0.1.0 Beta 4 integration contract. The native LAN tests below require updated builds of both apps.
+Beacon 0.5.5 uses PiNT Flow 0.4 for LAN tests. Choose a Flow server build with the matching test mode. The [previous Beacon v0.5.0 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) uses the PiNT Flow v0.1.0 Beta 4 integration contract and includes iPerf3 3.22.2 for standard server tests.
 
 ## LAN speed test
 
@@ -97,6 +97,8 @@ The signed penalty is `100 × (1 − shared median / separate median)`. A positi
 **Data limits.** The local Draft 2020-12 schema and three examples match Beta 4. Files are limited to 16 MiB each, 60,000 intervals, 60,000 latency samples and 100 summaries per record. Counters above 9,007,199,254,740,991 are refused to avoid silent rounding in the web view. Portable records stay inline in `run.flow` version 1 under the existing 96 MiB atomic workspace limit. Keep raw logs outside Beacon. Redaction is selected by default for Lab exports. Review each report before sharing. The workspace and original group report contain private identifiers.
 
 ## Compatibility and test coverage
+
+The following results describe the earlier 0.5.0 release and its dependencies.
 
 | Component | Exercised | Limit |
 | --- | --- | --- |

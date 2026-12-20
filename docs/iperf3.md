@@ -1,6 +1,6 @@
 # iPerf3 in Survey and Lab
 
-For a standard test, open **Lab → Test a PiNT Flow server**. In the updated source build, choose **iPerf3** on both ends. Enter the server’s LAN IPv4 address and port. Both [Beacon v0.5.0 packages](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) include iPerf3 3.22.2. On Windows, tick **Enable experimental Windows live test** before **Review test**. Check the route and authorise **Start**. This uses standard iPerf3. Pairing is only needed for [managed Flow sessions](flow.md).
+For a standard test, open **Lab → Test a PiNT Flow server**. In Beacon 0.5.5 and Flow 0.4, choose **iPerf3** on both ends. Enter the server’s LAN IPv4 address and port. The desktop packages include iPerf3 3.22.2. On Windows, tick **Enable experimental Windows live test** before **Review test**. Check the route and authorise **Start**. This uses standard iPerf3. Pairing is only needed for [managed Flow sessions](flow.md).
 
 Choose a survey pin or open **Lab → New experiment** in the desktop app. Launch with `python app.py --lab` to skip the initial map scan and update check. Use **Save as** to keep an older workspace untouched. The simulated example and offline preview have no live iPerf3 controls.
 
