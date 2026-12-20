@@ -2,7 +2,7 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Previous release v0.5.0 · PiNT Flow and built-in iPerf3](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-Windows-AMD64.exe)
+**[Release v0.5.5 · Native PiNT Flow LAN speed test](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.5/PiNT-Beacon-0.5.5-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.5/PiNT-Beacon-0.5.5-Windows-AMD64.exe)
 
 [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
