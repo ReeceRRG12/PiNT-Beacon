@@ -44,7 +44,7 @@ function labHome() {
   return heading('Lab','Test a server from this laptop or compare several stations.')+
     (desktop && !isDemo() && !prefs.training ?
       `<section class="panel lab-card flow-card"><div class="split"><div><h2>${icon('lab',22)} LAN speed test</h2>
-        <p>Measure upload and download between two computers on your network.</p></div>
+        <p>Find a PiNT Flow server or enter its IP to measure upload and download.</p></div>
         ${btn('flowServer','Test a PiNT Flow server','right','primary')}</div></section>`:'')+
     `<section class="panel lab-card lab-welcome">
       <h2>${icon('lab',24)} WLAN-001 · Two access points</h2>

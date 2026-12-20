@@ -125,123 +125,10 @@ function flowEvidence(e,run) {
     }).join('')}
   </section>`
 }
-// A direct LAN test stays in this dialogue. Only the optional iPerf3 setup
-// below creates a Lab experiment.
-function flowServerDialog(stock=false) {
-  const modes=`<div class="segmented" role="group" aria-label="Server mode">
-    ${btn('flowServer','PiNT Flow','',stock?'':'chosen',stock?'aria-pressed="false"':'aria-pressed="true" disabled')}
-    ${btn('flowServerStock','iPerf3','',stock?'chosen':'',stock?'aria-pressed="true" disabled':'aria-pressed="false"')}</div>`
-  modal('Test a PiNT Flow server',`<div class="lab flow-card">${modes}${stock?flowServerForm():flowNativeForm()}</div>`,'',true)
-  if (!stock && !prefs.flowOffline) return flowNativeSources()
-}
-function flowNativeForm() {
-  if (prefs.flowOffline) return alertBox('LAN tests are disabled in offline mode.')
-  return `<p>On the other computer, open PiNT Flow → Server. Choose <b id="fn-mode">LAN speed test</b>, select its LAN address and start the server.</p>
-    <div class="lab-grid">
-      <label>Server IPv4<input id="fn-address" type="text" autocomplete="off" placeholder="192.168.1.20"></label>
-      <label>Local interface<select id="fn-source" disabled><option value="">Loading local addresses…</option></select></label>
-    </div>
-    <div class="row">${btn('flowNativeSources','Refresh')}<small>Choose the Wi-Fi or Ethernet address to test.</small></div>
-    <details><summary>More settings · TCP <span id="fn-settings">5202</span></summary>
-      <div class="lab-grid">
-        <label>Server port<input id="fn-port" type="number" min="1" max="65535" step="1" value="5202"></label>
-        <label class="check"><input id="fn-limited" type="checkbox">Limited test</label>
-        <label id="fn-limit" hidden>Cap per direction (Mbps)<input id="fn-rate" type="number" min="1" max="100" step="1" value="1" disabled></label>
-      </div>
-      <small>A limited test uses 1 to 100 Mbps for two seconds each way. Select Limited test on the server and stay within its limit.</small>
-    </details>
-    <p><span id="fn-plan">Upload for 10 seconds, then download for 10 seconds.</span> This may slow other traffic.</p>
-    <p>Use a trusted network. Flow does not verify the other computer’s identity.</p>
-    <label class="check"><input id="fn-authorise" type="checkbox">I am authorised to send traffic between these computers.</label>
-    ${prefs.platform==='win32'?'<label class="check"><input id="fn-experimental" type="checkbox">Enable experimental Windows live test</label>':''}
-    <div class="row">${btn('flowNativeStart','<span id="fn-start">Start speed test</span>','right','primary')}<span id="fn-error" role="alert"></span></div>`
-}
-async function flowNativeSources() {
-  const button=$('[data-action=flowNativeSources]'), source=$('#fn-source'), error=$('#fn-error')
-  if (!dlg.open || !button || button.disabled || prefs.flowOffline) return
-  button.disabled=source.disabled=true
-  $('#fn-authorise').checked=false
-  source.innerHTML='<option value="">Choose a source</option>'
-  error.textContent=''
-  try {
-    const rows=await api().flow_native_sources()
-    if (!dlg.open || source!==$('#fn-source')) return
-    if (!rows.length) {
-      error.textContent='No eligible local IPv4 addresses. Check your connection and reload sources.'
-      return
-    }
-    for (const row of rows) source.add(new Option(row.interface+' · '+row.address,row.address))
-    if (rows.length===1) source.value=rows[0].address
-    $('#fn-authorise').checked=false
-    source.disabled=false
-  } catch {
-    error.textContent='Could not load sources. Check your connection and that PiNT Flow supports LAN speed tests.'
-  } finally { button.disabled=false }
-}
-function flowNativeResult(record,rate) {
-  const status={completed:'Test completed',partial:'Partial result · confirmation incomplete',
-    cancelled:'Test stopped',failed:'Test failed'}
-  if (record?.schema!=='network.run/1' || record.source!=='live' || record.engine!=='PiNT Flow TCP/1' ||
-      !Object.hasOwn(status,record.outcome)) throw Error('Invalid LAN test result.')
-  const receiver=direction=>{
-    const row=record.summaries.find(x=>x.direction===direction && x.role==='receiver' && !x.omitted)
-    return ipValue(row?.mbps,' Mbps')
-  }
-  const up=receiver('upload'), down=receiver('download')
-  if (record.outcome==='completed' && [up,down].includes('Unavailable')) throw Error('Missing receiver result.')
-  return `<p role="status"><b>${status[record.outcome]}</b></p>
-    <div class="flow-rates">${facts([['Upload received',up],['Download received',down]])}</div>`+
-    (rate==='auto'?'':`<p>Limited to ${rate} Mbps per direction. Maximum link speed is unknown.</p>`)+
-    (record.outcome==='failed'?alertBox('Check the local interface, server address, mode and port.'):'')
-}
-async function flowNativeStart() {
-  const source=$('#fn-source'), error=$('#fn-error')
-  if (!dlg.open || !source || prefs.flowOffline || working) return
-  const host=$('#fn-address').value.trim(), port=$('#fn-port').valueAsNumber
-  const rate=$('#fn-limited').checked?$('#fn-rate').valueAsNumber:'auto'
-  const authorised=$('#fn-authorise').checked, experimental=!!$('#fn-experimental')?.checked
-  if (source.disabled || !source.value) return error.textContent='Choose a local IPv4 address.'
-  const parts=host.split('.')
-  if (parts.length!==4 || parts.some(p=>!/^(0|[1-9]\d{0,2})$/.test(p) || Number(p)>255) ||
-      parts[0]==='127' || [...source.options].some(o=>o.value===host))
-    return error.textContent='Enter the other computer’s LAN IPv4 address.'
-  if (!Number.isInteger(port) || port<1 || port>65535 || port===5201)
-    return error.textContent='Check the server port in More settings. Port 5201 is reserved for iPerf3.'
-  if (rate!=='auto' && (!Number.isInteger(rate) || rate<1 || rate>100))
-    return error.textContent='Set a whole number from 1 to 100 Mbps in More settings.'
-  if (!authorised || prefs.platform==='win32' && !experimental)
-    return error.textContent='Confirm authorisation'+(prefs.platform==='win32'?' and Windows opt-in':'')+'.'
-  if (refreshing) return error.textContent='Wait for the scan to finish.'
-  working=true
-  const address=source.value, title=rate==='auto'?'LAN speed test':'Limited test'
-  const timing=rate==='auto'?'10 s per direction':rate+' Mbps · 2 s per direction'
-  let result
-  try {
-    modal(title,`<p id="fn-status" role="status">Testing ${esc(address)} to ${esc(host)} · TCP ${port} · ${timing}</p>
-      <progress aria-label="Testing"></progress>`,btn('flowNativeStop','Stop'))
-    dlg.querySelector('[data-action=close]').disabled=true
-    const record=await api().flow_native_run(address,host,port,rate,authorised,experimental)
-    result=`<small>${esc(address)} to ${esc(host)} · TCP ${port}</small>`+flowNativeResult(record,rate)
-  } catch {
-    result=alertBox('No confirmed result. Check the local interface, server address, mode and port.')
-  } finally { working=false }
-  modal(title,result,btn('close','Done')+btn('flowServer','New test','right','primary'))
-}
-async function flowNativeStop() {
-  const button=$('[data-action=flowNativeStop]'), status=$('#fn-status')
-  if (!working || !button || button.disabled) return
-  button.disabled=true
-  status.textContent='Stopping test…'
-  try { await api().flow_native_stop() }
-  catch {
-    status.textContent='Could not confirm Stop. Wait for the test to finish or try again.'
-    button.disabled=false
-  }
-}
 // A single loaded station makes the first port unambiguous.
 function flowServerForm() {
-  return `<p>On the other PC, open PiNT Flow → Server. Choose <b>iPerf3</b>, select its LAN IPv4 address, choose Timed and select <b>Start server</b>.
-    Enter that address here. 127.0.0.1 points back to this laptop.</p>
+  return `<p>In PiNT Flow → Server, choose <b>iPerf3</b> and start a timed server on its LAN address.
+    Enter that address below.</p>
     <div class="lab-grid">
       <label>Server IPv4<input id="fs-address" type="text" required maxlength="15" autocomplete="off" placeholder="192.168.1.20"></label>
       <label>Server port<input id="fs-port" type="number" min="1" max="65535" required value="5201"></label>
@@ -473,9 +360,14 @@ async function flowAction(cmd,arg) {
   if (cmd.startsWith('flowControl')) return flowControlAction(cmd,arg,e,run)
   switch (cmd) {
     case 'flowServer': case 'flowServerStock': case 'flowServerSetup': case 'flowServerReview':
-    case 'flowNativeSources': case 'flowNativeStart':
+    case 'flowNativeSources': case 'flowNativeStart': case 'flowNativeFind':
+    case 'flowNativeManual': case 'flowNativeChoose': case 'flowNativeBack':
       if (!desktop || prefs.training || isDemo() || e?.simulated || page!=='lab') return
       if (cmd==='flowNativeSources') return flowNativeSources()
+      if (cmd==='flowNativeFind') return flowNativeFind()
+      if (cmd==='flowNativeManual') return flowNativeChoose()
+      if (cmd==='flowNativeChoose') return flowNativeChoose(+arg)
+      if (cmd==='flowNativeBack') return flowNativeBack()
       if (cmd==='flowNativeStart') return flowNativeStart()
       if (cmd==='flowServerReview') return prefs.iperfBundled && flowServerSetup(true)
       if (cmd==='flowServerSetup') return flowServerSetup(false)
@@ -526,18 +418,6 @@ async function flowAction(cmd,arg) {
       return
   }
 }
-document.addEventListener('input',event=>{
-  const id=event.target.id
-  if (!['fn-source','fn-address','fn-port','fn-limited','fn-rate'].includes(id)) return
-  $('#fn-authorise').checked=false
-  $('#fn-error').textContent=''
-  const limited=$('#fn-limited').checked, seconds=limited?2:10
-  $('#fn-limit').hidden=$('#fn-rate').disabled=!limited
-  $('#fn-mode').textContent=limited?'Limited test':'LAN speed test'
-  $('#fn-plan').textContent=`Upload for ${seconds} seconds, then download for ${seconds} seconds.`
-  $('#fn-start').textContent=limited?'Start limited test':'Start speed test'
-  $('#fn-settings').textContent=($('#fn-port').value||'?')+(limited?' · '+($('#fn-rate').value||'?')+' Mbps per direction':'')
-})
 document.addEventListener('change',event=>{
   const {id,value}=event.target
   if (id==='flow-run' && !flowControlOpen()) {

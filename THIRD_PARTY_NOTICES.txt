@@ -1,10 +1,19 @@
-PiNT Beacon 0.5.5
+PiNT Beacon 0.6.0
 Third-party notices for macOS arm64 and Windows x64
 ===================================================
 
 The MIT licence for PiNT Beacon covers the original application code.
 Bundled software remains subject to the terms reproduced below. Please
 keep these notices with the desktop packages when redistributing them.
+
+Local PiNT Flow server discovery uses python-zeroconf 0.154.1
+(LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT). Their copyright notices and
+licences are in zeroconf-0.154.1.dist-info/licenses/COPYING and
+ifaddr-0.2.0.dist-info/LICENSE.txt under Contents/Resources on macOS,
+_internal in the Windows ZIP or the standalone EXE's temporary runtime
+directory. The upstream sources are available from PyPI.
+https://pypi.org/project/zeroconf/0.154.1/#files
+https://pypi.org/project/ifaddr/0.2.0/#files
 
 Both platforms include iPerf3 3.22.2 from ESnet. On macOS the upstream licence,
 copyright notices and component terms accompany the executable in

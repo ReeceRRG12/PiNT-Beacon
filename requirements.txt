@@ -4,5 +4,8 @@ pypdfium2==5.15.2
 Pillow==13.0.0
 pyserial==3.5
 jsonschema==4.25.1
+# Local discovery of waiting PiNT Flow servers.
+zeroconf==0.154.1
+ifaddr==0.2.0
 # Matching Flow 0.4 IP test engine, built from the PiNT-Flow checkout.
 ./vendor/pint_flow-0.4-py3-none-any.whl

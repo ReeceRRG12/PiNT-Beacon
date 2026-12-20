@@ -1,26 +1,37 @@
-# PiNT Beacon v0.5.5 | PiNT Flow field guide
+# PiNT Beacon v0.6.0 | PiNT Flow field guide
 
-Beacon 0.5.5 uses PiNT Flow 0.4 for LAN tests. Choose a Flow server build with the matching test mode. The [previous Beacon v0.5.0 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) uses the PiNT Flow v0.1.0 Beta 4 integration contract and includes iPerf3 3.22.2 for standard server tests.
+Beacon 0.6 discovers PiNT Flow 0.5 servers and uses the bundled Flow 0.4 client for the test itself. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
 
 ## LAN speed test
 
 Use a trusted network. The first connection consumes the server’s test slot. Flow does not verify the other computer’s identity. The speed test has no rate cap and may slow other traffic.
 
-1. On the other computer open **Flow → Server → LAN speed test**. Select the LAN address and choose **Start server**. The default port is TCP 5202.
-2. In Beacon open **Lab → Test a PiNT Flow server**. Enter the server IPv4 address. Check the local interface, especially when Wi-Fi and Ethernet are both connected. Beacon selects the address for you only when there is one eligible source. Choose **Refresh** if your connection changes.
-3. Confirm authorisation. On Windows, tick **Enable experimental Windows live test**. Choose **Start speed test**. Beacon uploads for ten seconds and then downloads for ten seconds using one TCP stream. Choose **Stop** to end the test early.
-4. Read the upload and download rates in Mbps. Each rate uses the bytes and elapsed time recorded by the receiver, including any final data still in transit. A missing direction stays unavailable. Results stay in the dialogue. Start a new server session for another test.
+1. On the other computer open **Flow → Server → LAN speed test**. Select the LAN address, keep **Advertise via mDNS** ticked and choose **Start server**.
+2. In Beacon open **Lab → Test a PiNT Flow server**. Check the local interface, especially when Wi-Fi and Ethernet are both connected. Beacon selects it for you only when there is one eligible address. Use **Refresh interfaces** if your connection changes.
+3. Choose **Find servers**. Match the IP and port to the other computer, then select that row. Beacon uses the advertised test mode. **Change server** returns to the list.
+4. Confirm authorisation. On Windows, tick **Enable experimental Windows live test**. Choose **Start speed test**. Beacon uploads for ten seconds and then downloads for ten seconds using one TCP stream. Choose **Stop** to end the test early.
+5. Read the upload and download rates in Mbps. Each rate uses the bytes and elapsed time recorded by the receiver, including any final data still in transit. A missing direction stays unavailable. Results stay in the dialogue. Start a new server session for another test.
+
+### Finding a server
+
+**Find servers** browses `_pint-flow._tcp.local.` on the chosen IPv4 interface for about three seconds. It uses mDNS on UDP 5353. Searching and choosing a row make no TCP connection. Only **Start** uses the test slot. Results are a snapshot. The list expires 30 seconds after the search begins. Choose **Search again** if a server has restarted or another client may have used it.
+
+If the list is empty, check that Flow is waiting, local network access is allowed and both computers share a network that carries multicast. Older servers, iPerf3, managed sessions and incompatible test settings do not appear. Demo, Training and browser preview stay offline.
+
+Choose **Enter IP manually** to bypass discovery. Enter the server’s LAN IPv4 address, TCP port (usually 5202) and matching test mode. Port 5201 is reserved for iPerf3. Changing the interface, destination or test settings clears authorisation.
 
 ### Limited test
 
-For a short diagnostic, select **Limited test** in Flow before starting the server. In Beacon choose **More settings → Limited test** and enter a whole number from 1 to 100 Mbps within the server’s limit. The initial cap is 1 Mbps. Choose **Start limited test** after authorising. This checks transfer at a set rate for two seconds each way. A capped result cannot establish maximum link speed.
+For a short diagnostic, select **Limited test** in Flow before starting the server. Beacon needs at least two seconds and 1 Mbps per direction. Select that server in the list, or use **Enter IP manually → Test mode → Limited test**. The initial rate is 1 Mbps. Where a higher rate is available, choose a whole number up to 100 Mbps within the server’s limit. Beacon rounds the advertised maximum down to whole Mbps.
 
-**More settings** also lets you match a custom server port. Port 5201 is reserved for iPerf3. If you build from source, use the matching Flow wheel in a fresh environment if a different 0.4 build is already installed.
+Choose **Start limited test** after authorising. This checks transfer at a set rate for two seconds each way. A capped result cannot establish maximum link speed.
+
+For a source build, install the requirements in a fresh environment to ensure the bundled Flow wheel is used if a different 0.4 build is already installed.
 
 ## Optional iPerf3 test
 
 1. On the PC, select **iPerf3** explicitly in Flow 0.4. For older versions without a bundled helper, select a trusted executable in **Settings**. In **Server**, set **Bind address** to the PC's LAN IPv4 address. The default `127.0.0.1` only works on that PC. Select port 5201 or your authorised port. Choose **Timed** for repeats, then **Start server**. Allow enough time for the review and both tests. Restrict access to the intended test network.
-2. Open Beacon normally and choose **Lab**, or start with `--lab` to skip the initial scan. Under **Test a PiNT Flow server**, select **iPerf3** and enter the same address and port. Check direction and planned band. On Windows, tick **Enable experimental Windows live test** before **Review test**. A standard server needs no pairing invitation or managed control port.
+2. Open Beacon normally and choose **Lab**, or start with `--lab` to skip the initial scan. Under **Test a PiNT Flow server**, select **Use iPerf3 instead** and enter the same address and port. Check direction and planned band. On Windows, tick **Enable experimental Windows live test** before **Review test**. A standard server needs no pairing invitation or managed control port.
 3. Choose **Review test** and save the workspace when prompted. The default is one TCP stream with 2 seconds of warm-up and 10 seconds measured. Check any duration and rate limits on the server. To change the settings, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the iPerf3 tab before review. Both packages use the built-in client unless you choose an override. When running from source on either platform, choose **Set up test** and follow the [external client instructions](iperf3.md#run-from-this-computer).
 4. Check the client interface, local address and route. Tick the authorisation box and choose **Start**. Inspect receiver Mbps, then **Repeat with new code** and change direction to test the return path. Restart an expired or one-test server first. Stop the server on the PC when finished. These standard results appear under **iPerf3** and stay separate from managed Flow groups.
 
@@ -119,6 +130,7 @@ The following results describe the earlier 0.5.0 release and its dependencies.
 
 | Area | Files |
 | --- | --- |
+| Server discovery and LAN tests | `app.py`, `beacon/flow_discovery.py`, `beacon/flow_native.py`, `ui/flow_native.js`, `ui/flow.css` |
 | Native import, storage and controller | `app.py`, `beacon/flow.py`, `beacon/flow_control.py`, `beacon/lab.py`, `beacon/workspace.py`, `ui/run-v1.schema.json` |
 | Survey and Lab | `beacon/iperf*.py`, `ui/path_test.js`, `ui/survey.js`, `ui/lab*.js`, `ui/actions.js`, `ui/core.js`, `ui/review.js` |
 | Review, Training and exports | `ui/flow*.js`, `ui/flow*.css` and the existing `ui/spectrum_lab.js`, `ui/spectrum_plot.js` and `ui/spectrum_ui.js` |

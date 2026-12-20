@@ -97,6 +97,9 @@ def freeze(staging, artwork, name, onefile=False):
     args.extend(["--copy-metadata", "pint-flow", "--hidden-import", "flow.control",
                  "--hidden-import", "flow.storage", "--hidden-import", "flow.model",
                  "--hidden-import", "flow.native", "--hidden-import", "flow.network"])
+    # Compiled zeroconf modules import peers that PyInstaller cannot see.
+    args.extend(["--collect-submodules", "zeroconf", "--hidden-import", "ifaddr",
+                 "--copy-metadata", "zeroconf", "--copy-metadata", "ifaddr"])
     if MAC:
         args.extend(["--osx-bundle-identifier", IDENTIFIER, "--target-arch", platform.machine(),
                      "--exclude-module", "beacon.windows"])
@@ -109,7 +112,8 @@ def freeze(staging, artwork, name, onefile=False):
 
 
 def check_runtime(root):
-    required = ["webview/js/api.js", "pypdfium2_raw/version.json"]
+    required = ["webview/js/api.js", "pypdfium2_raw/version.json",
+                "zeroconf-0.154.1.dist-info/licenses/COPYING", "ifaddr-0.2.0.dist-info/LICENSE.txt"]
     if MAC:
         required.append("pypdfium2_raw/libpdfium.dylib")
     else:
@@ -167,6 +171,7 @@ def mac_iperf(contents):
 
 def mac_bundle(staging, archive):
     from PyInstaller.utils.osx import macosx_version_min
+    from beacon.flow_discovery import SERVICE_TYPE
     from beacon.macos import prepare
 
     app = staging / f"{NAME}.app"
@@ -187,7 +192,9 @@ def mac_bundle(staging, archive):
     settings.update(**mac_versions(VERSION),
                     BeaconIperfSHA256=sha256(client),
                     LSMinimumSystemVersion=target, NSHighResolutionCapable=True,
-                    NSLocalNetworkUsageDescription="Run throughput tests against a local server you choose.")
+                    NSBonjourServices=[SERVICE_TYPE.removesuffix(".local.")],
+                    NSLocalNetworkUsageDescription="Find PiNT Flow servers on your local network "
+                                                   "and run tests against the server you choose.")
     info.write_bytes(plistlib.dumps(settings))
     subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", app], check=True)
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], check=True)

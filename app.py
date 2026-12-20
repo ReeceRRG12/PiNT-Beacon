@@ -12,7 +12,8 @@ import time
 
 import webview
 
-from beacon import VERSION, flow, flow_control, flow_native, iperf, preferences, reports, spectrum_usb, throughput, traces, updates, workspace
+from beacon import (VERSION, flow, flow_control, flow_discovery, flow_native, iperf, preferences,
+                    reports, spectrum_usb, throughput, traces, updates, workspace)
 
 UI = Path(__file__).resolve().parent / "ui"
 
@@ -20,7 +21,7 @@ UI = Path(__file__).resolve().parent / "ui"
 def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review",
                "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test",
-               "flow_analysis", "flow_timeline", "flow_control", "flow", "flow_training", "flow_export",
+               "flow_analysis", "flow_timeline", "flow_control", "flow_native", "flow", "flow_training", "flow_export",
                "spectrum", "spectrum_lessons", "spectrum_training", "spectrum_plot",
                "spectrum_trace", "spectrum_lab", "spectrum_files", "spectrum_usb", "spectrum_ui", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
@@ -304,17 +305,34 @@ class Desktop:
 
     def flow_native_sources(self):
         with self._files:
-            self._native_sources = {}
             self._native_ready()
+            self._native_sources = {}
             rows = flow_native.sources()
             self._native_sources = {row["address"]: row["interface"] for row in rows}
             return rows
 
+    def flow_native_discover(self, source):
+        # Browsing shares the native operation slot, but never consumes a test
+        # review or opens the server's one-shot TCP connection.
+        with self._files:
+            self._native_ready()
+            if not isinstance(source, str) or source not in self._native_sources:
+                raise ValueError("Choose a local interface first.")
+            current = {row["address"]: row["interface"] for row in flow_native.sources()}
+            if current.get(source) != self._native_sources[source]:
+                raise ValueError("The local interface changed. Refresh the list.")
+            self._native_cancel = cancel = threading.Event()
+        try:
+            return flow_discovery.browse(source, current.keys(), cancel)
+        finally:
+            with self._files:
+                self._native_cancel = None
+
     def flow_native_run(self, source, host, port, rate, authorised, experimental):
         # Consume a single local review, even on rejection.
         with self._files:
-            review, self._native_sources = self._native_sources, {}
             self._native_ready()
+            review, self._native_sources = self._native_sources, {}
             if not review:
                 raise ValueError("Refresh the available source addresses first.")
             self._review = None
@@ -468,6 +486,7 @@ def main():
             iperf.tool._bundled()
         if getattr(sys, "frozen", False) and any(Path(sys._MEIPASS).glob("pint_flow-*.dist-info")):
             flow_control._library()
+            from zeroconf.asyncio import AsyncServiceBrowser, AsyncZeroconf
     backend = Desktop(args.smoke, not args.demo, args.lab, args.training, args.iperf_folder)
     window = webview.create_window("PiNT Beacon", html=render(), js_api=backend, width=1370,
                                    height=920, min_size=(940, 675), text_select=True,

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import package
 
@@ -45,17 +45,33 @@ class PackagingTests(unittest.TestCase):
 
     def test_current_release_metadata(self):
         version = package.VERSION
-        self.assertEqual(version, "0.5.5")
+        self.assertEqual(version, "0.6.0")
         self.assertEqual(package.mac_versions(version),
                          {"CFBundleShortVersionString": version, "CFBundleVersion": version})
         notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.txt"
         self.assertEqual(notices.read_text(encoding="utf-8").splitlines()[0], f"PiNT Beacon {version}")
         for name in (package.NAME, f"PiNT-Beacon-{version}-Windows-AMD64"):
             resource = package.windows_version(self.output, name).read_text(encoding="utf-8")
-            self.assertIn("filevers=(0, 5, 5, 0), prodvers=(0, 5, 5, 0), flags=0", resource)
+            self.assertIn("filevers=(0, 6, 0, 0), prodvers=(0, 6, 0, 0), flags=0", resource)
             self.assertIn(f"StringStruct('OriginalFilename', '{name}.exe')", resource)
             for field in ("FileVersion", "ProductVersion"):
                 self.assertIn(f"StringStruct('{field}', '{version}')", resource)
+
+    def test_discovery_modules_and_licences_in_every_build(self):
+        self.enterContext(patch.dict(sys.modules, flow=Mock()))
+        self.enterContext(patch("beacon.flow_control.installed_version", return_value="0.4"))
+        self.enterContext(patch("beacon.flow_control._library"))
+        self.enterContext(patch.object(package, "windows_iperf", return_value=self.output))
+        run = self.enterContext(patch.object(package.subprocess, "run"))
+        for mac, onefile in ((True, False), (False, False), (False, True)):
+            with self.subTest(mac=mac, onefile=onefile), patch.object(package, "MAC", mac):
+                package.freeze(self.output, "icon", package.NAME, onefile=onefile)
+                args = run.call_args.args[0]
+                options = list(zip(args, args[1:]))
+                self.assertIn(("--collect-submodules", "zeroconf"), options)
+                self.assertIn(("--hidden-import", "ifaddr"), options)
+                for dependency in ("zeroconf", "ifaddr"):
+                    self.assertIn(("--copy-metadata", dependency), options)
 
     def test_documents_in_both_archives(self):
         for windows in (True, False):

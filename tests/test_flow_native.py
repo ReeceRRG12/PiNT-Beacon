@@ -120,6 +120,60 @@ class NativeBridgeTests(unittest.TestCase):
                 self.desktop.flow_native_sources()
         self.adapters.net_if_stats.assert_not_called()
 
+    def test_discovery_needs_a_reviewed_unchanged_adapter_and_live_window(self):
+        browse = self.enterContext(patch("app.flow_discovery.browse"))
+        with self.assertRaises(ValueError):
+            self.desktop.flow_native_discover(SOURCE)
+        self.fake_runtime()
+        for settings in (dict(training=True), dict(smoke=True), dict(live_map=False)):
+            with self.assertRaises(ValueError):
+                app.Desktop(**settings).flow_native_discover(SOURCE)
+        with self.assertRaises(ValueError):
+            self.desktop.flow_native_discover(SOURCE)
+        self.desktop.flow_native_sources()
+        for address in (SERVER, "127.0.0.1", None, [SOURCE]):
+            with self.assertRaises(ValueError):
+                self.desktop.flow_native_discover(address)
+        with patch.object(flow_native, "sources", return_value=[dict(address=SOURCE, interface="en8")]):
+            with self.assertRaises(ValueError):
+                self.desktop.flow_native_discover(SOURCE)
+        self.desktop.reset_file("demo")
+        with self.assertRaises(ValueError):
+            self.desktop.flow_native_discover(SOURCE)
+        browse.assert_not_called()
+
+    def test_browsing_blocks_simultaneous_tests_and_preserves_manual_fallback(self):
+        self.fake_runtime()
+        self.desktop.flow_native_sources()
+        def search(source, local_addresses, cancel):
+            self.assertEqual((source, set(local_addresses)), (SOURCE, {SOURCE}))
+            self.assertFalse(cancel.is_set())
+            with self.assertRaises(ValueError):
+                self.desktop.flow_native_discover(SOURCE)
+            with self.assertRaises(ValueError):
+                self.desktop.flow_native_run(**AUTO)
+            with self.assertRaises(ValueError):
+                self.desktop.flow_native_sources()
+            raise ValueError("Discovery unavailable")
+        with patch("app.flow_discovery.browse", side_effect=search):
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                self.desktop.flow_native_discover(SOURCE)
+        self.network.native_path.assert_not_called()
+        self.native.run_ip.assert_not_called()
+        self.assertEqual(self.desktop.flow_native_run(**AUTO)["outcome"], "completed")
+
+    def test_browse_stops_on_close_and_does_not_start_a_test(self):
+        self.fake_runtime()
+        self.desktop.flow_native_sources()
+        def search(source, local_addresses, cancel):
+            self.desktop._shutdown()
+            self.assertTrue(cancel.is_set())
+            return []
+        with patch("app.flow_discovery.browse", side_effect=search):
+            self.assertEqual(self.desktop.flow_native_discover(SOURCE), [])
+        self.native.run_ip.assert_not_called()
+        self.network.native_path.assert_not_called()
+
     def test_one_review_one_run_and_portable_result(self):
         self.fake_runtime()
         self.assertEqual(self.desktop.flow_native_sources(), [dict(address=SOURCE, interface="en7")])

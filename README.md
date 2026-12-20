@@ -1,8 +1,8 @@
-# PiNT Beacon 0.5.5
+# PiNT Beacon 0.6.0
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.5.5 · Native PiNT Flow LAN speed test](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.5/PiNT-Beacon-0.5.5-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.5/PiNT-Beacon-0.5.5-Windows-AMD64.exe)
+**[Release v0.6.0 · Find PiNT Flow servers](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.6.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.6.0/PiNT-Beacon-0.6.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.6.0/PiNT-Beacon-0.6.0-Windows-AMD64.exe)
 
 [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
@@ -41,11 +41,11 @@ See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional w
 
 ### Test a PiNT Flow server
 
-Beacon 0.5.5 includes the PiNT Flow 0.4 client. On the other computer, start **Flow → Server → LAN speed test**. In Beacon, open **Lab → Test a PiNT Flow server**, enter the server’s IPv4 address and select your local interface. Confirm authorisation and choose **Start speed test**. Windows also requires experimental live testing opt-in.
+On the other computer, start a [PiNT Flow 0.5 server](https://github.com/ReeceRRG12/PiNT-Flow/releases/tag/v0.5) with **Advertise via mDNS** enabled. In Beacon, open **Lab → Test a PiNT Flow server**. Select your local interface and choose **Find servers**. Pick the matching address to use the advertised port and test mode. For Flow 0.4 or a network without multicast, choose **Enter IP manually**.
 
-Beacon measures upload and download for ten seconds each over TCP 5202. The test may slow other traffic. Use **Stop** to end it early or **More settings → Limited test** for a short diagnostic with a rate cap. Use a trusted network. See the [Flow guide](docs/flow.md).
+Searching leaves the server’s test slot free. Check the destination on a trusted network, confirm authorisation and choose **Start speed test**. Windows also requires experimental live testing opt-in. The test sends uncapped TCP traffic for ten seconds each way and may slow other traffic. Use **Stop** to end it early or select a **Limited test** server for a short, capped diagnostic. See the [Flow guide](docs/flow.md).
 
-Both the macOS and Windows packages include iPerf3 3.22.2. For a stock test, select **iPerf3** and enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
+Both the macOS and Windows packages include iPerf3 3.22.2. For a stock test, select **Use iPerf3 instead** and enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
 
 A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline PiNT Flow Beta 4 records. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional Beta 4 managed control.
 
@@ -145,6 +145,7 @@ node tests/flow_analysis.cjs
 node tests/flow_control.cjs
 python tests/flow_smoke.py
 python tests/flow_smoke.py --preview
+python tests/flow_native_smoke.py
 python tests/lab_smoke.py
 python tests/iperf_smoke.py
 python tests/desktop_smoke.py

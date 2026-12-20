@@ -8,13 +8,45 @@
 .flow-client small{display:block;line-height:1.6}
 .flow-client .lab-scroll{margin:12px 0}
 .flow-card summary{padding:6px 0}
-.flow-card .segmented .chosen:disabled{opacity:1}
 .flow-card details>pre,.flow-card textarea{max-height:24em;overflow:auto}
 .flow-card textarea{margin:8px 0;line-height:1.6}
 .flow-card .row{margin-top:10px}
+.flow-picker{width:min(550px,94%)}
+.fn-picker label{min-width:0;margin:0}
+.fn-picker select{max-width:100%;width:100%;height:38px}
+.fn-picker .check{margin:10px 0}
+.fn-picker .check input{flex:none}
+.fn-interface,.fn-address,.fn-options{display:grid;gap:12px;align-items:end}
+.fn-interface{grid-template-columns:minmax(0,1fr) auto}
+.fn-address{grid-template-columns:minmax(0,1fr) 100px}
+.fn-options{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+.fn-options label{margin-top:12px}
+.fn-actions button{flex:1}
+#fn-servers:not(:empty)+.fn-actions .primary{background:var(--control);color:var(--soft);border-color:var(--control-edge);font-weight:550}
+#fn-servers:not(:empty)+.fn-actions .primary:hover{background:var(--control-hover);border-color:var(--hover-edge)}
+#fn-stock{margin-top:18px;border-top:1px solid var(--edge);padding-top:8px}
+#fn-message{margin:16px 0}
+#fn-servers{max-height:32vh;overflow:auto}
+#fn-servers:not(:empty){margin-bottom:16px}
+.fn-server{width:100%;min-height:54px;padding:10px 13px;justify-content:start;white-space:normal;text-align:left}
+.fn-server+.fn-server{margin-top:7px}
+.fn-server:focus-visible{outline-offset:-3px}
+.fn-server:hover{background:var(--chosen);border-color:var(--mint)}
+.fn-server span:nth-child(2){font-size:12px;color:var(--soft);margin-left:auto;text-align:right}
+.fn-server svg,.fn-plan svg{color:var(--mint);flex:none}
+.fn-endpoint{font-size:15px;font-weight:630;letter-spacing:.1px}
+.fn-endpoint small{font-size:14px;margin-left:1px}
+.fn-destination{margin:12px 0 4px}
+.fn-destination button,#fn-stock button{min-height:30px;color:var(--mint)}
+.fn-plan,.fn-plan div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.fn-plan{justify-content:space-between;background:var(--inset);padding:13px 14px;border-radius:9px;margin-top:16px;font-size:13px;font-weight:600}
+.fn-plan span{color:var(--soft);font-weight:450}
+.fn-picker .primary[data-action=flowNativeStart]{width:100%;margin-top:10px}
+#fn-error:not(:empty){margin-top:12px}
 .flow-rates .facts{grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0}
-.flow-rates strong{font-size:22px}
-#flow-error,#fs-error,#fn-error{color:var(--warn);font-weight:600}
+.flow-rates .facts>div{padding:14px;background:var(--inset);border-radius:9px}
+.flow-rates strong{color:var(--mint);font-size:22px}
+#flow-error,#fs-error,#fn-error{color:var(--amber);font-weight:600}
 .lab :focus-visible,dialog :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 @media(max-width:600px){
  .lab .reviewnav,.lab .segmented,.flow-card .split{flex-wrap:wrap}
