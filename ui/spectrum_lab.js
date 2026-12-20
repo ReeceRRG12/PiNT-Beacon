@@ -129,7 +129,8 @@ const SpectrumLab=(()=>{
       ${lesson?`<p>Compare 4–16 s with 16–28 s across shared and separate runs. What changed? Which measurement supports it?</p>
       <details><summary>How would you rule out a wired bottleneck?</summary><p>Check wired capacity under matched load. Hold A steady and move B to another channel. In this script light load changes little. With bulk traffic, shared-channel latency rises. Your lab may differ.</p></details>
       <label>Does this establish active OFDMA?${select('rf-ofdma',[['','Choose an answer'],['yes','Yes'],['no','No scheduling occurred'],['unknown','Cannot determine OFDMA use from this evidence']],'','OFDMA evidence')}</label>
-      <p id="rf-answer" role="status"></p>`:''}</aside>`
+      <p id="rf-answer" role="status"></p>
+      <button type="button" data-action="rf:flow">Flow Training · four stations</button>`:''}</aside>`
   }
   function update(lab,t,event) {
     const cue=$('#rf-cue'), field=$('#rf-metrics')

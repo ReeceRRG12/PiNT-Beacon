@@ -1,0 +1,83 @@
+// Window-only state machine. No native bridge, listeners, probes or files.
+const assert=require('node:assert/strict')
+const vm=require('node:vm')
+const fs=require('node:fs')
+const notes=[], state={active:false,started:false,missing:[],warnings:[],peers:[],group:''}
+const run={status:'planned',flow:{code:'DEMO',records:[]},config:{},notes}
+const calls=[]
+let status=state, savedOk=true, callback, directed=false
+const context=vm.createContext({
+  desktop:true,prefs:{},page:'lab',isDemo:()=>false,labActive:null,refreshing:false,saved:true,dirty:false,
+  draw:()=>{},dlg:{close:()=>{}},clock:()=>new Date().toISOString(),confirm:()=>true,
+  $:k=>k==='#fc-consent'?{checked:true}:null,changed:()=>{ context.dirty=!savedOk },
+  interval:15,setIntervalSeconds:n=>{ context.interval=n },setTimeout:fn=>{callback=fn},clearTimeout:()=>{},
+  ipClients:()=>[{id:'A'},{id:'B'}],flowReview:(documents,e,r,mapping)=>{
+    assert.equal(r,run)
+    assert.deepEqual({...mapping},{one:'A',two:'B'})
+    assert.equal(documents.length,3)
+  },
+  api:()=>({flow_control:async (cmd,data)=>{
+    calls.push(cmd)
+    if (cmd==='start') {
+      assert.equal(run.flow.managedStarted,true)
+      assert.equal(context.interval,0)
+      assert.equal(data.ticket,'single-use')
+      status={...state,group:'group-id',active:true,started:true,state:'Preparing'}
+      if (directed) throw Error('Lost reply')
+      return status
+    }
+    if (cmd==='status') return status
+    if (cmd==='cancel') return status={...status,cancelled:true}
+    if (cmd==='results') return [{},{},{}]
+    if (cmd==='close') return
+    throw Error('unexpected bridge action')
+  }})
+})
+vm.runInContext(fs.readFileSync(__dirname+'/../ui/flow_control.js','utf8'),context)
+const invoke=(cmd,e={})=>context.flowControlAction('flowControl'+cmd,'',e,run)
+const session=()=> {
+  context.session={state,run,assignments:['one','two'],review:{ticket:'single-use'}}
+  vm.runInContext('flowSession=session',context)
+}
+async function test() {
+  context.desktop=false
+  await invoke('Check')
+  context.desktop=true
+  context.prefs.training=true
+  await invoke('Check')
+  context.prefs.training=false
+  context.isDemo=()=>true
+  await invoke('Check')
+  context.isDemo=()=>false
+  await invoke('Check',{simulated:true})
+  assert.deepEqual(calls,[])
+
+  session()
+  savedOk=false
+  await assert.rejects(invoke('Start'),/checkpoint/)
+  assert.deepEqual(calls,[])
+  assert.equal(run.flow.managedStarted,undefined)
+  assert.equal(context.interval,15)
+  context.dirty=false
+  savedOk=directed=true
+  session()
+  await assert.rejects(invoke('Start'),/Lost reply/)
+  assert.deepEqual(calls,['start','status'])
+  assert.equal(context.interval,0)
+  assert.equal(context.flowControlBlocked('page'),true)
+  assert.equal(context.fcFresh(JSON.parse(JSON.stringify(run))),false)
+  await invoke('Cancel')
+  assert.equal(context.interval,0)
+  status={...status,active:false,state:'Stopped',final:true,missing:['one']}
+  await callback()
+  assert.equal(context.interval,15)
+  assert.equal(context.flowControlBlocked('flowAccept'),false)
+  assert.ok(notes.some(n=>n.text.includes('Stopped')))
+  assert.ok(!JSON.stringify(run).includes('single-use'))
+  await invoke('Results')
+  await invoke('Close')
+  assert.equal(context.flowControlOpen(),false)
+  assert.equal(calls.filter(x=>x==='start').length,1)
+  console.log('Flow control · offline guard, checkpoints, dropped reply, stop, scan restoration and final review passed')
+}
+test().catch(err=>{console.error(err);process.exitCode=1})

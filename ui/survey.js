@@ -49,6 +49,7 @@ function enablePan() {
   viewport.onlostpointercapture=()=>viewport.onpointermove=null
 }
 function connectionDetails() {
+  if (prefs.training && !isDemo()) return alertBox(trainingNotice)
   const live = link.status==='connected'
   return `<div class="split"><div><h2>${icon('wifi',19)} ${live?esc(link.ssid||'Associated AP'):link.status==='disconnected'?'Disconnected':'Waiting for Wi-Fi'}</h2>
     <div class="sub">${live?`${fmt(link.bssid)} <em>·</em> ${fmt(link.band,' GHz')} <em>·</em> Ch ${fmt(link.channel)} <em>·</em> ${fmt(link.width,' MHz')}`:esc(link.status)}</div></div>
@@ -66,6 +67,7 @@ function connectionModal() {
 }
 function prepareSample(point={}) {
   if (working) return
+  if (prefs.training && !isDemo()) return toast(trainingNotice)
   const m = point.id?point:null
   const pos = {plan_id:point.plan_id??null,x:point.x??null,y:point.y??null}
   modal('Capture sample',`<p>Stay at this position for ${duration} seconds.${isDemo()?' This will generate a simulated reading.':''}</p>
@@ -75,6 +77,7 @@ function prepareSample(point={}) {
   $('[data-action=begin]').onclick=()=>capture(pos)
 }
 async function readLink(sampling=false) {
+  if (prefs.training && !isDemo()) throw Error(trainingNotice)
   if (!isDemo()) return api().connection(sampling)
   const base=recent().link
   const rssi=-48+Math.round(3*Math.cos(Date.now()/1250))
@@ -122,30 +125,68 @@ async function capture(point) {
 function pinDetails(m) {
   const stats=assess(m,doc.limits)
   const samples=m.samples, last=samples.at(-1)
-  const rates=m.tests.map((t,i)=>`<p>${i+1}. ${esc(t.provider)} · ${dateTime(t.end,true)} · ${fmt(t.download)} ↓ / ${fmt(t.upload)} ↑ Mbps · ${fmt(t.latency)} ms${t.changed?' · Link changed':''}</p>`).join('')
+  const rates=m.tests.map((t,i)=>`<p>${i+1}. ${esc(t.provider)} · ${dateTime(t.end,true)} · ${fmt(t.download)} ↓ / ${fmt(t.upload)} ↑ Mbps · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')}${t.changed?' · Link changed':''}</p>`).join('')
+  const {iperf,...sample}=m
   modal('#'+m.id+' · '+m.room,`<p>${dateTime(m.time,true)} · ${fmt(m.duration,' s')} · ${samples.length} samples · ${fmt(last.ssid)} · ${fmt(last.bssid)}</p>`+
     facts([['Avg RSSI',fmt(stats.rssi,' dBm')],['Avg SNR',fmt(stats.snr,' dB')],['Avg Tx PHY',fmt(mean(samples,'tx_rate'),' Mbps')],
       ['AP changes',stats.changes],['MCS mode',mode(samples,'mcs')],['MCS readings',samples.filter(s=>s.mcs!=null).length+' / '+samples.length],
       ['Streams',mode(samples,'nss')],['Width',fmt(last.width,' MHz')]])+
     `<label>Field notes<textarea id="fieldnote">${esc(m.note)}</textarea></label>
-    <h3>Throughput history</h3>${rates||'<p>No throughput tests recorded.</p>'}
-    ${raw(m,'Sample trace and test data')}`,btn('repeat:'+m.id,'Repeat','sync')+btn('speed:'+m.id,'Speed test','scan')+btn('note:'+m.id,'Save note','save','primary'),true)
+    <h3>Test path at this pin</h3>
+    ${desktop&&!prefs.training&&!isDemo()?`<div class="lab"><div class="row">
+      ${btn('speed:'+m.id,'Quick · OpenSpeedTest','scan')}
+      ${btn('pathPin:'+m.id,iperf?.length?'Repeat iPerf3':'Standard iPerf3','scan')}
+      ${btn('pathFlowPin:'+m.id,'Flow · Managed or external','lab')}</div></div>`:'<p>Simulated example. Live path testing is off.</p>'}
+    <h3>Throughput history</h3>${rates||'<p>No completed local tests.</p>'}
+    ${pathPinHistory(m)}${raw(sample,'Sample trace and test data')}`,btn('repeat:'+m.id,'Repeat sample','sync')+btn('note:'+m.id,'Save note','save','primary'),true)
 }
-function speedPrompt(m) {
-  modal('Speed test at #'+m.id,
-    alertBox('Run this at the original position. Beacon sends up to 128 MiB each way using the current route, which may include Ethernet or VPN. Only use a server you are authorised to test.')+
-    `<label>OpenSpeedTest server<input id="target" type="url" placeholder="http://192.168.1.20:3000" value="${esc(m.tests.at(-1)?.target||'')}"></label>
-    <p>Single HTTP stream. No overhead adjustment. Latency is the median HTTP round trip.</p>`,
-    btn('pin:'+m.id,'Back')+btn('test:'+m.id,'Start test','scan','primary'))
+let quickPending
+function speedPrompt(m,run=null) {
+  quickPending=null
+  const tests=m?.tests||run?.quick||[]
+  const target=tests.slice().reverse().find(t=>t.provider==='OpenSpeedTest')?.target
+  modal(m?'Quick test at #'+m.id:'Quick test · '+run.config.scenario.name,
+    alertBox('Use the original position. Verify the wired OpenSpeedTest server and your permission to test it.')+
+    `<label>OpenSpeedTest server<input id="target" type="url" placeholder="http://192.168.1.20:3000" value="${esc(target)}"></label>
+    <p>One HTTP stream. Latency is the median HTTP round trip.</p>`,
+    btn(m?'pin:'+m.id:'pathRun:'+run.id,'Back')+btn(m?'test:'+m.id:'pathQuickReview:'+run.id,'Review path','scan','primary'))
 }
-async function speed(m) {
+async function speedReview(m,run=null) {
   const target=$('#target').value.trim()
   if (!target) return $('#target').focus()
-  busy('Measuring throughput','Running against '+target)
+  const expected=m?.samples.at(-1).bssid||''
+  busy('Reviewing local route','No HTTP requests yet.',false)
+  let route
+  try { route=await api().speed_review(target,expected) }
+  finally { endBusy() }
+  quickPending={target,m,run,route,generation}
+  modal('Review OpenSpeedTest',`<p>Beacon · This laptop · ${m?'Pin #'+m.id+' · '+esc(m.room):'Lab attempt '+esc(run.id)}</p>
+    <p>Single HTTP stream. Six latency checks then download and upload at full load, up to 128 MiB or about 5 s per direction. No omitted warm-up.</p>
+    ${ipRoute(target,route)}${pathCheck(route,expected)}
+    <label class="check"><input type="checkbox" id="quick-authorise">I authorise this test against the displayed server.</label>`,
+    btn('close','Cancel')+btn('pathStart','Start test','scan','primary'),true)
+}
+async function speed() {
+  if (!quickPending || quickPending.generation!==generation || !$('#quick-authorise')?.checked)
+    throw Error('Review the route and authorise this test first.')
+  if (refreshing) throw Error('Wait for the current scan to finish.')
+  const {m,run,target,route}=quickPending, previous=interval
+  quickPending=null
+  setIntervalSeconds(0)
+  busy('Measuring throughput','OpenSpeedTest · '+target)
   try {
     const result=await api().speed(target)
-    if (result && !cancelled) {m.tests.push(result);changed()}
-  } finally {endBusy();draw();pinDetails(m)}
+    if (result && !cancelled) {
+      const tests=m?m.tests:(run.quick??=[])
+      tests.push({...result,route,id:labId()})
+      changed()
+    }
+  } finally {
+    setIntervalSeconds(previous)
+    endBusy()
+    draw()
+    if (m) pinDetails(m)
+  }
 }
 async function importPlan() {
   const pageNo=Number($('#pdfpage').value)

@@ -1,7 +1,8 @@
 // Selection, command previews and the one-use launch ticket never come from a file.
-let ipSelected, ipPending
-function ipReset() { ipSelected=ipPending=null }
-function ipGroup(e) { return e.iperf?.groups.find(g=>g.id===ipSelected) }
+let ipSelected, ipPending, ipRunId
+function ipReset() { ipSelected=ipPending=ipRunId=null }
+function ipRun(e) { return e.runs.find(r=>r.id===ipRunId) }
+function ipGroup(e) { return e?.iperf?.groups.find(g=>g.id===ipSelected) }
 function ipStore(e) { return e.iperf??={version:1,groups:[]} }
 function ipClients(config,wired) {
   if (wired) return [{id:'wired',name:'Wired client',apId:null}]
@@ -18,39 +19,54 @@ function ipSubject(group,id) {
 function ipChoices(e,group) {
   const s=e.schedule.find(s=>s.id===$('#ip-slot')?.value)
   const wired=group?.wired??($('#ip-preset').value==='wired')
-  const config=group?.config || labAttempt(e,s).config
+  const config=group?.config || ipRun(e)?.config || labAttempt(e,s).config
   const clients=ipClients(config,wired)
   $('#ip-assignment').innerHTML=select('ip-station',clients.map((c,i)=>[c.id,ipName(config,c)+' · port +'+i]),null,'Station')
 }
 function ipPage(e) {
-  if (!desktop || isDemo() || e.simulated) return `<section class="panel lab-card"><h2>iPerf3 · Offline</h2>
+  if (!desktop || prefs.training || isDemo() || e.simulated) return `<section class="panel lab-card"><h2>iPerf3 · Offline</h2>
     <p>This example stays simulated. For imports or live tests, open a live Lab experiment on the desktop. No executable, network access or radio is needed here.</p></section>`
   const groups=e.iperf?.groups||[]
   if (ipSelected==null) ipSelected=groups.at(-1)?.id||''
-  const group=ipGroup(e), windows=prefs.platform==='win32'
+  const group=ipGroup(e), run=ipRun(e)
   const p=group?.planned || e.iperf?.profile || {port:5201,preset:'tcp',direction:'download',streams:1,
     warmup:Math.min(e.warmup,60),duration:Math.min(e.duration,600),size:1200,rate:10}
-  const wired=group?.wired??(p.preset==='wired')
+  const wired=group?.wired??(!run && p.preset==='wired')
   const slot=e.schedule.find(s=>s.scenarioId===e.scenarios.find(s=>s.loadA==='loaded'&&s.loadB==='loaded')?.id)||e.schedule[0]
-  const config=group?.config || labAttempt(e,slot).config
+  const config=group?.config || run?.config || labAttempt(e,slot).config
   const clients=ipClients(config,wired)
   const next=clients.find(c=>!group?.entries.some(x=>x.clientId===c.id && x.status==='completed'))
-  const number=(key,label,min,max,step=1)=>`<label>${label}<input id="ip-${key}" type="number" min="${min}" max="${max}" step="${step}" required value="${esc(p[key])}"></label>`
-  const presets=[['tcp','TCP saturation'],['udp','UDP fixed load'],['wired','Wired baseline · TCP']].filter(([id])=>!group || (id==='wired')===wired)
-  const preset=presets.some(([id])=>id===p.preset)?p.preset:presets[0][0]
+  const single=!run && !group?.runId && e.schedule.length===1 && clients.length===1
+  const recent=single && group?.entries.at(-1)
   return `<section class="panel lab-card">
-    <div class="split"><h2>Client measurements</h2>${select('ip-group',[['','New run code'],...groups.map(g=>[g.id,g.code+' · '+(g.wired?'Wired':g.config.scenario.name)]).reverse()],group?.id||'','Run history')}</div>
-    <p>One code per simultaneous test. Assign this laptop or an external file to one station. Multiple streams still count as one station.</p>
+    <div class="split"><h2>${single?'Single client · Standard iPerf3':'Client measurements'}</h2>${select('ip-group',[['','New run code'],...groups.map(g=>[g.id,g.code+' · '+(g.wired?'Wired':g.config.scenario.name)]).reverse()],group?.id||'','Run history')}</div>
+    ${recent?`<div class="split"><p role="status">${esc(recent.status)} · ${esc(recent.result?.direction||recent.profile?.direction)} · Receiver ${ipValue(recent.result?.receiverMbps,' Mbps')}</p>${btn('ipRepeat','Repeat with new code','sync','primary')}</div>`:''}
+    ${single?'<details><summary>Run code, station and JSON import</summary>':'<p>One code per simultaneous test. Assign this laptop or an external file to one station. Multiple streams still count as one station.</p>'}
     <div class="lab-grid">
       <label>Run code<input id="ip-code" maxlength="64" value="${esc(group?.code||labId().slice(0,8))}" ${group?'disabled':''}></label>
-      <label id="ip-scenario" ${wired?'hidden':''}>Planned repetition${group?`<input disabled value="${esc(config.scenario.name)} · Round ${group.round}">`:
+      <label id="ip-scenario" ${wired?'hidden':''}>Planned repetition${group||run?`<input disabled value="${esc(config.scenario.name)} · Round ${group?.round||run.round}">`:
         select('ip-slot',e.schedule.map(s=>[s.id,e.scenarios.find(x=>x.id===s.scenarioId).name+' · Round '+s.round]),slot.id,'Planned repetition')}</label>
       <label>Station and AP<span id="ip-assignment">${select('ip-station',clients.map((c,i)=>[c.id,ipName(config,c)+' · port +'+i]),next?.id,'Station')}</span></label>
     </div>
     <div class="row">${btn('ipImport','Import JSON','folder','primary')}<small>Mac or Windows · No executable needed</small></div>
+    ${single?'</details>':''}
     </section>
-    <section class="panel lab-card">
-    <div class="split"><h2>Local server</h2><small>Only use an authorised wired host</small></div>
+    ${group?.runId||run?'<p>Linked Lab attempt · '+esc(group?.runId||run.id)+' · '+btn('pathReturn:'+(group?.runId||run.id),'Return to run')+'</p>':''}
+    ${single && !next?'':ipControls(p,group||run,wired,null,single)}
+    ${group?ipHistory(group):''}${ipSummary(e)}`
+}
+
+function ipControls(p,fixed,wired=false,pin=null,single=false) {
+  const windows=prefs.platform==='win32'
+  const bundled=!!prefs.iperfBundled
+  const manual=btn(pin?'pathSelect:'+pin.id:'ipSelect','Select executable and review','folder',!bundled&&(windows||prefs.iperfPicker)?'primary':'')
+  const review=btn(pin?'pathReview:'+pin.id:'ipReview',bundled?'Review test':'Detect and review',bundled?'right':'search',!bundled&&prefs.iperfPicker?'':'primary')
+  const number=(key,label,min,max,step=1)=>`<label>${label}<input id="ip-${key}" type="number" min="${min}" max="${max}" step="${step}" required value="${esc(p[key])}"></label>`
+  const presets=[['tcp','TCP saturation'],['udp','UDP fixed load'],['wired','Wired baseline · TCP']].filter(([id])=>!fixed || (id==='wired')===wired)
+  const preset=presets.some(([id])=>id===p.preset)?p.preset:presets[0][0]
+  return `<section class="panel lab-card">
+    <div class="split"><h2>Server and test settings</h2><small>Use an authorised PiNT Flow or standard iPerf3 server</small></div>
+    ${pathProfiles('ip-address','ip-port')}
     <div class="lab-grid">
       <label>Profile${select('ip-preset',presets,preset,'Protocol and profile')}</label>
       <label>Server IPv4<input id="ip-address" value="${esc(p.address)}" placeholder="192.0.2.10"></label>
@@ -61,14 +77,19 @@ function ipPage(e) {
     </div>
     <div id="ip-udp" ${preset==='udp'?'':'hidden'}><div class="lab-grid">${number('rate','Offered Mbps per station',.001,10000,'any')}${number('size','UDP datagram bytes',16,65507)}</div>
       <p>Beacon divides the offered rate across streams. Large datagrams can fragment, especially above 1,472 bytes on a 1,500-byte path.</p></div>
-    <p>Each station uses the first port plus its offset. For a wired check, connect via Ethernet and verify spare capacity before testing Wi-Fi. Start the server separately.</p>
-    <div class="row">${btn('ipCommands','Save profile and show commands','sliders')}</div>
+    ${single?'<details><summary>External client command</summary>':''}
+    ${pin?'<p>This laptop uses the displayed port. Start a stock iPerf3 server separately.</p>':`<p>Each station uses the first port plus its offset. For a wired check, connect via Ethernet and verify spare capacity before testing Wi-Fi. Start the server separately.</p>
+    <div class="row">${btn('ipCommands','Save profile and show commands','sliders')}</div>`}
+    ${single?'</details>':''}
     <div class="lab-item">
-      ${windows?'<label class="check"><input id="ip-experimental" type="checkbox">Enable experimental Windows live test with my selected iPerf3 EXE</label>':''}
-      <p>Review checks the installed tool and route. Only Start sends traffic. ICMP adds 10 s idle and 10 s recovery. Select only a trusted iPerf3 executable outside the workspace. iPerf2 is incompatible.</p>
-      <div class="row">${windows?'':btn('ipReview','Detect and review','search','primary')}${btn('ipSelect','Select executable and review','folder')}</div>
-    </div></section>
-    ${group?ipHistory(group):''}${ipSummary(e)}`
+      ${windows?'<label class="check"><input id="ip-experimental" type="checkbox">Enable experimental Windows live test</label>':''}
+      <p>Review checks the ${bundled?'built-in iPerf3 client':'installed tool'} and route. Only Start sends traffic. ICMP adds 10 s idle and 10 s recovery.</p>
+      ${!bundled&&prefs.iperfPicker?'<p>Choose <b>Select executable and review</b>. Save the workspace if prompted, then select the trusted <b>iperf3</b> file in the picker.</p>':''}
+      <div class="row">${windows&&!bundled?'':review}${bundled?'':manual}</div>
+      ${bundled?'<details><summary>Use another iPerf3 installation</summary>':''}
+      <p>Select only a trusted external executable outside the workspace. iPerf2 is incompatible.</p>
+      ${bundled?manual+'</details>':''}
+    </div></section>`
 }
 
 function ipValue(x,suffix='') { return Number.isFinite(x)?Number(x.toFixed(3))+suffix:'Unavailable' }
@@ -126,7 +147,7 @@ function ipHistory(group) {
 function ipDetail(group,entry,i) {
   const {result:r,raw:output,probe,...meta}=entry
   const title=`<h3>${esc(ipSubject(group,entry.clientId))} · ${esc(entry.source)} · ${esc(entry.status)}</h3>`
-  const evidence=`${raw(meta,'Settings, routes and timing')}<details><summary>Original iPerf3 output</summary><pre>${esc(output)}</pre></details>`
+  const evidence=`${pathWarnings(entry)}${raw(meta,'Settings, routes and timing')}<details><summary>Original iPerf3 output</summary><pre>${esc(output)}</pre></details>`
   if (entry.status!=='completed') return `<div class="lab-item">${title}${alertBox((entry.error||'Interrupted capture.')+' Partial evidence only. Excluded from calculations.')}
     ${probe?raw(probe,'Partial probe evidence'):''}${evidence}</div>`
   const metrics=x=>[ipValue(x.receiverMbps),ipValue(x.senderMbps),ipValue(x.retransmits),ipValue(x.lossPercent),ipValue(x.jitterMs)]
@@ -149,8 +170,8 @@ function ipSetup(e,commands=false) {
     const code=$('#ip-code').value.trim()
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(code)) throw Error('Use letters, digits, hyphens or underscores for the run code.')
     if (e.iperf?.groups.some(g=>g.code===code)) throw Error('Select that run code in history or choose a new code.')
-    const slot=e.schedule.find(s=>s.id===$('#ip-slot').value)
-    group={id:labId(),code,config:labAttempt(e,slot).config,round:slot.round,
+    const run=ipRun(e), slot=e.schedule.find(s=>s.id===$('#ip-slot')?.value)
+    group={id:labId(),code,...(run?{runId:run.id,config:run.config,round:run.round}:{config:labAttempt(e,slot).config,round:slot.round}),
       wired:$('#ip-preset').value==='wired',entries:[],common:null}
   }
   const clients=ipClients(group.config,group.wired), clientId=$('#ip-station').value
@@ -173,15 +194,18 @@ function ipProfile() {
 }
 function ipRoute(address,r) {
   return `<h3>${esc(address)} · ${esc(r.kind)}</h3>
-    ${facts([['Interface',r.interface],['Client IP',r.client],['Via',r.gateway||'Direct or unknown'],['BSSID',r.bssid]])}
+    ${facts([['Interface',r.interface],['Client IP',r.client],['Via',r.gateway||'Direct or unknown'],['SSID',r.ssid],['BSSID',r.bssid]])}
     ${r.warnings.map(alertBox).join('')}`
 }
-async function ipReview(e,manual) {
-  const context=ipSetup(e), {group,clients,index}=context
-  const p=ipProfile(), experimental=$('#ip-experimental')?.checked||false
-  if (prefs.platform==='win32' && (!manual || !experimental)) throw Error('Opt in to experimental Windows tests and choose your own executable.')
-  if (!e.hypothesis.trim() || !e.criteria.trim()) throw Error('Record the hypothesis and criteria under Plan first.')
-  const ap=group.config.aps.find(a=>a.id===clients[index].apId)
+async function ipReview(e,manual,pin=null,serverOptIn=false) {
+  const context=pin?{pin,index:0,clientId:'local'}:ipSetup(e), {group,clients,index}=context
+  const p=ipProfile(), experimental=serverOptIn||$('#ip-experimental')?.checked||false
+  if (prefs.platform==='win32' && (!experimental || (!manual && !prefs.iperfBundled))) throw Error('Opt in to experimental Windows live tests before review.')
+  if (!pin && (!e.hypothesis.trim() || !e.criteria.trim())) throw Error('Record the hypothesis and criteria under Plan first.')
+  const ap=pin?pin.samples.at(-1):group.config.aps.find(a=>a.id===clients[index].apId)
+  const assignment=pin?'Pin #'+pin.id+' · '+pin.room:group.code+' · '+ipName(group.config,clients[index])
+  const endpoint=pathSelectedProfile(p.address,p.port)
+  ipPending=null
   let review
   busy('Review client','Save your live workspace and check iPerf3 and the local route. No test traffic yet.',false)
   try {
@@ -192,15 +216,16 @@ async function ipReview(e,manual) {
   if (!review) return
   const {evidence:r}=review
   ipPending={...context,review,profile:{...r.profile,port:p.port}}
-  const differs=group.planned && Object.keys(ipPending.profile).some(k=>group.planned[k]!==ipPending.profile[k])
-  modal('Review iPerf3 test',`<h3>${esc(group.code)} · ${esc(ipName(group.config,clients[index]))}</h3>
-    <p>${esc(p.protocol)} ${esc(p.direction)} · ${p.streams} streams · ${p.warmup} s omitted + ${p.duration} s measured
+  const differs=group?.planned && Object.keys(ipPending.profile).some(k=>group.planned[k]!==ipPending.profile[k])
+  modal('Review iPerf3 test',`<h3>${esc(assignment)}</h3>
+    <p>Beacon owns this laptop’s standard iPerf3 client. Verify the wired server at ${esc(p.address)}:${p.port+index}. No Flow authentication.</p>
+    <p>${esc(p.protocol)} ${esc(p.direction)} · ${p.streams} stream${p.streams===1?'':'s'} · ${p.warmup} s omitted + ${p.duration} s measured
     · ${p.protocol==='UDP'?ipValue(p.rate,' Mbps offered')+' · '+p.size+' bytes':'TCP saturation'}</p>
-    <p>iPerf3 ${esc(r.toolVersion)} · ${r.streaming?'Streaming JSON':'Final JSON'}</p>
+    <p>${review.bundled?'Built-in iPerf3':'iPerf3'} ${esc(r.toolVersion)} · ${r.streaming?'Streaming JSON':'Final JSON'}</p>
     <pre>${esc(review.path)} ${esc(r.arguments.join(' '))}</pre>
     ${differs?alertBox('Settings differ from the original profile for this code. Check the target and load before continuing.'):''}
     ${Object.entries(r.routes).map(([a,v])=>ipRoute(a,v)).join('')}
-    ${group.wired && r.routes[p.address].kind!=='Ethernet'?alertBox('Wired baseline unverified. Check the Ethernet path before starting.'):''}
+    ${pathCheck(r.routes[p.address],ap?.bssid,endpoint,group?.wired)}
     <p>Automatic scanning will pause. ${p.probe?'ICMP to '+esc(p.probe)+' at up to one echo per second, including 10 seconds before and after. The OS selects the interface.':'ICMP off.'}</p>
     <label class="check"><input type="checkbox" id="ip-authorise">I authorise traffic to the displayed server${p.probe?' and wired ICMP target':''} on these routes.</label>`,
     btn('close','Back')+btn('ipStart','Start','right','primary'),true)
@@ -223,7 +248,8 @@ function ipAdd(e,group,entry) {
   ipPending=null
 }
 function ipTimer(s) {
-  return `<section class="panel lab-card"><h2>${esc(s.group.code)} · ${esc(ipSubject(s.group,s.entry.clientId))}</h2>
+  const title=s.pin?'Pin #'+s.pin.id+' · '+s.pin.room:s.group.code+' · '+ipSubject(s.group,s.entry.clientId)
+  return `<section class="panel lab-card"><h2>${esc(title)}</h2>
     <h3 id="ip-progress" role="status">Preparing iPerf3…</h3>
     <p>Automatic scans paused through cleanup. Stop keeps partial evidence outside the results.</p>
     ${btn('ipStop','Stop test','close','primary')}</section>`
@@ -248,28 +274,43 @@ async function ipProgress(s) {
 async function ipStart(e) {
   if (!$('#ip-authorise').checked) throw Error('Confirm authorisation for the displayed destinations.')
   if (refreshing) throw Error('A scan is still in progress. Wait for it to finish.')
-  const {review,group,profile,clientId}=ipPending
+  const {review,group,profile,clientId,pin}=ipPending
   const entry={...review.evidence,clientId,scanPause:interval}
-  const s={iperf:true,ticket:review.ticket,group,entry,next:5}
+  const s={iperf:true,ticket:review.ticket,group,pin,entry,next:5}
+  ipPending=null
   setIntervalSeconds(0)
   busy('Preparing test','Saving a recovery checkpoint.',false)
   try {
-    ipStore(e).profile=profile
-    group.planned??=profile
-    ipAdd(e,group,entry)
+    if (pin) {
+      entry.id=labId()
+      if (!pin.iperf) pin.iperf=[]
+      pin.iperf.push(entry)
+    } else {
+      ipStore(e).profile=profile
+      group.planned??=profile
+      ipAdd(e,group,entry)
+    }
     await changed()
     if (dirty) throw Error('Save the workspace before starting.')
     endBusy()
     labActive=s
     s.origin=performance.now()
-    draw()
-    window.scrollTo(0,0)
+    if (pin) {
+      modal('Beacon · Standard iPerf3',ipTimer(s),'',true)
+      dlg.querySelector('[data-action=close]').disabled=true
+      $('[data-action=ipStop]').focus()
+    } else {
+      draw()
+      window.scrollTo(0,0)
+    }
     s.timer=setInterval(()=>ipProgress(s),500)
     const outcome=await api().iperf_run(s.ticket,true)
     clearInterval(s.timer)
     s.finished=true
     Object.assign(entry,outcome)
-    await ipAlign(group)
+    if (pin) {
+      if (entry.status==='completed') pin.tests.push(pathSummary(entry))
+    } else await ipAlign(group)
   } catch (err) {
     if (entry.status==='running') entry.status='interrupted'
     entry.error=err.message
@@ -278,7 +319,11 @@ async function ipStart(e) {
     labActive=null
     setIntervalSeconds(entry.scanPause)
     if (working) endBusy()
-    labCommit('iperf')
+    if (pin) {
+      changed()
+      draw()
+      pinDetails(pin)
+    } else labCommit('iperf')
   }
 }
 async function ipImport(e) {
@@ -291,17 +336,28 @@ async function ipImport(e) {
   if (group.wired && r.protocol!=='TCP') throw Error('Use TCP for the wired baseline or select a wireless scenario.')
   if (group.entries.some(x=>x.status==='completed' && (x.raw===entry.raw || r.cookie && r.cookie===x.result.cookie)))
     throw Error('This test is already assigned to a station.')
+  const duplicate=doc.lab.experiments.some(experiment=>experiment.runs.some(run=>
+    run.flow?.records.some(({record})=>flowSimilar(record,entry))))
   ipPending={...context,entry:{...entry,clientId}}
   modal('Confirm assignment',`<h3>${esc(group.code)} · ${esc(ipSubject(group,clientId))}</h3>
     <p>${esc(r.version)} · ${esc(r.protocol)} ${esc(r.direction)} · ${r.streams} streams · Receiver ${ipValue(r.receiverMbps,' Mbps')}</p>
     <p>Endpoint · ${esc(r.host||'Unreported')} ${esc(r.port)} · Measured ${ipValue(r.measuredSeconds,' s')} · Omitted ${ipValue(r.omit,' s')}</p>
+    ${duplicate?alertBox('Possible duplicate of Flow evidence. Check the original test. This raw result will stay outside Flow comparisons.'):''}
     <p>Confirm this is the correct station and run. Supply verified clock evidence separately for overlapping measurements.</p>`,
     btn('close','Cancel')+btn('ipAccept','Import result','check','primary'))
 }
 async function ipAction(cmd,arg) {
   const e=labExperiment(), group=ipGroup(e)
-  if (!desktop || !e || isDemo() || e.simulated) return
+  if (!desktop || prefs.training || isDemo()) return
+  if (cmd==='ipStart' && ipPending?.pin) return ipStart(null)
+  if (cmd!=='ipStop' && (!e || e.simulated)) return
   switch(cmd) {
+    case 'ipRepeat':
+      ipSelected=''
+      ipPending=ipRunId=null
+      draw()
+      $('#ip-direction').focus()
+      return
     case 'ipReview': case 'ipSelect': return ipReview(e,cmd==='ipSelect')
     case 'ipStart': return ipStart(e)
     case 'ipStop':
@@ -368,10 +424,10 @@ async function ipAction(cmd,arg) {
 }
 document.addEventListener('change',event=>{
   const e=labExperiment(), {id,value}=event.target
-  if (!e) return
-  if (id==='ip-group') { ipSelected=value;ipPending=null;draw() }
+  if (id==='ip-preset') $('#ip-udp').hidden=value!=='udp'
+  if (!e || page!=='lab') return
+  if (id==='ip-group') { ipSelected=value;ipPending=ipRunId=null;draw() }
   if (id==='ip-preset' || id==='ip-slot') {
-    $('#ip-udp').hidden=$('#ip-preset').value!=='udp'
     $('#ip-scenario').hidden=$('#ip-preset').value==='wired'
     ipChoices(e,ipGroup(e))
   }

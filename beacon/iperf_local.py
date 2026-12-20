@@ -84,16 +84,21 @@ def route(address, connection, expected_bssid=""):
     warnings = []
     mismatch = False
     bssid = None
+    link = {}
     if interface and kind in ("Wi-Fi", "Unknown"):
         try:
             radio = connection(False)
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, subprocess.SubprocessError):
             radio = {}
         # Darwin en* names can refer to either Wi-Fi or wired adapters.
         same = (radio.get("interface") == interface if sys.platform == "darwin"
                 else client and radio.get("ipv4") == client)
         if same and radio.get("status") == "connected":
             kind, bssid = "Wi-Fi", radio.get("bssid")
+            link = {key: radio[key] for key in ("time", "ssid", "channel", "band", "rssi", "noise",
+                                                "tx_rate") if radio.get(key) is not None}
+            if re.search(r"\bpi(?:nt|[-_ ]?networktools|[-_ ]?management|[-_ ]?hotspot)", link.get("ssid", ""), re.I):
+                warnings.append("Possible Pi management hotspot. Verify that the client is on the AP under test.")
             if radio.get("ipv4") and client != radio["ipv4"]:
                 mismatch = True
                 warnings.append("Unverified route. The Wi-Fi address differs from the selected source.")
@@ -118,7 +123,7 @@ def route(address, connection, expected_bssid=""):
         elif bssid.lower().replace("-", ":") != expected_bssid.lower().replace("-", ":"):
             warnings.append("Unexpected BSSID. Check the client's AP assignment.")
     return dict(interface=interface, client=client, gateway=gateway, kind=kind, verified=verified,
-                bssid=bssid, warnings=warnings)
+                bssid=bssid, warnings=warnings, **link)
 
 
 _WAIT_MS = 750

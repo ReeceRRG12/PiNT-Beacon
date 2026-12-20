@@ -2,9 +2,9 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Stable v0.3.0 · Optional iPerf3 client](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.3.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.3.0/PiNT-Beacon-0.3.0-Windows-AMD64.exe)
+**[Stable v0.5.0 · PiNT Flow and built-in iPerf3](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/PiNT-Beacon-0.5.0-Windows-AMD64.exe)
 
-**[Pre-release v0.4.0-beta.1 · Spectrum Analysis and Training Mode](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.4.0-beta.1)** · [Start the offline walkthrough](docs/spectrum.md#launch-training)
+[Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
@@ -27,17 +27,23 @@ Open **PiNT Beacon** to start a fresh live frequency map. The first scan starts 
 
 To explore the app offline, launch it with `--demo` or choose **Load demo** from the folder menu. Demo surveys and reports are marked. You can also build a standalone `dist/Preview.html` from source. This preview uses simulated data, keeps settings for the current session and needs the desktop app for live work and full file support.
 
-## Spectrum and Training in the beta
+## Spectrum and Training
 
 Choose **Spectrum** and press **Play** for a 30-second reference signal. Explore ten guided exercises, try a blind challenge or compare simulated client measurements in WLAN-001. Record and reopen a session to inspect the same trace, peaks and gaps at different speeds.
 
-The default launch starts the live map. [Start with `--training`](docs/spectrum.md#launch-training) to skip scanning and work offline without a receiver. Training and the experimental USB path share the same analyser. [ESP32-C5 support](docs/spectrum-hardware.md) awaits physical testing on both platforms. The updater checks for stable releases only. Download the beta separately and keep a backup of your workspaces.
+The default launch starts the live map. [Start with `--training`](docs/spectrum.md#launch-training) to skip scanning and work offline without a receiver. Training and the experimental USB path share the same analyser. [ESP32-C5 support](docs/spectrum-hardware.md) awaits physical testing on both platforms. The updater checks for stable releases only. Back up your workspaces before upgrading.
 
 ## Lab Mode
 
 Choose **Lab** to plan WLAN-001 experiments, time external workloads, import receiver measurements and compare results. Use `python app.py --lab` for a start without a scan or Wi-Fi permission request. **Load simulated example** works without accessories. See the [Lab guide and five-minute check](docs/lab.md) for the pilot, templates, CSV format, comparison method and printable exports.
 
-See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional wired, TCP and UDP tests. Import JSON on either desktop without an executable. Live tests require a trusted, user-installed iPerf3 client, a reviewed local route and explicit authorisation. Windows live testing is experimental and opt-in. Demo and preview stay offline.
+See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional wired, TCP and UDP tests. Import JSON on either desktop without an executable. Live tests require a reviewed local route and explicit authorisation. Windows live testing is experimental and requires explicit opt-in. Demo and preview stay offline.
+
+### Test a PiNT Flow server
+
+Both the macOS and Windows packages include iPerf3 3.22.2. In **Lab → Test a PiNT Flow server**, enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
+
+A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline PiNT Flow Beta 4 records. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional Beta 4 managed control.
 
 ## Personal settings
 
@@ -94,7 +100,7 @@ The editable starting points are −67 dBm for signal and secondary coverage and
 
 - **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
-- Beacon runs locally without a listening web server, geographic tracking, account login or automatic uploads. The app never asks for Wi-Fi passwords or reads packet payloads. Use it only where authorised.
+- Beacon runs locally without a listening web server, geographic tracking, account login or automatic uploads. The optional Flow controller opens a temporary authenticated listener only when explicitly authorised. The app never asks for Wi-Fi passwords or reads packet payloads. Use it only where authorised.
 - **Settings → Check for updates** looks for stable releases in the PiNT Beacon GitHub repository. Checking on launch is opt-in. Private repositories require an existing GitHub CLI sign-in. A compatible ZIP must match the expected platform name, size and GitHub SHA-256 digest. This checks integrity against GitHub’s metadata and does not independently authenticate the publisher. The download preserves macOS quarantine or Windows Mark of the Web. Save your survey before installing manually. No update is run automatically.
 
 ## Run from source
@@ -129,6 +135,11 @@ node tests/lab_plan.cjs
 node tests/lab_run.cjs
 node tests/lab_compare.cjs
 node tests/lab_io.cjs
+node tests/flow_import.cjs
+node tests/flow_analysis.cjs
+node tests/flow_control.cjs
+python tests/flow_smoke.py
+python tests/flow_smoke.py --preview
 python tests/lab_smoke.py
 python tests/iperf_smoke.py
 python tests/desktop_smoke.py
@@ -139,7 +150,7 @@ python app.py --preview dist/Preview.html
 
 The desktop checks use simulated readings. The live map check waits for a real 15-second timer and writes preferences to a temporary directory.
 
-On macOS, `python package.py` produces an app, ZIP and DMG. Run `python package.py --dmg-only` to package the existing app into a fresh disk image. On Windows, `python package.py --onefile` produces both the ZIP and standalone EXE. Output goes into `dist/` with checksums. Distribute the licence and third-party notices alongside the standalone EXE.
+On macOS, `python package.py` verifies and compiles the [included iPerf3 source](vendor/README.md) and produces an app, ZIP and DMG. Run `python package.py --dmg-only` to package the existing app into a fresh disk image. On Windows, `python package.py --onefile` verifies the bundled x64 client and its runtime and produces both the ZIP and standalone EXE. Output goes into `dist/` with checksums. Distribute the licence and third-party notices alongside the standalone EXE.
 
 The optional `--live-map` flag has the same effect as normal launch. The application also accepts `--smoke` to load the demo chart and table in a hidden window and exit. See [field verification](docs/design.md#field-verification) for the remaining hardware checks.
 

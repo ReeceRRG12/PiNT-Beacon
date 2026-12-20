@@ -3,3 +3,4 @@ openpyxl==3.1.5
 pypdfium2==5.15.2
 Pillow==13.0.0
 pyserial==3.5
+jsonschema==4.25.1

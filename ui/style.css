@@ -255,7 +255,7 @@ pre{background:var(--inset);line-height:1.7;border-radius:8px;padding:12px;white
 .lab-item>div{flex:1}
 .lab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:0 14px}
 .lab-grid label{margin:7px 0;min-width:0}
-.lab-grid select{max-width:100%}
+.lab-grid select{max-width:100%;height:39px}
 .lab [hidden]{display:none}
 #ip-station{width:100%}
 .lab pre{overflow:auto;max-height:24rem}

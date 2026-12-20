@@ -1,0 +1,24 @@
+.flow-time{overflow-wrap:anywhere;min-width:0}
+.ft-group{padding-top:12px;border-top:1px solid var(--edge);margin-top:12px}
+.ft-group small{display:block}
+.ft-tools{margin-top:10px;align-items:end}
+.ft-tools label{margin:0;max-width:9em}
+.ft-tools input{min-width:0;width:100%;padding:8px}
+.ft-area{border-radius:6px;background:var(--inset);padding:6px 0;min-width:0}
+.ft-area:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.ft-live{font-weight:650;color:var(--mint);padding:10px 0}
+.ft-axis,.ft-label{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted);padding:0 6px}
+.ft-label b{color:var(--ink)}
+.ft-track{margin-top:8px;position:relative;border-top:1px solid var(--grid);padding-top:4px}
+.ft-track canvas{display:block;width:100%;height:66px;background:var(--field);cursor:crosshair;touch-action:pan-y;margin:4px 0}
+.ft-track .ft-event{height:28px}
+.ft-track .ft-rf{height:105px}
+.ft-plot{position:relative}
+.ft-plot:after{content:"";position:absolute;left:clamp(0%,var(--ft-position),calc(100% - 1px));width:1px;inset-block:0;pointer-events:none;background:var(--ink);box-shadow:0 0 1px var(--inset)}
+.ft-values{display:flex;gap:4px 16px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:0 6px}
+.ft-spectrum{margin-top:10px;color:var(--muted)}
+.ft-spectrum button{margin-right:6px}
+@media(max-width:480px){
+ .ft-tools label{flex:1 1 38%}
+ .ft-values{display:grid}
+}

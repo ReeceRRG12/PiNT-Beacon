@@ -8,6 +8,11 @@ function failure(e) {
 function needApp() {
   modal('Open the desktop app', '<p>This offline preview uses simulated data. Launch PiNT Beacon on macOS or Windows for native Wi-Fi readings, file access and reports.</p>',btn('close','OK','','primary'))
 }
+// Training stays offline even when reviewing a saved live workspace.
+function liveTools() {
+  return desktop && !prefs.training && !isDemo()
+}
+const trainingNotice='Training is offline. Load demo for simulated readings or open Beacon normally for live tools.'
 function permissionDialog() {
   modal('Wi-Fi permissions',`<p>${prefs.platform==='darwin'?
     'Allow PiNT Beacon Radio in Location Services so macOS can return the SSID, BSSID and nearby beacons. Beacon does not request coordinates.':
@@ -32,10 +37,10 @@ function settingsDialog() {
       <label>Sample duration${select('default-duration',[5,10,15,30].map(n=>[n,n+' seconds']),prefs.duration,'Default sample duration')}</label>
     </div>
     <p>Minimum signal filters the map and beacon list. All readings stay in the survey and exports.</p>
-    <div class="row">${btn('limits','Survey targets','sliders')}${btn('permission','Wi-Fi permissions','wifi')}</div></section>
+    <div class="row">${btn('limits','Survey targets','sliders')}${liveTools()?btn('permission','Wi-Fi permissions','wifi'):''}</div></section>
     <section class="preference-block"><h3>PiNT Beacon ${version}</h3>
-    <div class="split">${desktop?`<label class="check"><input type="checkbox" id="startup" ${prefs.updates?'checked':''}>Check GitHub for updates on launch</label>`:'<small>Offline preview · Session settings only</small>'}
-    ${btn('updates','Check for updates','sync')}</div></section>`,
+    <div class="split">${liveTools()?`<label class="check"><input type="checkbox" id="startup" ${prefs.updates?'checked':''}>Check GitHub for updates on launch</label>
+    ${btn('updates','Check for updates','sync')}`:desktop?'Offline · Update checks disabled':'Offline preview · Session settings only'}</div></section>`,
     btn('reset-settings','Restore defaults')+btn('close','Done','check','primary'),true)
 }
 function updatePreferences(changes) {
@@ -80,15 +85,18 @@ function mayRefresh() {
 }
 function setIntervalSeconds(seconds) {
   clearInterval(timer)
-  interval=seconds
-  timer=seconds?setInterval(()=>{
+  interval=prefs.training&&!isDemo()?0:seconds
+  timer=interval?setInterval(()=>{
     if (mayRefresh() && !refreshing) scanNow(true).catch(failure)
-  },seconds*1000):null
+  },interval*1000):null
 }
 function useWorkspace(next, opened=false, startOnMap=false) {
   generation++
   doc=next
   labReset(opened)
+  quickPending=null
+  if (opened) for (const m of doc.measurements) for (const test of m.iperf||[])
+    if (test.status==='running') test.status='interrupted'
   saved=opened; dirty=false; revision=0; error=''; search=''
   timedScans=[];radioColours.clear()
   planId=doc.plans[0]?.id; zoom=1; duration=prefs.duration
@@ -107,6 +115,7 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   if (!isDemo() && !opened && !startOnMap) pollSurvey()
 }
 function pollSurvey() {
+  if (!liveTools()) return
   refresh().catch(failure)
   clearInterval(pollTimer)
   pollTimer=setInterval(()=>{if (page==='survey' && !dlg.open) refresh().catch(failure)},2000)
@@ -136,6 +145,7 @@ function redrawAfterScan() {
   $('#beacons').scrollLeft=left
 }
 async function scanNow(auto=false, requestAccess=false) {
+  if (prefs.training && !isDemo()) return toast(trainingNotice)
   if (labActive) return toast('Scanning is paused during a Lab run.')
   if (working || refreshing) return
   const workspaceId=generation, schedule=timer
@@ -191,7 +201,7 @@ async function scanNow(auto=false, requestAccess=false) {
 }
 function fileMenu() {
   modal('Survey files',`<p>${esc(doc.name)} · ${isDemo()?'Simulated data':'Live data'} · ${saved&&!dirty?'Saved':dirty?'Unsaved changes':'In memory'}</p>
-    <div class="files">${btn('live','New live survey','plus','primary')+btn('open','Open survey','folder')+btn('save','Save','save')+btn('saveas','Save as…','save')+btn('rename','Rename survey','pin')+btn('demo','Load demo','map')}</div>
+    <div class="files">${prefs.training?'':btn('live','New live survey','plus','primary')}${btn('open','Open survey','folder')+btn('save','Save','save')+btn('saveas','Save as…','save')+btn('rename','Rename survey','pin')+btn('demo','Load demo','map')}</div>
     <p>After the first save, Beacon automatically saves new measurements, scans, notes and tests.</p>`)
 }
 function newSurvey() {
@@ -203,10 +213,11 @@ async function perform(action, event) {
   const [cmd,arg] = action.split(':')
   if (cmd==='cancel') {
     cancelled=true
-    if (desktop) await api().cancel()
+    if (liveTools()) await api().cancel()
     return
   }
   if (working) return
+  if (flowControlBlocked(cmd)) return toast('Finish or close the managed Flow session first.')
   if (action==='page:spectrum' && labActive) {
     if (!confirm('Stop and save the active Lab attempt first? Cancel keeps it running.')) return
     if (labActive.iperf) {
@@ -225,10 +236,14 @@ async function perform(action, event) {
     if (!['close','page'].includes(cmd)) return
     if (cmd==='page' && !await RF.leave()) return
   }
+  if (cmd.startsWith('flow')) return flowAction(cmd,arg)
+  if (cmd.startsWith('path')) return pathAction(cmd,arg)
   if (cmd.startsWith('ip')) return ipAction(cmd,arg)
   if (cmd.startsWith('lp')) return labPlanAction(cmd,arg)
   if (cmd.startsWith('lab')) return labAction(cmd,arg)
   if (!desktop && ['live','open','permission','updates','import','settingsOS','request'].includes(cmd)) return needApp()
+  if (prefs.training && (['live','new','speed','test'].includes(cmd) || cmd==='scan'&&!isDemo())) return toast(trainingNotice)
+  if (!liveTools() && ['permission','request','settingsOS','updates','download'].includes(cmd)) return
   if (['live','open','demo'].includes(cmd)) {
     await saveQueue
     if (dirty && !confirm('Discard unsaved changes in the current workspace?')) return
@@ -309,7 +324,7 @@ async function perform(action, event) {
       if ($('#fieldnote').value!==m.note) {m.note=$('#fieldnote').value;changed()}
       speedPrompt(m);break
     }
-    case 'test': return speed(m)
+    case 'test': if (desktop && !isDemo()) return speedReview(m); break
     case 'import': modal('Import floor plan',`<label>Floor name<input id="planname" placeholder="Use filename" maxlength="100"></label><label>PDF page<input type="number" id="pdfpage" min="1" value="1"></label><p>Choose a PDF, PNG or JPEG. A rendered copy of this page stays with the survey.</p>`,btn('choose','Choose file','folder','primary'));break
     case 'choose': return importPlan()
     case 'minus': case 'plus': case 'fit': zoom=cmd==='fit'?1:Math.min(5,Math.max(.5,zoom+(cmd==='plus' ? .25 : -.25)));$('.viewport').fit();break
@@ -349,7 +364,10 @@ document.addEventListener('change',e=>{
   if (id==='threshold') {threshold=checked;drawMap()}
   if (id==='duration') duration=+value
   if (id==='floor') {planId=value;zoom=1;draw()}
-  if (id==='auto') setIntervalSeconds(+value)
+  if (id==='auto') {
+    setIntervalSeconds(+value)
+    if (+value!==interval) {e.target.value=interval;toast(trainingNotice)}
+  }
   if (id==='from') {fromIndex=+value;draw()}
   if (id==='to') {toIndex=+value;draw()}
   if (id==='startup') {prefs.updates=checked;api().auto_updates(checked).catch(failure)}
@@ -366,11 +384,11 @@ document.addEventListener('keydown',e=>{
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s'&&!working && !labActive?.iperf) {
     e.preventDefault()
     if (page==='spectrum') return RF.action('save').catch(failure)
-    save(e.shiftKey)
+    if (!flowControlOpen() || !e.shiftKey) save(e.shiftKey)
   }
-  if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise')) dlg.querySelector('footer .primary')?.click()
+  if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise') && !$('#quick-authorise')) dlg.querySelector('footer .primary')?.click()
 })
-dlg.addEventListener('cancel',e=>{if (working) e.preventDefault()})
+dlg.addEventListener('cancel',e=>{if (working || labActive?.pin) e.preventDefault()})
 window.addEventListener('resize',()=>{if ($('#chart')) plot(radios());$('.viewport')?.fit()})
 async function start() {
   prefs={...defaults,...(desktop?await api().preferences():{})}

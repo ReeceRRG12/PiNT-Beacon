@@ -21,6 +21,8 @@ class Offline(app.Desktop):
     calls = []
 
     def preferences(self):
+        if not self._training:
+            return dict(lab=True, platform=sys.platform, updates=False)
         return dict(training=True, platform=sys.platform, updates=True, liveMap=True)
 
     def forbidden(self, *args):
@@ -28,6 +30,7 @@ class Offline(app.Desktop):
         raise AssertionError('Unexpected external action')
 
     scan = connection = permission = check_updates = iperf_run = iperf_review = speed = forbidden
+    settings = download = speed_review = flow_control = forbidden
 
 
 class TornWrite(app.traces.Store):
@@ -123,8 +126,53 @@ def exercise(window, backend, failures):
 
     try:
         assert window.events.loaded.wait(45)
+        if not backend._training:
+            # Access the simulated cable from a regular desktop session.
+            check("page==='lab' && !interval")
+            click('page:spectrum')
+            check("page==='spectrum' && !!$('#rf-summary')?.textContent")
+            assert not backend.enumerations
+            click('rf:usb')
+            check("!!$('[data-action*=usbList]') && !SpectrumFiles.locked")
+            assert not backend.enumerations
+            click('rf:usbList')
+            check("!!$('#usb-port') && !SpectrumFiles.locked")
+            js("$('#usb-port').selectedIndex=1")
+            click('rf:usbConnect')
+            check("!!$('#usb-gain') && !SpectrumFiles.locked")
+            click('rf:usbStart')
+            check("SpectrumUSB.active && RF.player?.analyser.current?.seq===2 && !$('#rf-seek')", 30)
+            check("$('#rf-origin').textContent.includes('Physical')")
+            click('rf:stop')
+            check("!SpectrumUSB.active && !SpectrumFiles.locked")
+            click('rf:recent')
+            check("RF.player.source.meta?.origin==='physical' && !RF.player.playing && !SpectrumFiles.locked")
+            check("$('#rf-origin').textContent.includes('Recorded') && !$('#rf-origin').textContent.includes('SIMULATED')")
+            check("RF.player.source.records.length===3 && RF.player.source.records[1].type==='gap'")
+            assert backend.fixture.closed
+            click('rf:reference')
+            check("RF.player.source.origin==='simulated' && !$('#rf-loop').checked")
+            assert not backend.calls
+            print('Normal Lab launch and USB fixture workflow passed.')
+            return
         check("page==='spectrum' && interval===0 && !!$('#rf-summary')?.textContent")
         check("$('#rf-origin').innerText==='SIMULATED • TRAINING'")
+        check("!$('[data-action=\"rf:usb\"]')")
+        js("RF.action('usbList')")
+        click('page:survey')
+        check("page==='survey' && !pollTimer && $('#link').textContent.includes('Training is offline')")
+        click('capture')
+        check("!dlg.open")
+        click('settings')
+        check("dlg.open && !$('[data-action=permission]') && !$('[data-action=updates]')")
+        click('close')
+        click('page:map')
+        field('#auto', 15)
+        click('scan')
+        check("!interval && !dlg.open && !doc.scans.length")
+        click('page:spectrum')
+        check("page==='spectrum' && !!$('#rf-summary')?.textContent")
+        assert not backend.calls and not backend.enumerations
         if '--interrupt' in sys.argv:
             # Preserve a real earlier recording alongside the one being interrupted.
             click('rf:record')
@@ -279,24 +327,6 @@ def exercise(window, backend, failures):
         check("RF.player.source.config.channel===11")
         assert not backend.calls, backend.calls
         assert not backend.enumerations
-        click('rf:usb')
-        check("!!$('[data-action*=usbList]') && !SpectrumFiles.locked")
-        assert not backend.enumerations
-        click('rf:usbList')
-        check("!!$('#usb-port') && !SpectrumFiles.locked")
-        js("$('#usb-port').selectedIndex=1")
-        click('rf:usbConnect')
-        check("!!$('#usb-gain') && !SpectrumFiles.locked")
-        click('rf:usbStart')
-        check("SpectrumUSB.active && RF.player?.analyser.current?.seq===2 && !$('#rf-seek')", 30)
-        check("$('#rf-origin').textContent.includes('Physical')")
-        click('rf:stop')
-        check("!SpectrumUSB.active && !SpectrumFiles.locked")
-        click('rf:recent')
-        check("RF.player.source.meta?.origin==='physical' && !RF.player.playing && !SpectrumFiles.locked")
-        check("$('#rf-origin').textContent.includes('Recorded') && !$('#rf-origin').textContent.includes('SIMULATED')")
-        check("RF.player.source.records.length===3 && RF.player.source.records[1].type==='gap'")
-        assert backend.fixture.closed
         click('rf:reference')
         check("RF.player.source.origin==='simulated'")
         check("!$('[data-action*=save]') && !$('#rf-loop').checked")
@@ -340,8 +370,13 @@ def exercise(window, backend, failures):
         click('close')
         click('page:map')
         check("!!$('#chart path') && isDemo() && !interval")
-        assert not backend.calls
-        print('Offline production spectrum and USB fixture workflows passed.')
+        click('page:lab')
+        check("!$('#fs-address') && !!$('[data-action=flowTraining]')")
+        click('flowTraining')
+        check("!!$('.ft-rf') && labExperiment().simulated && labExperiment().runs.length===5")
+        check("!$('#fc-panel') && !$('#ip-review') && !labActive && !dirty && !working")
+        assert not backend.calls and not backend.enumerations
+        print('Offline Training, navigation, spectrum and four-station Flow workflows passed.')
     except Exception:
         failures.append(traceback.format_exc())
     finally:
@@ -361,7 +396,9 @@ if __name__ == '__main__':
                 subprocess.run([sys.executable, __file__, flag, root,
                                 *(v for v in sys.argv if v in ('--snapshots', '--realtime'))], check=True, timeout=120)
             raise SystemExit(0)
-        backend, failures = Offline(), []
+        if '--usb' not in sys.argv and (not child_mode or '--record' in sys.argv):
+            subprocess.run([sys.executable, __file__, '--usb'], check=True, timeout=90)
+        backend, failures = Offline(training='--usb' not in sys.argv), []
         backend.enumerations = 0
         backend.fixture = Cable()
 

@@ -218,15 +218,33 @@ function labExport(e,kind,redact=false) {
   for (const s of e.scenarios)
     write('Scenario',describe(s)+(s.id===e.baselineId?' · Baseline':''),{scenario_id:id('Scenario',s)})
   const snapshots=e.runs.map(r=>setupNumber(r.config))
-  // Export only typed iPerf3 summaries. Raw stdout, command arguments,
-  // clock notes, addresses and route observations stay in the workspace.
+  // Export typed iPerf3 summaries. Raw logs and command arguments stay local.
+  const pathDetail=test=>{
+    const route=test.route||test.routes?.[test.profile?.address]
+    const warnings=[...(route?.warnings||[]),...(test.before?.warnings||[]),...(test.after?.warnings||[])]
+    return [route && 'Route '+choice(route.kind,['Wi-Fi','Ethernet','Loopback','VPN','Unknown']),
+      (test.changed||test.routeChange) && 'Route or association changed',
+      warnings.length && 'Path warnings · '+free([...new Set(warnings)].join(' '))].filter(Boolean).join(' · ')
+  }
   for (const g of e.iperf?.groups||[]) {
     const code=alias('Test',g.code)
-    const group={run_id:code,round:number(g.round),scenario_id:g.wired?'':id('Scenario',g.config.scenario)}
+    const group={run_id:g.runId?alias('Run',g.runId):code,round:number(g.round),scenario_id:g.wired?'':id('Scenario',g.config.scenario)}
+    const stations=g.wired?['wired']:g.config.clients.filter(c=>
+      g.config.scenario[c.apId===g.config.aps[0].id?'loadA':'loadB']==='loaded').map(c=>c.id)
+    const names=ids=>ids.map(v=>v==='wired'?'Wired':alias('Client',v)).join(', ')||'None'
+    const complete=g.entries.filter(x=>x.status==='completed').map(x=>x.clientId)
+    write('Standard iPerf3',[code,g.runId && 'Lab attempt '+group.run_id,'Planned '+names(stations),
+      'Completed '+names(complete),'Missing '+names(stations.filter(v=>!complete.includes(v))),
+      g.common?.reason && 'No combined window · '+free(g.common.reason)].filter(Boolean).join(' · '),group)
     for (const entry of g.entries) {
-      if (entry.status!=='completed') continue
       const client=g.config.clients.find(c=>c.id===entry.clientId)
-      const info={...group,client_id:g.wired?'Wired':alias('Client',entry.clientId),ap_id:g.wired?'':alias('AP',client.apId)}
+      const source=entry.source==='live'?'Beacon iPerf3':'Imported iPerf3 · origin unverified'
+      const info={...group,source,client_id:g.wired?'Wired':alias('Client',entry.clientId),ap_id:g.wired?'':alias('AP',client.apId)}
+      write('iPerf3 evidence',[code,info.client_id,source,choice(entry.status,['running','completed','stopped','interrupted','failed','timeout']),
+        entry.error && free(entry.error),pathDetail(entry),
+        entry.startUtc?'Measured zero '+stamp(entry.startUtc)+' ± '+number(entry.uncertaintyMs)+' ms · '+free(entry.clockSource):'Clock unverified'
+      ].filter(Boolean).join(' · '),info)
+      if (entry.status!=='completed') continue
       const r=entry.result, prefix=code+' · '+info.client_id+' · '+r.protocol+' '+r.direction
       const metric=(name,value,unit)=>{
         if (Number.isFinite(value)) write('iPerf3',prefix+' · '+name+' · '+value+' '+unit,
@@ -249,16 +267,27 @@ function labExport(e,kind,redact=false) {
       code+' · '+c.receiverMbps+' Mbps · '+c.seconds+' s · '+c.count+' complete intervals',
       {...group,start:c.startUtc,end:c.endUtc,metric:'Receiver',value:c.receiverMbps,unit:'Mbps'})
   }
+  if (e.runs.some(r=>r.flow)) {
+    if (kind==='html') html.push(flowCompare(e,redact))
+    flowExport(e,{kind,redact,alias,free,write})
+  }
   if (kind==='html') html.push(labCompare(e,redact),'<h2>Run log and notes</h2>')
   for (const [i,r] of e.runs.entries()) {
     const info={run_id:id('Run',r),repetition_id:alias('Repetition',r.repetitionId),round:number(r.round),scenario_id:alias('Scenario',r.scenarioId)}
-    const state=choice(r.status,['completed','cancelled','interrupted','warmup','measuring'])
+    const state=choice(r.status,['completed','cancelled','interrupted','warmup','measuring','recorded','planned'])
     const window=r.start?stamp(r.start)+' to '+(stamp(r.end)||'unknown end'):'No measured window'
     write('Run',[`${i+1} · ${state} · Round ${number(r.round)} · Setup ${snapshots[i]}`,describe(r.config.scenario),
-      r.external?'External timing':'Beacon timer',window,number(r.elapsed)+' s',
+      r.flow&&!r.start?'Flow evidence':r.external?'External timing':'Beacon timer',window,number(r.elapsed)+' s',
       r.scanPause>0 && `Automatic scans paused (previously every ${number(r.scanPause)} s)`,
       r.exclusion && 'Excluded · '+free(r.exclusion)].filter(Boolean).join(' · '),{...info,start:stamp(r.start),end:stamp(r.end),time:stamp(r.startedAt)})
     const observed=v=>choice(v,['yes','no','unknown'])
+    for (const [index,test] of (r.quick||[]).entries()) {
+      const time=Number.isFinite(Date.parse(test.end))?new Date(test.end).toISOString():''
+      const prefix=[info.run_id,'Quick test '+(index+1),'This laptop',time,pathDetail(test)].filter(Boolean).join(' · ')
+      for (const [metric,value,unit] of [['Download',test.download,'Mbps'],['Upload',test.upload,'Mbps'],['Median HTTP RTT',test.latency,'ms']])
+        write('OpenSpeedTest',prefix+' · '+metric+' · '+number(value)+' '+unit,
+          {...info,source:'OpenSpeedTest',metric,unit,value:number(value),time})
+    }
     write('OFDMA observations',`Uplink ${observed(r.ofdmaUL)} · Downlink ${observed(r.ofdmaDL)} · Evidence ${free(r.evidence)}`,info)
     for (const o of r.observations) {
       const client=alias('Client',o.clientId)

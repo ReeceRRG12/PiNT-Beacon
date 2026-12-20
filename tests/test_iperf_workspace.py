@@ -35,6 +35,52 @@ class DesktopTests(unittest.TestCase):
                 self.app.iperf_import()
             inspect.assert_not_called()
 
+    def test_endpoint_hints_are_inert_and_credentials_are_rejected(self):
+        endpoint = dict(alias="Test Pi", address="192.0.2.10", port=5201, expected="Wi-Fi",
+                        endpointId="a53ae1e6-842b-4fab-a1d6-d7eae4fc184e")
+        doc = dict(version=1, name="Fixture", mode="live", limits=dict(rssi=-67, snr=25, secondary=-67),
+                   case={}, measurements=[], plans=[], scans=[], endpoints=[endpoint])
+        path = self.root / "hints.beacon"
+        with patch.object(iperf.local, "route", side_effect=AssertionError), \
+                patch.object(iperf.tool, "inspect_tool", side_effect=AssertionError):
+            self.assertEqual(self.app.check_endpoints(doc["endpoints"]), [endpoint])
+            path.write_bytes(workspace.serialise(doc))
+            self.assertEqual(workspace.read(path), doc)
+            for invalid in (dict(ticket="unsafe"), dict(endpointId="unsafe"), dict(address="example.invalid"),
+                            dict(port=0), dict(port=True), dict(expected="VPN"), dict(alias=""), dict(argv=[])):
+                with self.subTest(invalid=invalid), patch.dict(endpoint, invalid), self.assertRaises(ValueError):
+                    workspace.serialise(doc)
+            with self.assertRaises(ValueError):
+                self.app.check_endpoints([endpoint, dict(endpoint, alias="TEST PI")])
+
+    def test_quick_review_does_not_resolve_or_send(self):
+        with patch("socket.getaddrinfo", side_effect=AssertionError), \
+                patch("socket.socket", side_effect=AssertionError), \
+                patch.object(app.throughput, "measure", side_effect=AssertionError):
+            self.assertEqual(self.app.speed_review("https://lab.invalid", "")["kind"], "Unknown")
+            with self.assertRaises(ValueError):
+                self.app.speed_review("https://secret@lab.invalid", "")
+
+    def test_pin_evidence_keeps_the_original_attempt_and_summary(self):
+        entry = iperf.read_result(FIXTURES / "tcp-reverse.json")
+        profile = iperf.tool.validate(dict(PROFILE, warmup=1))
+        entry.update(id="local-1", source="live", clientId="local", profile=profile, exitCode=0,
+                     toolVersion="3.17.1", reviewedAt=entry["recordedAt"],
+                     routes={profile["address"]: {"kind": "Unknown", "warnings": ["Permission refused"]}})
+        summary = dict(attemptId=entry["id"], provider="iPerf3", target=profile["address"], download=80,
+                       upload=None, loss=None, latency=None, jitter=None)
+        pin = dict(id=1, room="Test", time=entry["recordedAt"], samples=[{}], tests=[summary], iperf=[entry])
+        doc = dict(version=1, name="Fixture", mode="live", limits=dict(rssi=-67, snr=25, secondary=-67),
+                   case={}, measurements=[pin], plans=[], scans=[])
+        path = self.root / "pin.beacon"
+        path.write_bytes(workspace.serialise(doc))
+        self.assertEqual(workspace.read(path), doc)
+        for target, changes in [(doc, dict(mode="demo")), (summary, dict(download=81)), (entry, dict(raw="{}")),
+                                (entry, dict(before={"kind": "Unknown", "warnings": 1})),
+                                (pin, dict(iperf=[entry, entry])), (pin, dict(tests=[]))]:
+            with self.subTest(changes=changes), patch.dict(target, changes), self.assertRaises(ValueError):
+                workspace.serialise(doc)
+
     def test_review_consent_cancellation_and_close(self):
         with patch.object(iperf.tool, "inspect_tool") as inspect, patch.object(iperf, "Client") as factory:
             with self.assertRaises(ValueError):
@@ -59,6 +105,24 @@ class DesktopTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.app.iperf_run(ticket, True)
             client.run.assert_called_once_with(self.app._path)
+
+    def test_training_and_manual_picker_do_not_select_an_engine(self):
+        with patch.object(app.sys, "platform", "darwin"), \
+                patch.object(app.webview, "active_window") as window, \
+                patch.object(iperf.tool, "inspect_tool") as inspect:
+            picker = window.return_value.create_file_dialog
+            picker.return_value = None
+            backend = app.Desktop(training=True, iperf_folder=self.root)
+            backend._path, backend._live_file = self.root / "lab.beacon", True
+            with self.assertRaisesRegex(ValueError, "Training"):
+                backend.iperf_review(PROFILE, True, False, "")
+            picker.assert_not_called()
+            lab = app.Desktop(lab=True, iperf_folder=self.root)
+            lab._path, lab._live_file = self.root / "lab.beacon", True
+            self.assertIsNone(lab.iperf_review(PROFILE, True, False, ""))
+            picker.assert_called_once_with(app.webview.FileDialog.OPEN, directory=str(self.root))
+            inspect.assert_not_called()
+            self.assertIsNone(lab._review)
 
     def test_per_station_port_and_total_profile(self):
         profile = dict(PROFILE, preset="udp", protocol="UDP", rate=20, streams=2, size=1200)

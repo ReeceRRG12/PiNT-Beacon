@@ -74,7 +74,7 @@ function handover() {
       return `<article><h3>#${m.id} · ${esc(m.room)} · ${s.status}</h3>
       <small>${esc(m.time)} · ${m.samples.length} samples · ${fmt(s.changes)} AP changes</small>
       <p>RSSI ${fmt(s.rssi,' dBm')} · SNR ${fmt(s.snr,' dB')} · Tx PHY ${fmt(mean(m.samples,'tx_rate'),' Mbps')}</p>
-      <p>${esc(m.note)}</p>${m.tests.map(t=>`<p>${esc(t.end)} · ${esc(t.provider)} · Down ${fmt(t.download,' Mbps')} · Up ${fmt(t.upload,' Mbps')} · HTTP ${fmt(t.latency,' ms')} ${t.changed?' · Link changed':''}</p>`).join('')}
+      <p>${esc(m.note)}</p>${m.tests.map(t=>`<p>${esc(t.end)} · ${esc(t.provider)} · Down ${fmt(t.download,' Mbps')} · Up ${fmt(t.upload,' Mbps')} · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')} ${t.changed?' · Link changed':''}</p>`).join('')}
       <p>${advice(s)}</p></article>`
     }).join('')||'No samples captured.'}
     <h2>Scan evidence</h2>${doc.scans.map(s=>{

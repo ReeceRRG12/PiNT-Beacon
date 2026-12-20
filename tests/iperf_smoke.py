@@ -26,6 +26,13 @@ class Offline(app.Desktop):
     def scan(self):
         raise AssertionError("Unexpected radio scan")
 
+    def connection(self, sampling=False):
+        return {"status": "denied"}
+
+    def speed(self, target):
+        return dict(provider="OpenSpeedTest", target=target, download=98, upload=63,
+                    latency=3.0, end="2026-01-01T00:00:34Z")
+
 
 def exercise(window, path, picker, inspect, launch, errors):
     js = window.evaluate_js
@@ -85,6 +92,14 @@ def exercise(window, path, picker, inspect, launch, errors):
         assert window.events.loaded.wait(90)
         check("page==='lab'")
         check(f"prefs.platform==={json.dumps(sys.platform)}")
+        check("$('#fs-port').value==='5201' && $('#fs-address').value===''")
+        js("$('#fs-address').value='8.8.8.8'")
+        click("flowServerSetup")
+        check("$('#fs-error').textContent.includes('local IPv4') && !doc.lab && !dirty")
+        assert not (picker.called or inspect.called or launch.called)
+        js("prefs.training=true; draw()")
+        check("!$('#fs-address')")
+        js("prefs.training=false; draw()")
         click("labNew")
         click("labCreate")
         click("save")
@@ -169,8 +184,103 @@ def exercise(window, path, picker, inspect, launch, errors):
         click("labTab:iperf")
         check("!$('[data-action=ipReview]') && !$('#ip-address')")
         assert launch.call_count == 2
+        js(f"prefs.platform={json.dumps(sys.platform)}")
+        click("labHome")
+        click("labResume:0")
+        click("labTab:runs")
+        click("labExternal")
+        js("""$('#lab-start').value='2026-01-01T00:00:00Z'
+              $('#lab-end').value='2026-01-01T00:00:10Z'
+              $('dialog footer .primary').click()""")
+        saved()
+        run = js("labRunId")
+        click("pathRun:" + run)
+        click("pathQuick:" + run)
+        js("$('#target').value='http://192.0.2.1:3000'")
+        click("pathQuickReview:" + run)
+        check("!!$('#quick-authorise')")
+        js("$('#quick-authorise').click()")
+        click("pathStart")
+        saved()
+        check("labExperiment().runs[0].quick[0].download===98")
+        click("pathRun:" + run)
+        click("pathStandard:" + run)
+        check("!$('#ip-slot') && $('#ip-station').options.length>=1")
+        set_field("address", "192.0.2.1")
+        click("ipCommands")
+        check("!!$('#ip-command-0')")
+        click("close")
+        saved()
+        check("ipGroup(labExperiment()).runId===labRunId")
+        js("""doc.measurements.push({id:1, room:'Fixture', time:clock(), tests:[], samples:[{status:'denied'}],
+              duration:5, note:''}); setIntervalSeconds(15); void changed()""")
+        saved()
+        click("page:survey")
+        click("pin:1")
+        for i in range(3):
+            click("pathPin:1")
+            check("!!$('#ip-address') && dlg.scrollWidth<=dlg.clientWidth")
+            if not i:
+                set_field("address", "192.0.2.1")
+                js("$('#path-profiles').open=true; $('#path-alias').value='Wired server'")
+                click("pathSaveProfile")
+                check("doc.endpoints?.[0].alias==='Wired server' && !dirty")
+                assert inspect.call_count == 2 and launch.call_count == 2
+            else:
+                js("""$('#ip-address').value=''
+                      $('#path-profile').value='0'
+                      $('#path-profile').dispatchEvent(new Event('change',{bubbles:true}))""")
+                check("$('#ip-address').value==='192.0.2.1'")
+            set_field("duration", 4)
+            set_field("warmup", 1)
+            if WINDOWS:
+                js("$('#ip-experimental').click()")
+            click("pathSelect:1" if WINDOWS else "pathReview:1")
+            check("!!$('#ip-authorise') && dlg.innerText.includes('Pin #1') && dlg.innerText.includes('Unverified route')")
+            js("$('#ip-authorise').click()")
+            click("ipStart")
+            if not i:
+                check("labActive?.pin && !interval")
+                click("ipStop")
+            check("!working && !labActive && !dirty && dlg.open && !!$('#fieldnote') && interval===15")
+            check(f"measure(1).tests.length==={i} && measure(1).iperf.length==={i+1}")
+        check("measure(1).iperf[0].status==='stopped' && measure(1).tests.every(t=>t.download===90)")
+        click("close")
+        click("project")
+        click("open")
+        check("!interval && labSelected===null && measure(1).tests.length===2")
+        pin = workspace.read(path)["measurements"][0]
+        assert len({e["id"] for e in pin["iperf"]}) == 3
+        assert all(entry["before"]["kind"] == entry["after"]["kind"] for entry in pin["iperf"])
+        click("page:survey")
+        click("pin:1")
+        click("pathFlowPin:1")
+        click("pathPrepare:1")
+        saved()
+        check("labTab==='flow' && flowSelected(labExperiment()).flow.pinId===1")
+        check("ipClients(flowSelected(labExperiment()).config,false).length===1")
+        attempt_id = js("labRunId")
+        click("page:survey")
+        click("pin:1")
+        click("pathFlowView:" + js("labSelected") + "." + attempt_id)
+        check(f"labTab==='flow' && labRunId==={json.dumps(attempt_id)} && !flowControlOpen()")
+        assert workspace.read(path)["lab"]["experiments"][-1]["runs"][0]["flow"]["pinId"] == 1
+        click("flowServer")
+        check("dlg.open && $('#fs-port').value==='5201'")
+        js("""$('#fs-address').value='192.0.2.20'; $('#fs-port').value=5278
+              $('#fs-direction').value='upload'; $('#fs-band').value='2.4'""")
+        click("flowServerSetup")
+        saved()
+        check("labTab==='iperf' && $('#ip-station').options.length===1 && $('#ip-address').value==='192.0.2.20'")
+        check("$('#ip-direction').value==='upload' && $('#ip-port').value==='5278' && !ipGroup(labExperiment())")
+        check("document.documentElement.scrollWidth<=innerWidth")
+        experiments = workspace.read(path)["lab"]["experiments"]
+        assert experiments[-2]["runs"][0]["flow"]["pinId"] == 1
+        assert experiments[-1]["band"] == "2.4" and not experiments[-1]["iperf"]["groups"]
+        assert experiments[-1]["iperf"]["profile"]["port"] == 5278
+        assert launch.call_count == 5
         assert all(c.args[0][0] == str(EXECUTABLE) and c.kwargs["shell"] is False for c in launch.call_args_list)
-        print(f"iPerf3 {sys.platform} review, consent, import, clocks, stop, recovery, save and simulation passed.")
+        print(f"iPerf3 {sys.platform} review, consent, import, clocks, stop, recovery, linked Lab, pin retests and simulation passed.")
     except Exception:
         errors.append(traceback.format_exc())
     finally:
@@ -210,7 +320,7 @@ if __name__ == "__main__":
                 patch.object(iperf.local, "route", return_value=route), \
                 patch.object(iperf.local, "route_key", return_value=("en0", "192.0.2.2", None)), \
                 patch.object(iperf, "subprocess", wraps=iperf.subprocess) as commands:
-            commands.Popen.side_effect = [child(None), child(0)]
+            commands.Popen.side_effect = [child(None), child(0), child(None), child(0), child(0)]
             window = webview.create_window("Beacon iPerf3 fixture", html=app.render(), js_api=Offline(lab=True),
                                            width=960, height=740, hidden=True)
             webview.start(exercise, (window, path, picker, inspect, commands.Popen, errors),

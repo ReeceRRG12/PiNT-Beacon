@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import lab
+from . import iperf_tool, lab
 
 MAX_SIZE = 96 * 1024 * 1024
 
@@ -35,6 +35,9 @@ def validate(doc):
         ids.add(plan["id"])
         require(isinstance(plan.get("name"), str) and isinstance(plan.get("image"), str))
         require(plan["image"].startswith("data:image/png;base64,iVBOR"))
+    if "endpoints" in doc:
+        require(doc["mode"] == "live")
+        iperf_tool.validate_endpoints(doc["endpoints"])
     numbers = set()
     for m in doc["measurements"]:
         require(type(m.get("id")) is int and m["id"] not in numbers)
@@ -43,6 +46,9 @@ def validate(doc):
         require(isinstance(m.get("samples"), list) and m["samples"])
         require(isinstance(m.get("tests"), list))
         require(all(isinstance(s, dict) for s in m["samples"] + m["tests"]))
+        if "iperf" in m:
+            require(doc["mode"] == "live")
+            lab.pin_iperf(m)
         if m.get("plan_id") is not None:
             require(m["plan_id"] in ids)
             for axis in ("x", "y"):
@@ -53,7 +59,7 @@ def validate(doc):
     # Legacy workspaces remain byte-for-byte untouched on open. The extension
     # is only added when the first experiment is created.
     if "lab" in doc:
-        lab.validate(doc["lab"], doc["mode"] == "demo")
+        lab.validate(doc["lab"], doc["mode"] == "demo", numbers)
     return doc
 
 

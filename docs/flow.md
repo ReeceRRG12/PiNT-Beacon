@@ -1,0 +1,109 @@
+# PiNT Beacon v0.5.0 | PiNT Flow field guide
+
+[Download Beacon v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) for macOS or Windows. Both packages include iPerf3 3.22.2 for standard server tests. Offline import and optional managed sessions use the PiNT Flow v0.1.0 Beta 4 integration contract.
+
+## Test a PC running PiNT Flow Server
+
+1. On the PC, use Flow's built-in iPerf3 or, if required by your version, select a trusted executable in **Settings**. In **Server**, set **Bind address** to the PC's LAN IPv4 address. The default `127.0.0.1` only works on that PC. Select port 5201 or your authorised port. Choose **Timed** for repeats, then **Start server**. Allow enough time for the review and both tests. Restrict access to the intended test network.
+2. Open Beacon normally and choose **Lab**, or start with `--lab` to skip the initial scan. Under **Test a PiNT Flow server**, enter the same address and port. Check direction and planned band. On Windows, tick **Enable experimental Windows live test** before **Review test**. A standard server needs no pairing invitation or managed control port.
+3. Choose **Review test** and save the workspace when prompted. The default is one TCP stream with 2 seconds of warm-up and 10 seconds measured. Check any duration and rate limits on the server. To change the settings, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the iPerf3 tab before review. Both packages use the built-in client unless you choose an override. When running from source on either platform, choose **Set up test** and follow the [external client instructions](iperf3.md#run-from-this-computer).
+4. Check the client interface, local address and route. Tick the authorisation box and choose **Start**. Inspect receiver Mbps, then **Repeat with new code** and change direction to test the return path. Restart an expired or one-test server first. Stop the server on the PC when finished. These standard results appear under **iPerf3** and stay separate from managed Flow groups.
+
+Training and the browser preview stay offline. To connect to a real server, launch Beacon normally or with `--lab`.
+
+## Five minutes offline
+
+[Start the desktop app with `--training`](spectrum.md#launch-training). From source, you can also run `python app.py --preview dist/Preview.html` and open `dist/Preview.html` in a browser.
+
+1. **0 to 1 minute.** Choose **Lab → Flow Training**. The four stations, two APs and five attempts are all simulated. Choose **Aligned · shared** under **Review attempt**.
+2. **1 to 2 minutes.** In **Run timeline**, choose the RTT spike at 16 seconds. A1 shows 91 ms and its receiver interval falls to 20 Mbps. Check the note, BSSID and signal at the same cursor. The waterfall shows relative power in dBFS. The client signal is in dBm.
+3. **2 to 3 minutes.** Drag from 15 to 17 seconds or enter those bounds and zoom. Focus the plot and use Home and the arrow keys. Reset the range and inspect the spectrum gap at 19 seconds. A gap gives no reading.
+4. **3 to 4 minutes.** Inspect **Association changed**, **One station missing** and **Clock unverified**. Look for the BSSID transition, the smaller roster and the separate unaligned trace. None qualifies for the shared-channel penalty.
+5. **4 to 5 minutes.** Choose **Compare**. The shared median is 170 Mbps and the separate median is 200 Mbps. The signed penalty is +15%. Inspect the AP totals, station summaries and exclusion reasons. On the desktop, use **Export** to try printable HTML and CSV with redaction selected.
+
+Preview sessions are temporary. Use the desktop for file import and saving.
+
+## From a wired Pi to a saved pin
+
+1. Connect the Pi to the authorised wired test LAN. Check the switch port, negotiated speed, spare capacity, server address and access restrictions. Record those checks in the Lab method. Verify the expected aggregate load over Ethernet before drawing conclusions about Wi-Fi.
+2. For a single standard test, enable an ordinary iPerf3 server on the Pi. Where the operator has a shell and a trusted iPerf3 installation, `iperf3 -s -1 -p 5201` accepts one test. Limit access to the test network. This path needs no Flow installation. **Quick · OpenSpeedTest** requires its own HTTP service.
+3. Connect the laptop to the AP under test. Leave the management hotspot. Verify the client BSSID and check for VPN or Ethernet routing. In **Survey**, capture a sample at the position, save the workspace, select the pin and choose **Standard iPerf3**. Stay at that location.
+4. Enter the wired IPv4 address and port. Save a friendly endpoint name and expected connection if useful. A saved address can change owner. Verify it again. Follow the [engine and route review](iperf3.md#run-from-this-computer). Check the client address, interface, direction, load, warm-up, duration and optional probe before authorising **Start**. Upload goes to the Pi. Download runs towards the laptop.
+5. Inspect **Throughput history** for the receiver rate, available latency and loss, and link changes. Keep the Tx PHY rate separate. Restart the one-shot server before **Repeat iPerf3**. Save and reopen to check both attempts. **Runs → Test path** offers the same choices for an existing Lab attempt.
+
+For a single managed or external test choose **Flow · Managed or external** at the pin, select 2.4 or 5 GHz, then **Prepare Lab attempt**. The pin stays linked to the one-client attempt. For 6 GHz use the standard test. A remembered managed server ID is a reference only. Each new session requires fresh approval.
+
+## WLAN-001 in the field
+
+Choose **Lab → New experiment** and one station per AP for the pilot. Record the method, criteria, wired baseline and expected BSSIDs before measuring. Save the workspace. Repeat in a separate plan with two stations per AP. Multiple streams on one client still count as one station.
+
+- Follow the [six scenarios](lab.md#wlan-001), including A alone, B alone on each channel and B present but idle. Use 20 MHz where permitted. Test 36/36 against 36/44 on 5 GHz, then 1/1 against 1/11 in a separate 2.4 GHz experiment.
+- Keep positions, transmit power, client identities, direction, traffic settings and phases fixed. Try 2 seconds of warm-up and 10 measured in the pilot. For the full comparison use five repetitions with 10 seconds of warm-up and 120 measured. Record background changes. Keep uncapped TCP capacity, capped TCP and fixed UDP separate. A rate ceiling can hide spare capacity.
+- Choose **Flow**, select the planned repetition and optional pin, then **Prepare attempt**. Use one of the two paths below. Keep the same experiment code across comparable scenarios and use a fresh attempt code for every repeat.
+- In **Runs → Observations** record each client's actual BSSID and independent evidence of uplink and downlink OFDMA scheduling. The planned AP, observer laptop and remote station have separate identities. An OFDMA setting, RF energy or a change in throughput cannot establish scheduling or identify an interferer.
+
+### External Flow and offline import
+
+**Copy run sheet** provides the assignments and unique code. Enter the code in the Flow notes. Start and stop traffic in Flow. **Observe external test** starts a Beacon timer with optional passive readings from this laptop. Stopping or cancelling observation leaves Flow running. **Mark measured window** records the actual UTC bounds for reference. Neither action proves synchronisation.
+
+1. Save one portable `network.run/1` JSON per client and, if available, the controller's `network.group/1` JSON. The group report supplies the roster and source totals. Individual records supply the intervals.
+2. In the desktop experiment choose **Runs** or **Flow → Import Flow results**. Select up to four client files and the optional group together. Stock iPerf3 JSON belongs under **iPerf3**, Lab CSV under **Import CSV** and workspaces under **Open**.
+3. Review origin, IDs, profile, phases, measured durations, roles, path, warnings and clock quality. Choose the exact attempt or label a retrospective repetition. Confirm the optional pin and assign each endpoint to its station and AP. Check stable IDs with the operator. Names and addresses alone do not establish identity.
+4. Confirm the assignment and choose **Attach evidence**. Save, reopen and inspect both the timeline and **Compare**. Duplicate records make no change. Conflicting IDs require review. Keep the original intact and use a genuine new run ID for a repeat. Recovered results must match the same group and run IDs.
+
+For an offline practice import select `simulated-client-a.json` and `simulated-client-b.json` in `tests/fixtures/flow/`. Select a two-client shared scenario and map one client to each AP. Live plans receive a separate simulated copy. The sender-only example belongs to another group.
+
+### Managed Flow Beta 4
+
+The [published integration contract](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.1.0-beta.4/docs/integration) provides `flow.control.Controller` and `network.control/1`. Beacon uses that implementation for invitations, pairing, clock checks, scheduling, collection, cancellation and recovery. It keeps a dedicated Flow store in the user's Beacon application data under `Flow controller`. Keep that directory private and on this controller.
+
+Choose **Check managed control** to confirm the Beta 4 library is available. If unavailable, use the external run sheet and import the results. For a source build, obtain the [Beta 4 headless archive](https://github.com/ReeceRRG12/PiNT-Flow/releases/tag/v0.1.0-beta.4), verify the archive and its internal checksums, then install the enclosed `pint_flow-0.1.0b4-py3-none-any.whl` with its dependencies in Beacon's own virtual environment before packaging. A separate desktop installation alone cannot provide the Python import. Standard tests and offline import work without this library.
+
+1. In a fresh live attempt, choose **Check managed control**. This check leaves the network idle. Select the controller's assigned local IPv4 address and a distinct control port, usually 5210. Save the workspace, authorise the temporary listener and choose **Open controller**. Use an authorised lab network. Restrict the traffic ports separately. On Windows also opt in to experimental live work.
+2. Use **New private invitation** once per device. Transfer it privately within two minutes. Follow [Flow's managed host and client instructions](https://github.com/ReeceRRG12/PiNT-Flow/blob/v0.1.0-beta.4/docs/managed.md) on the wired server and each client. Use the same approved settings and pool size, for example ports 5201 to 5202 for two clients. Leave the engine, source selection and probes with each endpoint. Refresh the roster, compare the six digits directly with each device and approve only a match.
+3. Assign each ready client to a planned station. Check the server ID, actual interfaces, destination, capacity and phase settings under **Review group**. Use a finite rate per client per direction. Confirm any reduced membership explicitly. Authorise the plan, then choose **Start managed test** once. Flow owns the job. One start covers one repetition.
+4. Watch progress and record timestamped notes. **Request managed cancellation** asks Flow to stop. If status is uncertain, check the endpoints directly. **Reconcile group** queries the existing group only. For a missing result, re-invite the original endpoint and verify its ID again. Never repeat Start to retrieve data.
+5. Choose **Review Flow evidence**, check assignments and **Attach evidence** before **Close controller**. Closing ends recovery for that session. A reopened file remains idle. Retrieve any later results from Flow by offline import. Use **Repeat with fresh code** for a new test.
+
+## Reading the evidence
+
+The timeline uses local monotonic offsets. For cross-host display Beacon subtracts the measured endpoint clock offset from UTC and shows the uncertainty. It separates unverified clocks, unrelated observations and unmatched spectrum. A measured UTC boundary, a plotted event and the operator's reference window have different roles. A cursor match alone cannot qualify a total.
+
+**Compare** checks the same population, workload, phases, direction and repetition. It discards omitted warm-up and uses only whole receiver intervals. Both corrected boundaries must match to the millisecond. The spread including timing errors must fit 1% of the shortest interval and Flow's pairwise limit of at most 25 ms. Live evidence needs bounded receiver timing and guaranteed overlap. The longest contiguous qualifying block wins. Gaps stay missing.
+
+Beacon divides the total received bits by the shared elapsed seconds and one million. Each matched window contributes its mean corrected endpoint duration once. Single-client controls can use their own receiver summary. Flow's supplied total remains labelled separately. Partial coverage, changed paths, missing clients and unverified origins stay available for inspection outside matched medians. Compatible UDP loss uses summed counts. There is no averaging of percentiles or pooling with manual, CSV or raw iPerf3 measurements.
+
+The signed penalty is `100 × (1 − shared median / separate median)`. A positive value means lower shared goodput. A missing or zero separate median gives no percentage. Check the valid count and range before interpreting a change.
+
+**Data limits.** The local Draft 2020-12 schema and three examples match Beta 4. Files are limited to 16 MiB each, 60,000 intervals, 60,000 latency samples and 100 summaries per record. Counters above 9,007,199,254,740,991 are refused to avoid silent rounding in the web view. Portable records stay inline in `run.flow` version 1 under the existing 96 MiB atomic workspace limit. Keep raw logs outside Beacon. Redaction is selected by default for Lab exports. Review each report before sharing. The workspace and original group report contain private identifiers.
+
+## Compatibility and test coverage
+
+| Component | Exercised | Limit |
+| --- | --- | --- |
+| Beacon v0.5.0 | Apple Silicon macOS 27.3, Python 3.14, WebKit, source and ad hoc signed app, ZIP and DMG | Minimum macOS 26.0. Windows 11 x64 live tests are experimental. Physical Windows Wi-Fi testing remains outstanding. |
+| PiNT Flow v0.1.0 Beta 4, `pint-flow 0.1.0b4` | Verified release wheel, CLI, `network.run/1`, `network.group/1` and authenticated `network.control/1` with two and four real loopback clients | One machine, temporary stores and stubbed Wi-Fi queries. No physical multi-host or Linux service test. |
+| iPerf3 3.22.2 | Built-in Mac client and external client tested separately against Flow Server, one second of standard TCP each way. Managed TCP at 4 Mbps per client for two seconds with 0.5 s intervals | Traffic stayed on `127.0.0.1`. UDP and route faults used fixtures. |
+| PiNT Hardware | No version tested. Standard iPerf3 and a Flow-enabled host are separate options. | Physical Pi, switch, APs, hotspot, VPN and USB receiver remain field checks. |
+
+### Verification
+
+- [x] **Offline import.** Opened a legacy workspace in WebKit, previewed both published simulated clients, checked refusal without confirmation, saved, reopened and reimported without duplication. Invalid versions, malformed records, unsafe content, oversize data and conflicts have automated coverage. Genuine loopback exports passed original and redacted round trips.
+- [x] **Survey and Lab.** Reviewed and ran real standard upload and download over loopback. Automated checks covered missing engines, denied authorisation, changed routes, abort, repeat history and scan restoration. No controller is required for standard tests.
+- [x] **Timing and comparison.** The existing 175 Mbps over two interior seconds passed. The published clients gave 80 + 90 = 170 Mbps. The 200 Mbps comparison gave +15%. Tested rounding, gaps, sender-only data, excessive uncertainty, missing stations, absent spectrum and zero denominators. In one real two-client capture Flow reported 8.372 Mbps. The corrected starts differed by 3.479 ms. Beacon kept the source value and withheld its own total under the stricter boundary rule.
+- [x] **Control and fallback.** Real Beta 4 sessions returned all expected clients and a group report at both roster sizes. Automated fault cases covered missing capability, refusal, reduced groups, lost replies, incomplete starts, failed cancellation, reconciliation and duplicate prevention. The managed WebKit exercise used a controller double with real records. The independent loopback exercise used Flow itself. External timing, cancellation and offline review passed.
+- [x] **Regression checks.** Python and Node suites passed. Desktop, Lab, iPerf3, live map, Spectrum, Flow and standalone preview checks passed, including keyboard zoom and a 510 px window. The 60,000-sample reader check took about 1.9 s initially and 0.07 s on recheck, with about 74.5 MiB peak process memory in that isolated test. Package checks covered signature, ZIP, DMG, both checksums, hidden launch and byte-identical source and frozen previews. No long soak or physical validation was run.
+
+### Where the changes live
+
+| Area | Files |
+| --- | --- |
+| Native import, storage and controller | `app.py`, `beacon/flow.py`, `beacon/flow_control.py`, `beacon/lab.py`, `beacon/workspace.py`, `ui/run-v1.schema.json` |
+| Survey and Lab | `beacon/iperf*.py`, `ui/path_test.js`, `ui/survey.js`, `ui/lab*.js`, `ui/actions.js`, `ui/core.js`, `ui/review.js` |
+| Review, Training and exports | `ui/flow*.js`, `ui/flow*.css` and the existing `ui/spectrum_lab.js`, `ui/spectrum_plot.js` and `ui/spectrum_ui.js` |
+| Build and verification | `requirements.txt`, `package.py`, `THIRD_PARTY_NOTICES.txt`, `tests/fixtures/flow/`, Flow suites, desktop and iPerf3 tests, Lab export tests |
+| Guides | `README.md`, `docs/lab.md`, `docs/iperf3.md` and this guide |
+
+Run the [source checks](../README.md#run-from-source) in the project environment. For explicitly authorised loopback checks use `python tests/iperf_loopback.py /absolute/path/to/iperf3` and `python tests/flow_loopback.py --engine /absolute/path/to/iperf3 --clients 2`, then repeat with `--clients 4`. The managed check requires the Beta 4 library.
+
+The first field check is a saved standard pin upload and download against the wired Pi. Verify the route and association on the laptop, then repeat the two-client pilot before progressing to four stations.

@@ -55,7 +55,9 @@ function header() {
     <nav>${[['survey','Survey'],['map','Frequency map'],['review','Review'],['lab','Lab'],['spectrum','Spectrum']].map(([id,label])=>
       btn('page:'+id,label,id,page===id?'active':'')).join('')}</nav>
     <div class="row tools">
-      ${page==='spectrum'?'<span class="tag warn" id="rf-origin"></span>':page==='lab' && (isDemo() || labExperiment()?.simulated) ? '<span class="tag warn">SIMULATED</span>' : isDemo()?btn('live','<i></i>Demo data'+(desktop?'<span class="startlive">Go live</span>':''),'','demo','title="Start a live survey"'):`<span class="status"><i></i>Live mode</span>`}
+      ${page==='spectrum'?'<span class="tag warn" id="rf-origin"></span>':page==='lab' && (isDemo() || labExperiment()?.simulated) ? '<span class="tag warn">SIMULATED</span>' :
+        prefs.training?`<span class="tag warn">${isDemo()?'SIMULATED':'Offline training'}</span>`:
+        isDemo()?btn('live','<i></i>Demo data'+(desktop?'<span class="startlive">Go live</span>':''),'','demo','title="Start a live survey"'):`<span class="status"><i></i>Live mode</span>`}
       ${page==='spectrum'?'':btn('project',`<span>${esc(doc.name)}${dirty?' *':''}</span>${icon('down',14)}`,'folder','plain project','title="Survey files"')}
       ${btn('settings','','gear','square plain','aria-label="Settings" title="Settings"')}
     </div>`
@@ -67,6 +69,7 @@ function draw() {
   $('#page').innerHTML = page==='map' ? mapPage() : page==='survey' ? surveyPage() : page==='lab' ? labPage() : reviewPage()
   if (page==='map') drawMap()
   if (page==='survey') enablePan()
+  if (page==='lab' && $('[data-flow-timeline]')) flowBindTimeline(flowSelected(labExperiment()))
 }
 function heading(title, subtitle, controls='') {
   return `<div class="heading split"><div><h1>${title}</h1><div class="sub">${subtitle}</div></div><div class="row">${controls}</div></div>`

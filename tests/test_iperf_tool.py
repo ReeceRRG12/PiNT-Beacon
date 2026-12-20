@@ -1,6 +1,8 @@
 """No binaries run here. The version and capability probes are fixtures."""
+import hashlib
 import os
 from pathlib import Path
+import plistlib
 import subprocess
 import tempfile
 import unittest
@@ -86,6 +88,50 @@ class Discovery(unittest.TestCase):
         with patch.object(tools, "_MAC_PATHS", (self.folder / "missing", self.selected)):
             self.assertEqual(self.inspect(auto=True)["path"], str(self.selected))
 
+    def mac_bundle(self):
+        contents = self.folder / "Beacon.app" / "Contents"
+        helper = contents / "Helpers" / "iperf3"
+        helper.parent.mkdir(parents=True)
+        helper.write_bytes(b"fixture")
+        helper.chmod(0o755)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({
+            "BeaconIperfSHA256": hashlib.sha256(helper.read_bytes()).hexdigest()}))
+        self.enterContext(patch.object(tools.sys, "frozen", True, create=True))
+        self.enterContext(patch.object(tools.sys, "executable", str(contents / "MacOS" / "PiNT Beacon")))
+        self.enterContext(patch.object(tools, "_MAC_PATHS", (self.selected,)))
+        return helper
+
+    def test_signed_helper_preferred_and_rechecked_before_start(self):
+        helper = self.mac_bundle()
+        self.run.side_effect = [Mock(), Mock(stdout="iperf 3.22.2"), Mock(stdout=HELP)]
+        tool = tools.inspect_tool(None, False, self.workspace)
+        self.assertTrue(tool["bundled"])
+        self.assertEqual(tool["path"], str(helper))
+        self.assertEqual(self.run.call_args_list[0].args[0][:2], ["/usr/bin/codesign", "--verify"])
+        self.assertEqual(self.run.call_args_list[-1].args[0], [str(helper), "--help"])
+        tools.check_tool(tool, self.workspace)
+        helper.write_bytes(b"replacement")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            tools.check_tool(tool, self.workspace)
+
+    def test_damaged_bundle_never_executes_or_falls_back(self):
+        helper = self.mac_bundle()
+        self.run.side_effect = subprocess.CalledProcessError(1, "codesign")
+        with self.assertRaisesRegex(ValueError, "built-in"):
+            tools.inspect_tool(None, False, self.workspace)
+        self.run.side_effect = None
+        helper.write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, "built-in"):
+            tools.inspect_tool(None, False, self.workspace)
+        helper.unlink()
+        with self.assertRaisesRegex(ValueError, "built-in"):
+            tools.inspect_tool(None, False, self.workspace)
+        if os.name != "nt":
+            helper.symlink_to(self.selected)
+            with self.assertRaisesRegex(ValueError, "built-in"):
+                tools.inspect_tool(None, False, self.workspace)
+        self.assertTrue(all(c.args[0][0] == "/usr/bin/codesign" for c in self.run.call_args_list))
+
     def test_capability_probe_and_streaming(self):
         tool = self.inspect(HELP + "  --json-stream    real-time\n  --forceflush\n")
         self.assertEqual([call.args[0] for call in self.run.call_args_list],
@@ -111,6 +157,36 @@ class Discovery(unittest.TestCase):
         self.run.side_effect = subprocess.TimeoutExpired("iperf3", 4)
         with self.assertRaisesRegex(ValueError, "Cannot run"):
             tools.inspect_tool(self.selected, False, self.workspace)
+
+    def test_windows_bundle_requires_opt_in_and_rechecks_both_files(self):
+        engine = self.folder / "engine"
+        engine.mkdir()
+        hashes = {}
+        for name in tools.WINDOWS_ENGINE:
+            (engine / name).write_bytes(name.encode())
+            hashes[name] = hashlib.sha256(name.encode()).hexdigest()
+        with patch.object(tools.sys, "platform", "win32"), patch.object(tools, "WINDOWS_ENGINE", hashes), \
+                patch.object(tools.sys, "_MEIPASS", str(self.folder), create=True), \
+                patch.object(tools.sys, "frozen", True, create=True):
+            self.assertTrue(tools.has_bundle())
+            with self.assertRaisesRegex(ValueError, "Opt in"):
+                tools.inspect_tool(None, False, self.workspace)
+            self.run.assert_not_called()
+            tool = self.inspect(auto=True)
+            self.assertTrue(tool["bundled"])
+            self.assertEqual(tool["path"], str(engine / "iperf3.exe"))
+            tools.check_tool(tool, self.workspace)
+            self.run.reset_mock()
+            for name in hashes:
+                path = engine / name
+                path.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    tools.check_tool(tool, self.workspace)
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    self.inspect(auto=True)
+                path.write_bytes(name.encode())
+            self.run.assert_not_called()
 
     def test_windows_gate_precedes_inspection(self):
         with patch.object(tools.sys, "platform", "win32"):

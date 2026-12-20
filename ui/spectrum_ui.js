@@ -134,7 +134,7 @@ const RF=(()=>{
     const menu=live()||replay||lab?button('reference','Training'):Training.menu()+button('reference',blind()?'Developer test':'Reference signal')
     const side=lab?SpectrumLab.sidebar(lab,replay):live()?usb.sidebar(source):replay?files.replaySide(source):Training.sidebar(player)
     $('#page').innerHTML=`<div class="rf">
-      ${heading('Spectrum',live()?'Experimental · ESP32-C5':replay?'Recorded · '+esc(source.receiver):'Training · Simulated receiver · No equipment required',menu+button('wlan','WLAN-001')+(desktop?button('usb','USB receiver'):''))}
+      ${heading('Spectrum',live()?'Experimental · ESP32-C5':replay?'Recorded · '+esc(source.receiver):'Training · Simulated receiver · No equipment required',menu+button('wlan','WLAN-001')+(liveTools()?button('usb','USB receiver'):''))}
       <div class="rf-grid"><section class="panel"><div class="rf-head split"><h2>${esc(title)}</h2>
       <span id="rf-tuning" title="dBFS measures power relative to digital full scale. It is uncalibrated."></span></div>
       ${controls()}${SpectrumPlot.html()}${live() && !usb.active?'<div class="row rf-files">'+button('recent','Replay last')+button('save','Save copy')+button('history','History')+'</div>':files.toolbar(source,replay,blind())}${settings()}</section>${side}</div></div>`
@@ -169,13 +169,17 @@ const RF=(()=>{
     if (files.locked) return
     if (files.active() && !['stop','play','step','clear','display','fault'].includes(key))
       return toast('Stop recording first. The session will stay in History.')
-    if (key.startsWith('usb')) return hardwareAction(key)
+    if (key.startsWith('usb')) return liveTools()?hardwareAction(key):undefined
     if (hardware && usb.connected && !usb.active) {
       await usb.disconnect()
       usb.setup()
     }
     switch(key) {
       case 'wlan': return wlan()
+      case 'flow':
+        if (live() || !lab || lab.origin!=='simulated' || !await leave()) return
+        page='lab'
+        return flowAction('flowTraining')
       case 'record':
         if (replay || blind()) return
         pause()

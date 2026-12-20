@@ -12,19 +12,20 @@ import time
 
 import webview
 
-from beacon import VERSION, iperf, preferences, reports, spectrum_usb, throughput, traces, updates, workspace
+from beacon import VERSION, flow, flow_control, iperf, preferences, reports, spectrum_usb, throughput, traces, updates, workspace
 
 UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review",
-               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab",
+               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test",
+               "flow_analysis", "flow_timeline", "flow_control", "flow", "flow_training", "flow_export",
                "spectrum", "spectrum_lessons", "spectrum_training", "spectrum_plot",
                "spectrum_trace", "spectrum_lab", "spectrum_files", "spectrum_usb", "spectrum_ui", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
     return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
-                                         for name in ("style.css", "spectrum_plot.css", "spectrum.css")))
+                                         for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css")))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
             .replace("/*PLATFORM*/", f"const desktop = {json.dumps(desktop)}, version = '{VERSION}';")
             .replace("/*SCRIPTS*/", "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
@@ -58,11 +59,15 @@ def pick(title, extensions, name=None):
 
 
 class Desktop:
-    def __init__(self, smoke=False, live_map=True, lab=False, training=False):
+    def __init__(self, smoke=False, live_map=True, lab=False, training=False, iperf_folder=None):
         self._training = training
+        # Optional starting folder for the native picker only. Never take an
+        # executable from a document, or launch one from this hint.
+        self._iperf_folder = iperf_folder if sys.platform == "darwin" else None
         self._traces = traces.Store()
         self._usb = spectrum_usb.Receiver()
         self._lab = lab
+        self._flow = flow_control.Managed()
         self._live_map = live_map and not smoke
         self._smoke = smoke
         self._path = None
@@ -78,7 +83,9 @@ class Desktop:
     def preferences(self):
         return {**({} if self._smoke else preferences.load()),
                 "updates": not self._smoke and updates.preference().exists(), "lab": self._lab,
-                "training": self._training, "platform": sys.platform, "liveMap": self._live_map}
+                "training": self._training, "platform": sys.platform, "liveMap": self._live_map,
+                "iperfBundled": iperf.tool.has_bundle(),
+                "iperfPicker": bool(self._iperf_folder)}
 
     def save_preferences(self, values):
         with self._files:
@@ -87,11 +94,17 @@ class Desktop:
     def auto_updates(self, enabled):
         updates.set_preference(enabled)
 
+    def _require_live(self):
+        if self._training:
+            raise ValueError("Training Mode is offline.")
+
     def check_updates(self):
+        self._require_live()
         self._release = updates.check()
         return self._release
 
     def download(self):
+        self._require_live()
         if not self._release:
             raise ValueError("Check for updates first.")
         folder = webview.active_window().create_file_dialog(webview.FileDialog.FOLDER)
@@ -110,15 +123,18 @@ class Desktop:
         self._cancel.set()
 
     def permission(self):
+        self._require_live()
         return collector().request_permission()
 
     def settings(self):
+        self._require_live()
         if sys.platform == "darwin":
             subprocess.run(["/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"], check=True)
         else:
             self.permission()
 
     def connection(self, sampling=False):
+        self._require_live()
         with self._radio:
             if sys.platform == "darwin":
                 radio = collector().connection(profile=sampling)
@@ -127,14 +143,29 @@ class Desktop:
             return {**radio, "time": throughput.now()}
 
     def scan(self):
+        self._require_live()
         with self._radio:
-            if self._active:
-                raise RuntimeError("Scanning is paused during an iPerf3 run.")
+            if self._active or self._flow.running:
+                raise RuntimeError("Scanning is paused during a test.")
             return {"radios": collector().scan(), "time": throughput.now()}
 
     def speed(self, target):
+        self._require_live()
         self._cancel.clear()
         return throughput.measure(target, self.connection, self._cancel)
+
+    def speed_review(self, target, expected):
+        self._require_live()
+        # Do not resolve a hostname, open a TCP connection or send HTTP here.
+        host = throughput.endpoint(target).host
+        try:
+            return iperf.local.route(host, self.connection, expected)
+        except ValueError:
+            return dict(kind="Unknown", warnings=[
+                "Route unverified. Use a literal IPv4 address to review the interface without DNS."])
+
+    def check_endpoints(self, rows):
+        return iperf.tool.validate_endpoints(rows)
 
     def iperf_commands(self, profile, count):
         if type(count) is not int or count < 1 or count > 65535:
@@ -154,11 +185,14 @@ class Desktop:
     def iperf_review(self, profile, manual, experimental, expected):
         with self._files:
             self._review = None
-            if not self._live_file or self._smoke or self._active or self._closing:
+            if self._training:
+                raise ValueError("Training stays offline. Open a normal Lab window for server tests.")
+            if not self._live_file or self._smoke or self._active or self._flow.running or self._closing:
                 raise ValueError("Save a live workspace before reviewing a new run.")
             selected = None
             if manual:
-                files = webview.active_window().create_file_dialog(webview.FileDialog.OPEN)
+                options = {"directory": str(self._iperf_folder)} if self._iperf_folder else {}
+                files = webview.active_window().create_file_dialog(webview.FileDialog.OPEN, **options)
                 if not files:
                     return None
                 selected = Path(files if isinstance(files, str) else files[0])
@@ -166,14 +200,15 @@ class Desktop:
             client = iperf.Client(profile, binary, self.connection, expected)
             ticket = secrets.token_hex(16)
             self._review = ticket, client, self._path
-            return dict(ticket=ticket, path=binary["path"], evidence=client.evidence)
+            return dict(ticket=ticket, path=binary["path"], bundled=binary.get("bundled", False),
+                        evidence=client.evidence)
 
     def iperf_run(self, ticket, authorised):
         # pywebview calls each method on a worker. Do not hold the file
         # lock during the measurement, so stop and checkpoints stay usable.
         with self._files:
-            if (authorised is not True or not self._review or ticket != self._review[0]
-                    or not self._live_file or self._path != self._review[2] or self._closing):
+            if (self._training or authorised is not True or not self._review or ticket != self._review[0]
+                    or not self._live_file or self._path != self._review[2] or self._flow.running or self._closing):
                 raise ValueError("Review and authorise this client again.")
             _, client, path = self._review
             self._review = None
@@ -197,24 +232,30 @@ class Desktop:
 
     def _shutdown(self):
         self._closing = True
+        self._flow.shutdown()
         self._usb.shutdown()
         active = self._active
         if active:
             active[1].cancel.set()
 
     def usb_ports(self):
+        self._require_live()
         return self._usb.choices()
 
     def usb_connect(self, key):
+        self._require_live()
         return self._usb.connect(key)
 
     def usb_start(self, ticket, channel, bins, gain):
+        self._require_live()
         return self._usb.start(ticket, channel, bins, gain)
 
     def usb_read(self, ticket):
+        self._require_live()
         return self._usb.read(ticket)
 
     def usb_stop(self, ticket):
+        self._require_live()
         return self._usb.stop(ticket)
 
     def trace_begin(self, header, limit, retention):
@@ -238,6 +279,28 @@ class Desktop:
             name = ("SIMULATED - " if simulated else "") + "Spectrum.spectrum"
             path = pick("Spectrum recording", ["spectrum"], name)
             return self._traces.save(identifier, path) if path else False
+
+    def flow_control(self, action, data):
+        with self._files:
+            enabled = self._live_file and not (self._smoke or self._training or self._closing or self._active)
+            return self._flow.request(action, data, self._path if enabled else None)
+
+    def flow_import(self):
+        with self._files:
+            files = webview.active_window().create_file_dialog(
+                webview.FileDialog.OPEN, allow_multiple=True,
+                file_types=("Flow evidence (*.json;*.jsonl;*.csv;*.beacon)",))
+            if not files:
+                return []
+            paths = [Path(p) for p in ([files] if isinstance(files, str) else files)]
+            if len(paths) > 5:
+                raise ValueError("Select up to four Flow participants and one group report.")
+            return [flow.read(path) for path in paths]
+
+    def flow_check(self, doc):
+        # Preflight the entire candidate before changing the open document.
+        workspace.serialise(doc)
+        return True
 
     def lab_csv(self):
         with self._files:
@@ -325,6 +388,7 @@ class Desktop:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", type=Path, help="Write an offline demonstration HTML file")
+    parser.add_argument("--iperf-folder", type=Path, help="Initial folder for manual iPerf3 selection on macOS")
     launch = parser.add_mutually_exclusive_group()
     launch.add_argument("--smoke", action="store_true", help="Check the desktop demo and exit")
     launch.add_argument("--live-map", dest="demo", action="store_false", help="Open the live map (default)")
@@ -337,7 +401,15 @@ def main():
         args.preview.write_text(render(False), encoding="utf-8")
         return
     webview.settings["ALLOW_FILE_URLS"] = False
-    backend = Desktop(args.smoke, not args.demo, args.lab, args.training)
+    if args.smoke:
+        # Exercise the frozen schema resources and optional library imports.
+        # No listener, device, store or engine is opened during this check.
+        flow._validator()
+        if iperf.tool.has_bundle():
+            iperf.tool._bundled()
+        if getattr(sys, "frozen", False) and any(Path(sys._MEIPASS).glob("pint_flow-*.dist-info")):
+            flow_control._library()
+    backend = Desktop(args.smoke, not args.demo, args.lab, args.training, args.iperf_folder)
     window = webview.create_window("PiNT Beacon", html=render(), js_api=backend, width=1370,
                                    height=920, min_size=(940, 675), text_select=True,
                                    background_color="#0b1018", hidden=args.smoke, confirm_close=not args.smoke,

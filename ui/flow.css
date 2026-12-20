@@ -1,0 +1,20 @@
+.flow-card,.flow-map,.flow-client,#fc-panel{min-width:0;overflow-wrap:anywhere}
+.flow-options{align-items:end;gap:12px}
+.flow-options label{flex:1 1 200px;min-width:0;margin:0}
+.flow-card select,.flow-card textarea,.flow-card label,#fc-panel select{min-width:0;max-width:100%;width:100%}
+.flow-card details,.flow-map,.flow-client{border-top:1px solid var(--edge);margin:12px 0;padding-top:12px}
+.flow-client .tag{flex-shrink:0}
+.flow-client p{margin:8px 0}
+.flow-client small{display:block;line-height:1.6}
+.flow-client .lab-scroll{margin:12px 0}
+.flow-card summary{padding:6px 0}
+.flow-card details>pre,.flow-card textarea{max-height:24em;overflow:auto}
+.flow-card textarea{margin:8px 0;line-height:1.6}
+.flow-card .row{margin-top:10px}
+#flow-error,#fs-error{color:var(--warn);font-weight:600}
+.lab :focus-visible,dialog :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+@media(max-width:600px){
+ .lab .reviewnav,.lab .segmented,.flow-card .split{flex-wrap:wrap}
+ .flow-card .row button,.flow-options label{max-width:100%;white-space:normal}
+ .flow-card .mono{word-break:break-all}
+}

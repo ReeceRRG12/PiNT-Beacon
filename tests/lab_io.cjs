@@ -42,7 +42,7 @@ rejected(sample.replace(run.start,'0000-01-01T12:00:00Z'),/ISO/)
 rejected(sample.replace(run.start,'2026-01-01T10:06:00'),/time zone/)
 for (const n of ['-2','1e9999','NaN','3ms','0xFF','=1+2'])
   rejected(sample.replace('"80"','"'+n+'"'),/non-negative/)
-const duplicate=sample.split('\r\n')[1].replace('80"','60"').replace('10:06:00.000Z','11:06:00+01:00')
+const duplicate=sample.split('\r\n')[1].replace('"80"','"60"').replace('10:06:00.000Z','11:06:00+01:00')
 rejected(sample+duplicate,/Row 4 .*Duplicate/)
 const missing=parse(sample.replace('"80"','""'))
 assert.ok(missing.valid)
@@ -124,4 +124,21 @@ for (const kind of ['csv','html']) {
     assert.ok(!redacted.includes(id))
 }
 assert.equal(JSON.stringify(demo),before)
+const route={kind:'Wi-Fi',warnings:[sensitive]}
+timed.quick=[{target:sensitive,provider:'OpenSpeedTest',download:91,upload:64,latency:4.5,changed:true,
+  end:'2026-01-01T01:23:45.123456+00:00',route,raw:{notes:sensitive}}]
+live.iperf={groups:[{code:'private',round:1,runId:timed.id,config:timed.config,wired:false,
+  entries:[{clientId:timed.config.clients[0].id,source:'live',status:'stopped',profile:{address:'192.0.2.3'},
+    routes:{'192.0.2.3':route},error:sensitive,raw:'secret-log'}]}]}
+for (const kind of ['html','csv']) {
+  const redacted=labExport(live,kind,true)
+  assert.match(redacted,/Lab attempt Run 1/)
+  assert.match(redacted,/Route or association changed/)
+  assert.match(redacted,/OpenSpeedTest/)
+  assert.match(redacted,/Median HTTP RTT · 4.5 ms/)
+  assert.match(redacted,/stopped/)
+  assert.doesNotMatch(redacted,/private|192\.0\.2\.3|00:11:22:33:44:55|secret-log/)
+  assert.ok(!redacted.includes(timed.id))
+  assert.ok(!labExport(live,kind,false).includes('secret-log'))
+}
 console.log('Lab sample, CSV validation, local reports and redaction passed.')

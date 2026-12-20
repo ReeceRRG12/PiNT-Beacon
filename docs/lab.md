@@ -2,7 +2,9 @@
 
 Lab is a local workflow in PiNT Beacon for comparing controlled wireless experiments. It is available from v0.2.0.
 
-Open **Lab** in the desktop app. To start directly in Lab without the normal map scan, permission request or launch update check, run `python app.py --lab` from the project environment. On macOS you can also run the packaged executable inside `PiNT Beacon.app/Contents/MacOS/` with `--lab`. Lab works without an adapter or Wi-Fi permissions. Supply external traffic for **Runs**, or use the [optional iPerf3 tab in v0.3](iperf3.md) for local client tests, imports and clock-checked comparisons. The existing Survey OpenSpeedTest remains a separate, user-started operation.
+Open **Lab** in the desktop app. To start directly in Lab without the normal map scan, permission request or launch update check, run `python app.py --lab` from the project environment. On macOS you can also run the packaged executable inside `PiNT Beacon.app/Contents/MacOS/` with `--lab`. Lab works without an adapter or Wi-Fi permissions.
+
+Supply external traffic for **Runs**, or choose **Test path** for Quick OpenSpeedTest, [standard iPerf3](iperf3.md) or [PiNT Flow](flow.md). **Flow** accepts completed results offline and offers optional managed control on a supported desktop. Choose **Flow Training** on the Lab home screen to explore a four-station timeline without starting a test.
 
 ## Set up a comparison
 
@@ -17,7 +19,7 @@ Open **Lab** in the desktop app. To start directly in Lab without the normal map
 
 ## WLAN-001
 
-Use two independent APs, one wired server with verified headroom and separate client groups A and B. Start at 20 MHz. Run the bands separately, where locally permitted. Keep the traffic, positions, power, widths, clients and other settings fixed within a comparison.
+Use two independent APs, one wired server with verified headroom and separate client groups A and B. In **New experiment**, choose one station per AP for the pilot and two per AP for a separate four-station experiment. Start at 20 MHz. Run the bands separately, where locally permitted. Keep the traffic, positions, power, widths, clients and other settings fixed within a comparison.
 
 | Scenario | A | B | 5 GHz channels | 2.4 GHz channels |
 | --- | --- | --- | --- | --- |

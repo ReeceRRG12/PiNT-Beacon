@@ -1,6 +1,20 @@
-# iPerf3 in Lab Mode
+# iPerf3 in Survey and Lab
 
-The v0.3 desktop app adds an optional **iPerf3** tab to a live Lab experiment. Choose **Lab → New experiment** or resume an existing one. Launch with `python app.py --lab` to skip the initial map scan and update check. Use **Save as** to keep an older workspace untouched. The simulated example and offline preview have no iPerf3 controls.
+For a standard test, open **Lab → Test a PiNT Flow server** and enter the server’s LAN IPv4 address and port. Both [Beacon v0.5.0 packages](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) include iPerf3 3.22.2. On Windows, tick **Enable experimental Windows live test** before **Review test**. Check the route and authorise **Start**. This uses standard iPerf3. Pairing is only needed for [managed Flow sessions](flow.md).
+
+Choose a survey pin or open **Lab → New experiment** in the desktop app. Launch with `python app.py --lab` to skip the initial map scan and update check. Use **Save as** to keep an older workspace untouched. The simulated example and offline preview have no live iPerf3 controls.
+
+## Test at a pin or a recorded Lab attempt
+
+1. Connect the authorised server to the wired test network. A PiNT Hardware unit running a standard iPerf3 server works as an ordinary host. For a single test, start `iperf3 -s -1 -p 5201` there. Restrict access to the intended clients. Check that the laptop is on the AP under test and has left the Pi management hotspot.
+2. In **Survey**, capture the position and select its pin. Stay there and choose **Standard iPerf3**. For a **Lab** attempt choose **Runs → Test path → Standard iPerf3**. A linked Lab test has its own run code and timings. Its local readings belong to this laptop. The original timer, CSV and manual observations stay intact.
+3. Enter the server IPv4 address and first port. Optionally expand **Saved endpoints**, enter a friendly name, choose the expected client connection and save the endpoint. Save the workspace to keep it. To reuse it, select its name and check the address and port again. In managed Flow a saved profile can include the approved server UUID. This is a reference only. Verify the peer again for each session.
+4. Choose client direction, streams, warm-up, duration and optional wired ICMP probe. Follow the review and authorisation steps below. Standard iPerf3 needs no Flow installation. Check the interface, client address and BSSID. If association or routing is unverified, confirm the path independently.
+5. Review **Throughput history** at the same pin. Expand the attempt for load, receiver rate, loss, loaded ICMP and route evidence. The pin’s Tx PHY is a separate radio reading. **Repeat iPerf3** keeps earlier attempts. Start a fresh server if the previous one exited. Failed and stopped tests retain evidence without adding a completed result.
+
+**Quick · OpenSpeedTest** uses a separate HTTP service. Review its path, authorise the destination and start explicitly. Hostnames and IPv6 addresses have no IPv4 route preview. The measured latency is HTTP round-trip time.
+
+**Flow · Managed or external** opens the Lab workflow. From a pin, choose the planned 2.4 or 5 GHz band and **Prepare Lab attempt** for one loaded client on AP A. Check the planned association against the observed path. Use standard iPerf3 for a 6 GHz survey. Open the Flow attempt again from the pin’s history. Only Flow can pair and authorise managed peers.
 
 ## Choose a measurement
 
@@ -14,8 +28,8 @@ For example, compare a 20 Mbps UDP load using 1,200-byte datagrams with a TCP sa
 
 ### Run from this computer
 
-1. Use a trusted iPerf3 installation outside the project and workspace folders. **Detect and review** checks Apple Silicon Homebrew, Intel Homebrew, MacPorts and `/usr/bin`. Use **Select executable and review** for a different installation. Selecting a trusted executable allows Beacon to run its version and help checks. Beacon never installs a tool, starts a server or changes a firewall. iPerf2 is incompatible.
-2. On Windows, JSON import needs no binary. For each live test tick the experimental option and select a compatible local `.exe`. ESnet [does not officially support Windows](https://software.es.net/iperf/faq.html). Physical Windows testing is outstanding.
+1. In the macOS and Windows packages, **Review test** uses the built-in client. Beacon verifies its checksum and inspects its version and capabilities. On Mac it also checks the app signature. To override the built-in client, expand **Use another iPerf3 installation** and select a trusted executable. Source runs on both platforms need an external installation. On Mac, **Detect and review** checks Homebrew, MacPorts and `/usr/bin`. On Windows, choose **Select executable and review** and select a compatible local `.exe`. Keep external executables outside the project and workspace folders. Beacon never installs a tool, starts a server or changes a firewall. iPerf2 is incompatible.
+2. On Windows, tick **Enable experimental Windows live test** in the iPerf3 tab before reviewing a customised test, including when using the built-in client. JSON import requires no executable or opt-in. ESnet [does not officially support Windows](https://software.es.net/iperf/faq.html). Physical Windows Wi-Fi testing remains outstanding.
 3. Select **New run code** in the history list. Choose a planned repetition with the correct loaded groups. Pick the station and AP that this laptop represents. Wired checks use a separate wired client. Set the expected BSSID in Plan if known. The first entry or command list captures a plan snapshot. Use a new code for every repeat.
 4. Enter an authorised local server IPv4 literal. Controls accept private IPv4 ranges, loopback, benchmarking and documentation ranges. No hostnames or DNS. The first station uses the first port, each additional station the next port. Choose direction relative to the client, 1 to 16 streams, 1 to 600 measured seconds and 0 to 60 omitted seconds. Upload sends to the server. Download uses `-R`.
 5. Optionally enter a **wired ICMP target** that you have permission to probe. Leaving it empty disables the probe. Save the live workspace, review the exact command, interface, source address, route, BSSID and warnings for each destination. Check Ethernet, VPNs, unknown paths and unexpected associations before proceeding. The OS chooses the route. A passive Wi-Fi reading can be unavailable. It never proves the connection stayed on that AP.
@@ -63,3 +77,5 @@ Beacon intersects the actual receiver windows after moving each start later and 
 - Workspace files are unencrypted and limited to 96 MiB. Treat addresses, system details, test cookies, identifiers and logs as sensitive. The Lab report and audit CSV contain typed summaries. Raw iPerf3 and probe logs stay in the workspace. Redaction is on by default. Review exports before sharing.
 
 The parser and interval matching live in `beacon/iperf_results.py`. Client validation and argument construction are in `beacon/iperf_tool.py`. The lifecycle in `beacon/iperf.py` has no dependency on the desktop UI. Platform route and ICMP adapters are in `beacon/iperf_local.py`. The implementation follows the [ESnet manual](https://software.es.net/iperf/invoking.html) and [JSON reporting code](https://github.com/esnet/iperf/blob/master/src/iperf_api.c).
+
+For an explicit Mac loopback check run `python tests/iperf_loopback.py /absolute/path/to/iperf3` with a trusted installation supporting `--forceflush`. This opt-in check starts two successive one-off servers on temporary ports bound to `127.0.0.1`. It verifies the desktop review, loopback route, one second of TCP in each direction and result parsing. It cannot validate Wi-Fi or a physical wired endpoint.

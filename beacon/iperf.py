@@ -55,6 +55,8 @@ class Client:
         self.too_large = threading.Event()
         self.stream_start = None
         self.intervals = 0
+        self.connection = connection
+        self.expected = expected
         self.targets = {self.profile["address"]: local.route(self.profile["address"], connection, expected)}
         probe = self.profile["probe"]
         if probe and probe not in self.targets:
@@ -99,6 +101,15 @@ class Client:
             if before != after:
                 self.evidence["routeChange"] = dict(address=address, time=now(), before=list(before), after=list(after))
                 raise ValueError("Route changed. Review the interface and client address before repeating.")
+
+    def _snapshot(self, when):
+        # An associated wireless interface may be unrelated to the selected route.
+        # Keep this evidence on the local client only. It does not establish a clock.
+        try:
+            reading = local.route(self.profile["address"], self.connection, self.expected)
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+            reading = {"kind": "Unknown", "warnings": ["Local link reading unavailable."]}
+        self.evidence[when] = dict(reading, observedAt=now())
 
     def _probe_period(self):
         deadline = time.monotonic() + PROBE_SECONDS
@@ -196,6 +207,7 @@ class Client:
         try:
             if self.cancel.is_set():
                 raise InterruptedError
+            self._snapshot("before")
             if self.profile["probe"]:
                 self._check_routes()
                 if self.cancel.is_set():
@@ -221,6 +233,10 @@ class Client:
         finally:
             if probe:
                 self._finish_probe(probe, origin)
+            if "before" in evidence:
+                self._snapshot("after")
+                evidence["changed"] = any(evidence["before"].get(k) != evidence["after"].get(k)
+                                          for k in ("interface", "client", "gateway", "ssid", "bssid"))
             evidence.update(finishedAt=now(), raw=self.stdout.decode(errors="replace"),
                             stderr=self.stderr.decode(errors="replace"))
             if evidence["status"] != "completed":

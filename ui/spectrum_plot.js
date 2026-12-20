@@ -29,13 +29,16 @@ const SpectrumPlot = (()=>{
 
   // Sample strength is cached per immutable frame. A change of display scale
   // invalidates only the colours. When time is compressed retain short peaks.
-  function waterfall(history,c,L,W,top,H,start,end,last) {
-    const {floor,range}=view, rows=Math.max(300,Math.round(H*2)), n=c.bins
-    if (!pixels || pixels.width!==n || pixels.height!==rows) {
-      raster.width=n;raster.height=rows
-      pixels=new ImageData(n,rows)
+  function waterfall(history,c,L,W,top,H,start,end,last,strip) {
+    const {floor,range}=strip||view, rows=Math.max(300,Math.round(H*2)), n=c.bins
+    const buffer=strip?.raster||raster, target=strip?.ctx||ctx, colourscale=strip?.scale||scale
+    let image=strip?null:pixels
+    if (!image || image.width!==n || image.height!==rows) {
+      buffer.width=n;buffer.height=rows
+      image=new ImageData(n,rows)
+      if (!strip) pixels=image
     }
-    const colours=new Uint32Array(pixels.data.buffer)
+    const colours=new Uint32Array(image.data.buffer)
     colours.fill(0)
     const mapY=t=>(t-start)/(end-start)
     let previous=-1, previousValues, merged
@@ -51,11 +54,11 @@ const SpectrumPlot = (()=>{
       }
       const a=clamp(Math.round(mapY(e.t)*rows),rows-1)
       const b=clamp(Math.max(a+1,Math.round(mapY(stop)*rows)),rows)
-      let row=lines.get(e)
+      let row=strip?null:lines.get(e)
       if (!row) {
         row=new Uint32Array(n)
-        for (let i=0;i<n;i++) row[i]=scale[clamp(Math.round((e.values[i]-floor)*255/range),255)]
-        lines.set(e,row)
+        for (let i=0;i<n;i++) row[i]=colourscale[clamp(Math.round((e.values[i]-floor)*255/range),255)]
+        if (!strip) lines.set(e,row)
       }
       if (a===previous) {
         if (!merged) merged=previousValues.slice()
@@ -73,9 +76,20 @@ const SpectrumPlot = (()=>{
       for (let y=a+1;y<b;y++) colours.set(row,y*n)
       previous=a
     }
-    raster.getContext('2d').putImageData(pixels,0,0)
-    ctx.imageSmoothingEnabled=false
-    ctx.drawImage(raster,L-W/(2*n),top,W,H)
+    buffer.getContext('2d').putImageData(image,0,0)
+    target.imageSmoothingEnabled=false
+    target.drawImage(buffer,L-W/(2*n),top,W,H)
+    return gaps
+  }
+
+  // The Lab time axis goes left to right. Render the same peak-preserving
+  // waterfall sideways, without retaining a cache for the full recording.
+  function strip(context,frames,config,width,height,start,end,floor) {
+    context.save()
+    context.transform(0,-1,1,0,0,height)
+    const gaps=waterfall(frames,config,0,height,0,width,start,end,end,{
+      ctx:context,raster:document.createElement('canvas'),scale:palette(),floor,range:-floor})
+    context.restore()
     return gaps
   }
 
@@ -266,5 +280,5 @@ const SpectrumPlot = (()=>{
     model=analyser;view={...options}
     paint()
   }
-  return {html,mount,draw,dispose}
+  return {html,mount,draw,dispose,strip}
 })()

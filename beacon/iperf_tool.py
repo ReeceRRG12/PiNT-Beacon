@@ -1,8 +1,10 @@
 """iPerf3 client arguments and local executable inspection. No workspace commands."""
 from decimal import Decimal
+import hashlib
 from ipaddress import IPv4Address, IPv4Network
 import os
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import sys
@@ -10,6 +12,10 @@ import sys
 
 _MAC_PATHS = tuple(Path(folder) / "iperf3" for folder in (
     "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"))
+WINDOWS_ENGINE = {
+    "iperf3.exe": "98efb48c8287d8b4237c8ee584a50f510178ffe7de8b3b93261f890ed21c9987",
+    "cygwin1.dll": "ed9d5379061e5de79c3375cc62246c2142ea1c97d94f4d16bfbea6fb1b7fc889",
+}
 _LAB_NETWORKS = tuple(map(IPv4Network, (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
     "198.18.0.0/15", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")))
@@ -25,6 +31,26 @@ def _address(value, label):
             if any(ip in network for network in _LAB_NETWORKS):
                 return str(ip)
     raise ValueError(f"Enter a local IPv4 address for the {label}.")
+
+
+def validate_endpoints(rows):
+    """Saved server hints cannot contain a command, invitation or approval."""
+    aliases = set()
+    if not isinstance(rows, list) or len(rows) > 64:
+        raise ValueError("Keep up to 64 saved endpoints.")
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"alias", "address", "port", "expected", "endpointId"}
+                or not isinstance(row["alias"], str) or not 1 <= len(row["alias"].strip()) <= 64
+                or row["alias"].strip().casefold() in aliases
+                or row["address"] != _address(row["address"], "server")
+                or type(row["port"]) is not int or not 1 <= row["port"] <= 65535
+                or row["expected"] not in ("Wi-Fi", "Ethernet")
+                or row["endpointId"] is not None and not (
+                    isinstance(row["endpointId"], str) and
+                    re.fullmatch(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}", row["endpointId"]))):
+            raise ValueError("Check the endpoint name, address, port and connection type.")
+        aliases.add(row["alias"].strip().casefold())
+    return rows
 
 
 def validate(profile):
@@ -102,6 +128,67 @@ def _local_path(path):
             raise ValueError("Choose a local drive for the iPerf3 executable.")
 
 
+def mac_contents():
+    """Only a packaged Mac build owns an iPerf3 helper."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parents[1]
+    return None
+
+
+def windows_engine():
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        return Path(sys._MEIPASS).resolve() / "engine"
+    return None
+
+
+def has_bundle():
+    return mac_contents() is not None or windows_engine() is not None
+
+
+def verify_windows_engine(folder):
+    """Validate the fixed private pair in both onedir and onefile builds."""
+    message = "The built-in iPerf3 client or runtime changed. Reopen a verified copy of Beacon."
+    for name, expected in WINDOWS_ENGINE.items():
+        path = folder / name
+        try:
+            if path.resolve(strict=True) != path or not path.is_file():
+                raise ValueError(message)
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    raise ValueError(message)
+        except OSError as exc:
+            raise ValueError(message) from exc
+    return folder / "iperf3.exe", WINDOWS_ENGINE["iperf3.exe"]
+
+
+def _bundled(*, verify_signature=False):
+    """Resolve from the running app each time, never from an imported path."""
+    folder = windows_engine()
+    if folder is not None:
+        return verify_windows_engine(folder)
+    contents = mac_contents()
+    error = "The built-in iPerf3 client is missing or has changed. Reopen a verified copy of Beacon."
+    if contents is None:
+        raise ValueError(error)
+    path = contents / "Helpers" / "iperf3"
+    info = contents / "Info.plist"
+    try:
+        if (path.resolve(strict=True) != path or info.is_symlink()
+                or not path.is_file() or not os.access(path, os.X_OK)):
+            raise ValueError(error)
+        if verify_signature:
+            subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(contents.parent)],
+                           stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=10)
+        expected = plistlib.loads(info.read_bytes()).get("BeaconIperfSHA256")
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if not expected or digest != expected:
+            raise ValueError(error)
+        return path, digest
+    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, AttributeError) as exc:
+        raise ValueError(error) from exc
+
+
 def _executable(selected, workspace):
     path = Path(selected)
     _local_path(path)
@@ -129,7 +216,10 @@ def _executable(selected, workspace):
 def check_tool(tool, workspace):
     """Call again immediately before launch, including after a workspace change."""
     try:
-        path, identity = _executable(tool["path"], workspace)
+        if tool.get("bundled"):
+            path, identity = _bundled()
+        else:
+            path, identity = _executable(tool["path"], workspace)
         if str(path) == tool["path"] and identity == tool["identity"]:
             return
     except OSError:
@@ -145,24 +235,25 @@ def _read_option(path, option):
 
 
 def inspect_tool(selected, experimental, workspace):
-    """Accept only the native picker's selection or known macOS install locations."""
+    """Use the packaged helper by default. Keep external selection explicit."""
+    bundled = selected is None and has_bundle()
     if sys.platform == "win32":
-        if experimental is not True or selected is None:
-            raise ValueError("Windows live tests are experimental. Opt in and select a trusted iPerf3 .exe, or import JSON.")
+        if experimental is not True or (selected is None and not bundled):
+            raise ValueError("Windows live tests are experimental. Opt in and use the built-in client or select a trusted iPerf3 EXE.")
     elif sys.platform == "darwin":
-        if selected is None:
+        if selected is None and not bundled:
             selected = next((path for path in _MAC_PATHS if path.is_file()), None)
             if selected is None:
                 raise ValueError("iPerf3 was not found. Select your installed iPerf3 executable or import client JSON. iPerf2 is incompatible.")
     else:
         raise ValueError("Live iPerf3 requires macOS or experimental Windows support. You can import JSON.")
     try:
-        path, identity = _executable(selected, workspace)
+        path, identity = _bundled(verify_signature=True) if bundled else _executable(selected, workspace)
         version = re.match(r"\s*iperf3?\s+(?:version\s+)?(3\.\d+[\w.+~-]*)(?=\s|$)",
                            _read_option(path, "--version"), re.I)
         if not version:
             raise ValueError("This executable did not report iPerf3. iPerf2 is incompatible.")
-        tool = {"path": str(path), "identity": identity, "version": version[1]}
+        tool = {"path": str(path), "identity": identity, "version": version[1], "bundled": bundled}
         check_tool(tool, workspace)
         help_text = _read_option(path, "--help")
         flags = set(re.findall(r"(?<!\S)(?:--[\w-]+|-[a-zA-Z0-9])(?=[\s,=\[<]|$)", help_text))

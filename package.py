@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import os
 from pathlib import Path
 import platform
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tarfile
 import tempfile
 import zipfile
 
@@ -23,6 +25,28 @@ DIST = ROOT / "dist"
 NAME = "PiNT Beacon"
 IDENTIFIER = "com.pinetworktools.beacon"
 MAC = sys.platform == "darwin"
+IPERF_SOURCE = "iperf-3.22.2"
+IPERF_SHA256 = "b9c1cc6c7e16152e0fff7921bd3a88d9d242c4670edf4df6ef815e89d9b260a4"
+WINDOWS_ENGINE_SHA256 = "cdaf34edcadd6d3fa8122091b757d7e3422262f915f910ce91f170456ba046bb"
+WINDOWS_NOTICES = {"IPERF3-LICENSE.txt", "CYGWIN_LICENSE", "COPYING", "COPYING.LIB", "COPYING.NEWLIB"}
+
+
+def windows_iperf(staging):
+    """Keep the verified standalone PE and Cygwin runtime together as data."""
+    from beacon.iperf_tool import WINDOWS_ENGINE, verify_windows_engine
+    archive = (ROOT / "vendor" / f"{IPERF_SOURCE}-windows-x64.zip").read_bytes()
+    if hashlib.sha256(archive).hexdigest() != WINDOWS_ENGINE_SHA256:
+        raise RuntimeError("Windows iPerf3 archive checksum mismatch.")
+    folder = staging / "engine"
+    folder.mkdir(exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(archive)) as payload:
+        names = WINDOWS_NOTICES | set(WINDOWS_ENGINE)
+        if sorted(payload.namelist()) != sorted(names):
+            raise RuntimeError("Unexpected Windows iPerf3 files.")
+        for name in names:
+            (folder / name).write_bytes(payload.read(name))
+    verify_windows_engine(folder.resolve())
+    return folder
 
 
 def icon(path):
@@ -42,11 +66,22 @@ def freeze(staging, artwork, name, onefile=False):
             "--specpath", BUILD, "--workpath", BUILD / "work", "--distpath", staging,
             "--add-data", f"{ROOT / 'ui'}:ui", "--exclude-module", "webview.platforms.qt",
             "--exclude-module", "webview.platforms.gtk", "--log-level", "WARN"]
+    # The optional controller is loaded dynamically and needs its package
+    # metadata for the same capability checks in a frozen application.
+    from beacon.flow_control import _library
+    try:
+        _library()
+    except ValueError:
+        pass
+    else:
+        args.extend(["--copy-metadata", "pint-flow", "--hidden-import", "flow.control",
+                     "--hidden-import", "flow.storage", "--hidden-import", "flow.model"])
     if MAC:
         args.extend(["--osx-bundle-identifier", IDENTIFIER, "--target-arch", platform.machine(),
                      "--exclude-module", "beacon.windows"])
     else:
-        args.extend(["--hidden-import", "clr", "--exclude-module", "beacon.macos"])
+        args.extend(["--hidden-import", "clr", "--exclude-module", "beacon.macos",
+                     "--add-data", f"{windows_iperf(staging)}:engine"])
     subprocess.run([*args, "app.py"], cwd=ROOT, check=True,
                    env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(BUILD / "cache")})
 
@@ -56,13 +91,24 @@ def check_runtime(root):
     if MAC:
         required.append("pypdfium2_raw/libpdfium.dylib")
     else:
+        from beacon.iperf_tool import verify_windows_engine
+        verify_windows_engine((root / "engine").resolve())
+        required.extend(f"engine/{name}" for name in WINDOWS_NOTICES)
         required.extend(["pypdfium2_raw/pdfium.dll", "webview/lib/Microsoft.Web.WebView2.Core.dll",
                          "webview/lib/runtimes/win-x64/native/WebView2Loader.dll"])
+    from beacon.flow_control import _library
+    try:
+        _library()
+    except ValueError:
+        pass
+    else:
+        if not list(root.glob("pint_flow-*.dist-info/METADATA")):
+            raise RuntimeError("Missing optional PiNT Flow runtime metadata.")
     for relative in required:
         if not (root / relative).is_file():
             raise RuntimeError(f"Missing runtime file {relative}")
     for source in (ROOT / "ui").iterdir():
-        if source.suffix in (".html", ".js", ".css", ".svg"):
+        if source.suffix in (".html", ".js", ".css", ".svg", ".json"):
             if (root / "ui" / source.name).read_bytes() != source.read_bytes():
                 raise RuntimeError(f"Bundled UI differs from {source.name}")
 
@@ -74,6 +120,35 @@ def mac_versions(version):
             "CFBundleVersion": f"{base}b{number}" if beta else base}
 
 
+def mac_iperf(contents):
+    """Build the pinned source locally. Nothing is installed on the host."""
+    archive = (ROOT / "vendor" / f"{IPERF_SOURCE}.tar.gz").read_bytes()
+    if hashlib.sha256(archive).hexdigest() != IPERF_SHA256:
+        raise RuntimeError("iPerf3 source checksum mismatch.")
+    target = contents / "Helpers" / "iperf3"
+    # libtool needs a clean build directory without spaces in its path.
+    with tempfile.TemporaryDirectory(prefix="beacon-iperf-") as folder:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
+            source.extractall(folder, filter="data")
+        root = Path(folder) / IPERF_SOURCE
+        env = {**os.environ, "CC": "/usr/bin/clang", "MACOSX_DEPLOYMENT_TARGET": "26.0",
+               "CFLAGS": "-O2 -mmacosx-version-min=26.0"}
+        subprocess.run(["./configure", "--without-openssl", "--disable-shared"],
+                       cwd=root, env=env, check=True)
+        subprocess.run(["/usr/bin/make", "-C", "src", "-j4", "iperf3"], cwd=root, env=env, check=True)
+        shutil.copy(root / "src" / "iperf3", target)
+        shutil.copyfile(root / "LICENSE", contents / "Resources" / "iPerf3-LICENSE.txt")
+    subprocess.run(["/usr/bin/lipo", target, "-verify_arch", platform.machine()], check=True)
+    links = subprocess.check_output(["/usr/bin/otool", "-L", target], text=True).splitlines()[1:]
+    if any(not line.strip().startswith(("/usr/lib/", "/System/Library/")) for line in links):
+        raise RuntimeError("Bundled iPerf3 requires a non-system library.")
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", target], check=True)
+    version = subprocess.check_output([target, "--version"], text=True).splitlines()[0].split()
+    if version[:2] != ["iperf", IPERF_SOURCE.removeprefix("iperf-")]:
+        raise RuntimeError("Unexpected bundled iPerf3 version.")
+    return target
+
+
 def mac_bundle(staging, archive):
     from PyInstaller.utils.osx import macosx_version_min
     from beacon.macos import prepare
@@ -83,14 +158,18 @@ def mac_bundle(staging, archive):
     check_runtime(contents / "Frameworks")
     helper = prepare()
     shutil.copytree(helper, contents / "Helpers" / helper.name)
+    client = mac_iperf(contents)
+    if macosx_version_min(str(client)) > (26, 0, 0):
+        raise RuntimeError("Bundled iPerf3 must run on macOS 26.0.")
     binaries = [p for p in contents.rglob("*") if not p.is_symlink() and p.is_file()
-                and (p.suffix in {".dylib", ".so"} or p.name in {NAME, "Python", "BeaconRadio"})]
+                and (p.suffix in {".dylib", ".so"} or p.name in {NAME, "Python", "BeaconRadio", "iperf3"})]
     minimum = max(macosx_version_min(str(path)) for path in binaries)
     target = ".".join(map(str, minimum if minimum[2] else minimum[:2]))
     print(f"Minimum macOS version from bundled binaries: {target}")
     info = contents / "Info.plist"
     settings = plistlib.loads(info.read_bytes())
     settings.update(**mac_versions(VERSION),
+                    BeaconIperfSHA256=sha256(client),
                     LSMinimumSystemVersion=target, NSHighResolutionCapable=True,
                     NSLocalNetworkUsageDescription="Run throughput tests against a local server you choose.")
     info.write_bytes(plistlib.dumps(settings))

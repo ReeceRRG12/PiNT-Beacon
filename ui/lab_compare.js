@@ -116,6 +116,7 @@ function labAnalysis(e) {
     let reason=''
     if (run.config.simulated!==e.simulated) reason='Different data mode'
     else if (run.exclusion) reason='Excluded'
+    else if (run.flow && !run.samples.length && !run.summaries.length) reason='Separate Flow evidence'
     else if (run.status!=='completed') reason='Incomplete'
     if (reason) omitted.push({index,run,reason})
     else {

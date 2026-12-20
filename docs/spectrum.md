@@ -4,17 +4,19 @@ Start with **Play**. The simulated receiver is selected and paused at the start 
 
 ## Launch Training
 
-Download [v0.4.0-beta.1](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.4.0-beta.1) and follow the [installation guide](../README.md#install). Save open work before switching versions. For a scan-free session use the command for your copy of the app. On Windows, open PowerShell in the folder containing the executable.
+Download [v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) and follow the [installation guide](../README.md#install). Save open work before switching versions. For a scan-free session use the command for your copy of the app. On Windows, open PowerShell in the folder containing the executable.
 
 | Platform | Command |
 | --- | --- |
 | Apple Silicon Mac, installed in Applications | `open -n "/Applications/PiNT Beacon.app" --args --training` |
-| Windows 11, standalone EXE | `.\PiNT-Beacon-0.4.0-beta.1-Windows-AMD64.exe --training` |
+| Windows 11, standalone EXE | `.\PiNT-Beacon-0.5.0-Windows-AMD64.exe --training` |
 | Windows 11, extracted ZIP | `& ".\PiNT Beacon.exe" --training` |
 | Mac, from source | `.venv/bin/python app.py --training` |
 | Windows, from source | `.\.venv\Scripts\python.exe app.py --training` |
 
-For a normal launch, Beacon still opens its live map and can request Wi-Fi access. Use **Spectrum** from any page or **WLAN-001 Training** from Lab. Entering Spectrum leaves automatic scans on Manual. Cancel the prompt to keep an active Lab run going, or explicitly stop and save first. End a recording before changing exercises. A stopped device never restarts on opening evidence.
+The `--training` launch stays offline across tabs. Choose **Lab → Flow Training** for the [four-station walkthrough](flow.md#five-minutes-offline). For live measurements or the USB receiver, reopen Beacon normally.
+
+A normal launch opens the live map and can request Wi-Fi access. Use **Spectrum** from any page or **WLAN-001 Training** from Lab. Entering Spectrum leaves automatic scans on Manual. Cancel the prompt to keep an active Lab run going, or explicitly stop and save first. End a recording before changing exercises. A stopped device never restarts on opening evidence.
 
 ## Five-minute check
 

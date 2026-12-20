@@ -69,17 +69,21 @@ function labLinkChanges(run) {
   }
   return changes
 }
-async function labObserve(session) {
-  if (session.reading || session!==labActive) return
-  session.reading=true
+async function labPassiveReading() {
   let row
   try { row=await api().connection(false) }
   catch { row={status:'unavailable'} }
+  const {status,interface:adapter,bssid,channel,band,rssi,noise}=row
+  return {time:clock(),status:status||'unavailable',interface:adapter??null,
+    bssid:bssid??null,channel:channel??null,band:band??null,rssi:rssi??null,noise:noise??null}
+}
+async function labObserve(session) {
+  if (session.reading || session!==labActive) return
+  session.reading=true
+  const row=await labPassiveReading()
   session.reading=false
   if (session!==labActive) return
-  const {status,interface:adapter,bssid,channel,band,rssi}=row
-  session.run.observer.push({time:clock(),status:status||'unavailable',interface:adapter??null,
-    bssid:bssid??null,channel:channel??null,band:band??null,rssi:rssi??null})
+  session.run.observer.push(row)
   const field=$('#lab-observer')
   if (field) field.textContent=labObserverStatus(session.run)
 }
@@ -135,22 +139,26 @@ function labTick(finish='') {
   $('#lab-progress').value=elapsed/target
   $('[data-action=labStop]').disabled=warming
 }
-async function labStart(e,slot,observe) {
+async function labStart(e,slot,observe,prepared=null) {
   if (refreshing) throw Error('A scan is still in progress. Wait for it to finish before starting.')
-  const run=labAttempt(e,slot)
+  // Observe a prepared external attempt without gaining control over its traffic.
+  const run=prepared?{...prepared,status:'warmup',external:false}:labAttempt(e,slot)
+  const index=prepared?e.runs.indexOf(prepared):e.runs.length
+  if (index<0 || prepared && (prepared.status!=='planned' || prepared.flow.managedStarted)) return
   run.scanPause=interval
-  run.observe=desktop && !e.simulated && observe
+  run.observe=desktop && !e.simulated && !prefs.training && observe
   busy('Preparing run','Save the workspace first so an interrupted run can be recovered.',false)
   try {
     if (desktop && !saved) {
       await save()
       if (!saved) return
     }
-    e.runs.push(run)
+    e.runs[index]=run
     // Persist the pending attempt before arming any timers or device reads.
     await changed()
     if (desktop && dirty) {
-      e.runs.pop()
+      if (prepared) e.runs[index]=prepared
+      else e.runs.pop()
       return
     }
   } finally { endBusy() }

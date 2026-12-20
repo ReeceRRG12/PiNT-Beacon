@@ -47,6 +47,17 @@ class Route(unittest.TestCase):
         self.assertIn("Ethernet", data["warnings"][0])
         self.assertIn("BSSID", data["warnings"][1])
 
+    def test_local_wireless_observation_and_possible_management_hotspot(self):
+        local._mac.return_value = "interface: en0"
+        self.read.return_value.update(ssid="PiNT-Fixture", rssi=-45, noise=-91, tx_rate=600)
+        data = local.route(TARGET, self.read)
+        self.assertEqual((data["rssi"], data["noise"], data["tx_rate"]), (-45, -91, 600))
+        self.assertIn("management hotspot", data["warnings"][0])
+        local._mac.return_value = "interface: utun2"
+        vpn = local.route(TARGET, self.read)
+        self.assertEqual(vpn["kind"], "VPN")
+        self.assertNotIn("ssid", vpn)
+
     def test_route_or_radio_unavailable(self):
         self.read.side_effect = OSError()
         local._mac.return_value = "interface: en0"

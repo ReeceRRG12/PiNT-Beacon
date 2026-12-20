@@ -2,6 +2,7 @@
 let labSelected, labRunId, labTab, labPending
 function labExperiment() { return doc.lab?.experiments.find(e=>e.id===labSelected) }
 function labReset(opened) {
+  flowPending=null
   ipReset()
   labSelected=labRunId=labPending=null
   labTab='plan'
@@ -34,17 +35,23 @@ function labAdd(e,tab) {
   labChoose(e,tab)
   changed()
 }
+function labAttemptCount(e) {
+  const count=e.iperf?.groups.reduce((n,g)=>n+g.entries.length,0)||0
+  return [e.runs.length || !count ? e.runs.length+' Lab attempts':'',count?count+' iPerf3 '+(count===1?'test':'tests'):''].filter(Boolean).join(' · ')
+}
 function labHome() {
   const all=doc.lab?.experiments || []
-  return heading('Lab','Plan a controlled comparison and record measurements from external clients.')+
+  return heading('Lab','Test a server from this laptop or compare several stations.')+
+    (desktop && !isDemo() && !prefs.training ?
+      `<section class="panel lab-card flow-card"><h2>${icon('lab',22)} Test a PiNT Flow server</h2>${flowServerForm()}</section>`:'')+
     `<section class="panel lab-card lab-welcome">
       <h2>${icon('lab',24)} WLAN-001 · Two access points</h2>
       <p>Compare shared and separate channels, then test OFDMA settings or Wi-Fi modes. Time external traffic, enter a measured window or use the optional iPerf3 client. Live traffic needs review and Start.</p>
-      <div class="row">${btn('labNew','New experiment','plus','primary')}${btn(all.length?'labResume':'open','Resume','folder')}${btn('labExample','Load simulated example','history')+btn('labTraining','WLAN-001 Training','spectrum')}</div>
+      <div class="row">${btn('labNew','New experiment','plus','primary')}${btn(all.length?'labResume':'open','Resume','folder')}${btn('labExample','Load simulated example','history')+btn('labTraining','WLAN-001 Training','spectrum')+btn('flowTraining','Flow Training','lab')}</div>
     </section>`+
     (all.length?`<section class="panel lab-card"><div class="split"><h2>Experiments in this workspace</h2>${btn('open','Open workspace','folder')}</div>
       ${all.map((e,i)=>`<div class="lab-item split"><div><b>${esc(e.name)}</b> ${labBadge(e)}
-        <div class="sub">${esc(e.band)} GHz · ${e.scenarios.length} scenarios · ${e.runs.length} attempts
+        <div class="sub">${esc(e.band)} GHz · ${e.scenarios.length} ${e.scenarios.length===1?'scenario':'scenarios'} · ${labAttemptCount(e)}
         ${e.runs.some(r=>r.status==='interrupted')?' · Interrupted run':''}</div></div>
         ${btn('labResume:'+i,'Resume','right','',`aria-label="Resume ${esc(e.name)}"`)}</div>`).join('')}
     </section>`:'')
@@ -57,18 +64,19 @@ function labPage() {
   const e=labExperiment()
   if (!e) return '<div class="lab">'+labHome()+'</div>'
   if (labActive) return '<div class="lab">'+(labActive.iperf?ipTimer(labActive):labTimer(e,labActive.run))+'</div>'
-  const tabs=[['plan','Plan'],['runs','Runs'],['iperf','iPerf3'],['compare','Compare']]
-  return `<div class="lab">${heading(esc(e.name),`${labBadge(e)} ${esc(e.band)} GHz · ${e.runs.length} attempts · <span id="lab-saved">${labSaveStatus()}</span>`,
+  const tabs=[['plan','Plan'],['runs','Runs'],['iperf','iPerf3'],['flow','Flow'],['compare','Compare']]
+  return `<div class="lab">${heading(esc(e.name),`${labBadge(e)} ${esc(e.band)} GHz · ${labAttemptCount(e)} · <span id="lab-saved">${labSaveStatus()}</span>`,
     btn('labHome','Experiments','folder')+btn('labDuplicate','Duplicate','plus')+btn('save','Save','save'))}
     <div class="split reviewnav"><div class="segmented">${tabs.map(([key,label])=>btn('labTab:'+key,label,'',labTab===key?'chosen':'',`aria-pressed="${labTab===key}"`)).join('')}</div>
       ${btn('labExport','Export','export')}</div>
-    ${labTab==='plan'?labPlan(e):labTab==='runs'?labRuns(e):labTab==='iperf'?ipPage(e):labCompare(e)+ipSummary(e)}
+    ${labTab==='plan'?labPlan(e):labTab==='runs'?labRuns(e):labTab==='iperf'?ipPage(e):labTab==='flow'?flowPage(e):flowCompare(e)+labCompare(e)+ipSummary(e)}
   </div>`
 }
 function labNewDialog() {
   modal('New experiment',`<p>Start with WLAN-001. Run each band separately and check local channel permissions before testing.</p>
     <label>Comparison${select('lab-kind',Object.entries(labModes),'standard','Comparison')}</label>
     <label>Band${select('lab-band',[['5','5 GHz · 36 / 44'],['2.4','2.4 GHz · 1 / 11']],'5','Band')}</label>
+    <label>Stations per AP for channel comparison${select('lab-stations',[[1,'One · two-client pilot'],[2,'Two · four stations']],1,'Stations per AP')}</label>
     <label>Schedule${select('lab-length',[['full','5 rounds · 10 s warm-up + 120 s'],['pilot','Pilot · 1 round · 2 s warm-up + 10 s']],'full','Schedule')}</label>
     ${isDemo()?alertBox('SIMULATED workspace. Start a live survey or launch with --lab for real measurements.'):''}`,
     btn('close','Cancel')+btn('labCreate','Create experiment','plus','primary'))
@@ -80,9 +88,9 @@ function labTimer(e,run) {
     `<section class="panel lab-card">
       <div class="split"><h2 id="lab-phase" role="status">Warm-up</h2><strong id="lab-remaining" role="timer"></strong></div>
       <progress id="lab-progress" aria-label="Current phase" value="0" max="1"></progress>
-      <p>Automatic scans paused · ${run.scanPause?'Restores '+run.scanPause+' s refresh':'Manual refresh retained'} · No traffic generated</p>
+      <p>${run.flow?'Flow owns traffic. Stop ends local observation only. ':''}Automatic scans paused · ${run.scanPause?'Restores '+run.scanPause+' s refresh':'Manual refresh retained'} · No traffic generated</p>
       <p id="lab-observer">${esc(labObserverStatus(run))}</p>
-      <div class="row">${btn('labStop','Stop and keep','','primary')}${btn('labCancel','Cancel run','close')}${btn('save','Save','save')}</div>
+      <div class="row">${btn('labStop',run.flow?'Stop observation':'Stop and keep','','primary')}${btn('labCancel','Cancel run','close')}${btn('save','Save','save')}</div>
     </section>
     <section class="panel lab-card"><h2>Run notes</h2>${labNoteField()}<div id="lab-log">${labLog(run)}</div></section>`
 }
@@ -102,7 +110,7 @@ function labRuns(e) {
     <div class="split"><h2>Run schedule</h2><small>${complete.size} of ${slots.length} completed</small></div>
     <p>Use external traffic for timed and manual attempts. The iPerf3 tab records separate client tests and imports.</p>
     <div class="row">${select('lab-slot',slots,next?.id,'Planned repetition')}
-      ${btn('labPrepare','Time a run','history','primary')}${btn('labExternal','Enter measured window','plus')}</div>
+      ${btn('labPrepare','Time a run','history','primary')}${btn('labExternal','Enter measured window','plus')}${desktop?btn('flowImport','Import Flow results','folder'):''}${btn('flowFromSlot','Prepare Flow run')}</div>
     </section>
     ${r?labRunDetail(e,r):empty('No attempts yet. Choose a planned repetition to begin.')}`
 }
@@ -117,12 +125,13 @@ function labRunDetail(e,r) {
   return `<section class="panel lab-card">
     <div class="split"><h2>Recorded attempts</h2>${select('lab-run',options,r.id,'Recorded attempt')}</div>
     <h3>${esc(c.scenario.name)} · Round ${r.round} · ${esc(r.status)}</h3>
-    ${!completed?alertBox('This attempt is retained for review and left out of calculations. Repeat starts a new attempt.'):''}
+    ${!completed&&!r.flow?alertBox('This attempt is retained for review and left out of calculations. Repeat starts a new attempt.'):''}
     ${r.exclusion?alertBox('Excluded · '+r.exclusion):''}
     <p class="mono">Run ID · ${esc(r.id)}</p>
-    <p>${r.external?'External window':'Beacon timer'} · ${esc(r.start||'No measured start')} to ${esc(r.end||'No measured end')} · ${r.elapsed} s
+    <p>${r.flow&&!r.start?'Flow · '+esc(r.flow.code):r.external?'External window':'Beacon timer'} · ${esc(r.start||'No measured start')} to ${esc(r.end||'No measured end')} · ${r.elapsed} s
     ${r.external?'':'<br>Automatic scans paused during timing · Previous setting '+(r.scanPause?r.scanPause+' s':'Manual')}</p>
-    <div class="row">${btn('labRepeat','Repeat','sync')}${btn('labObserve','Observations','wifi')}${btn('labExclude',r.exclusion?'Review exclusion':'Exclude','minus')}</div>
+    <div class="row">${r.flow?btn('flowRepeat','Repeat','sync')+btn('labTab:flow','Flow evidence','lab'):btn('labRepeat','Repeat','sync')}${btn('labObserve','Observations','wifi')}${btn('labExclude',r.exclusion?'Review exclusion':'Exclude','minus')}</div>
+    ${pathRunTests(e,r)}
     ${completed?`<h3>Receiver results</h3>
       <p>${r.summaries.length} manual summaries · ${r.samples.length} CSV samples · Combined goodput · ${result.total==null?'Unavailable':Number(result.total.toFixed(2))+' Mbps'}</p>
       <div class="row">${select('lab-client',clients.map(client=>[client.id,client.name+' · '+c.aps.find(a=>a.id===client.apId).name]),null,'External client')}
@@ -132,7 +141,7 @@ function labRunDetail(e,r) {
     <details><summary>Observer laptop · ${r.observer.length} readings · ${changes.length} changes</summary>
       <p>${esc(labObserverStatus(r))}. RSSI belongs to the observer laptop only.</p>${raw(changes,'Link changes')}${raw(r.observer,'Passive readings')}</details>
     ${raw(c,'Configuration at start')}
-    ${labNoteField()}<div id="lab-log">${labLog(r)}</div></section>`
+    ${labNoteField()}<div id="lab-log">${labLog(r)}</div></section>${flowTimeline(r)}`
 }
 function labStartDialog(e,slot,external) {
   const s=e.scenarios.find(s=>s.id===slot.scenarioId)
@@ -258,7 +267,11 @@ async function labAction(cmd,arg) {
     case 'labHome': return labChoose(null)
     case 'labResume': return labChoose(doc.lab.experiments[arg??doc.lab.experiments.length-1])
     case 'labNew': return labNewDialog()
-    case 'labCreate': return labAdd(labNew($('#lab-kind').value,$('#lab-band').value,$('#lab-length').value==='pilot'))
+    case 'labCreate': {
+      const plan=labNew($('#lab-kind').value,$('#lab-band').value,$('#lab-length').value==='pilot')
+      if ($('#lab-stations').value==='2') flowFourStations(plan)
+      return labAdd(plan)
+    }
     case 'labDuplicate': return labAdd(labDuplicate(e))
     case 'labExample': return labAdd(labExample(),'compare')
     case 'labTab':

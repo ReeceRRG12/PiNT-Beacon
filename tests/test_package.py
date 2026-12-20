@@ -30,6 +30,19 @@ class PackagingTests(unittest.TestCase):
         self.previous = f"{package.sha256(self.old)}  prior.zip\n"
         self.manifest.write_text(self.previous)
 
+    def test_windows_engine_includes_runtime_and_notices(self):
+        vendor = self.root / "vendor"
+        vendor.mkdir()
+        source = Path(__file__).resolve().parents[1] / "vendor" / "iperf-3.22.2-windows-x64.zip"
+        archive = vendor / source.name
+        shutil.copyfile(source, archive)
+        folder = package.windows_iperf(self.output)
+        self.assertEqual({p.name for p in folder.iterdir()},
+                         package.WINDOWS_NOTICES | {"iperf3.exe", "cygwin1.dll"})
+        archive.write_bytes(b"changed")
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            package.windows_iperf(self.output)
+
     def test_documents_in_both_archives(self):
         for windows in (True, False):
             archive = self.root / f"{windows}.zip"
@@ -62,6 +75,14 @@ class PackagingTests(unittest.TestCase):
             "CFBundleIdentifier": package.IDENTIFIER, **package.mac_versions("0.4.0")}))
         with patch.object(package, "VERSION", "0.4.0-beta.1"), self.assertRaisesRegex(RuntimeError, "match"):
             package.mac_image(app, self.output / "beta.dmg")
+
+    def test_changed_iperf_source_rejected_before_extraction_or_build(self):
+        source = self.root / "vendor" / f"{package.IPERF_SOURCE}.tar.gz"
+        source.parent.mkdir()
+        source.write_bytes(b"wrong archive")
+        with patch.object(package.subprocess, "run") as run, self.assertRaisesRegex(RuntimeError, "checksum"):
+            package.mac_iperf(self.output)
+        run.assert_not_called()
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS package layout")
     def test_image_only_uses_a_clean_copy_and_keeps_prior_outputs(self):
