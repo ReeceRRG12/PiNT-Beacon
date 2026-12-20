@@ -75,9 +75,10 @@ def _sample(kind):
     return record
 
 
-def _bss_list():
+def _bss_list(host_timestamp=0):
     entry = _sample(win._Bss)
     entry.frequency_khz, entry.rssi = 5180000, -63
+    entry.host_timestamp = host_timestamp
     entry.rates.size = 4
     entry.rates.rates[:2] = [0x800c, 108]
     payload = ie(192, bytes((1, 42, 0, 0, 0)))
@@ -91,6 +92,7 @@ class NativeFixture:
         self.buffers = {}
         self.closed = 0
         self.scans = 0
+        self.host_timestamp = 0
         self.status = 0
         self.state = 1
         self.outcome = win._SCAN_COMPLETE
@@ -115,7 +117,8 @@ class NativeFixture:
             ("WlanCloseHandle", (p, p), self.close),
             ("WlanEnumInterfaces", (p, p, p), self.interfaces),
             ("WlanQueryInterface", (p, p, u, p, p, p, p), self.query),
-            ("WlanGetNetworkBssList", (p, p, p, u, i, p, p), lambda *args: self.allocate(args[-1], _bss_list())),
+            ("WlanGetNetworkBssList", (p, p, p, u, i, p, p),
+             lambda *args: self.allocate(args[-1], _bss_list(self.host_timestamp))),
             ("WlanRegisterNotification", (p, u, i, p, p, p, p), self.register),
             ("WlanScan", (p, p, p, p, p), self.scan),
             ("ConvertInterfaceGuidToLuid", (p, p), lambda *args: 0),
@@ -194,6 +197,59 @@ class Windows(unittest.TestCase):
         self.assertEqual(self.native.scans, 0)
         self.assertEqual(self.native.closed, 1)
         self.assertIsNone(info["mcs"])
+        self.assertNotIn("link_warning", info)
+        self.assertEqual(info["freshness"], "unknown")
+        self.assertIsNone(info["observed_at"])
+
+    def test_link_changes_during_rssi_query(self):
+        original = win._query
+        change = None
+
+        def observe(wlan, handle, interface, opcode):
+            result = original(wlan, handle, interface, opcode)
+            if opcode == win._RSSI:
+                if change == "roam":
+                    other = win._Connection.from_buffer_copy(self.native.results[win._CURRENT])
+                    other.bssid[-1] = 1
+                    self.native.results[win._CURRENT] = bytes(other)
+                elif change == "channel":
+                    self.native.results[win._CHANNEL] = struct.pack("<I", 44)
+                else:
+                    self.native.status = 5
+            return result
+
+        initial = self.native.results.copy()
+        with patch.object(win, "_query", side_effect=observe):
+            for change, reason in (("roam", "BSSID"), ("channel", "channel"), ("denied", "Location")):
+                self.native.results = initial.copy()
+                self.assertIn(reason, win.connection()["link_warning"])
+        self.assertEqual(self.native.scans, 0)
+
+    def test_link_requires_live_channel_and_unambiguous_band(self):
+        original = self.native.results.pop(win._CHANNEL)
+        info = win.connection()
+        self.assertEqual(info["channel"], 36)  # Cached metadata remains visible to Survey.
+        self.assertIn("scan cache", info["link_warning"])
+        self.native.results[win._CHANNEL] = original
+        link = win._Link(frequency=5955, bandwidth=20, rssi=-60)
+        self.native.results[win._REALTIME] = bytes(20) + struct.pack("<I", 1) + bytes(link)
+        self.assertIn("conflicting bands", win.connection()["link_warning"])
+        self.native.results[win._REALTIME] = bytes(16) + struct.pack("<II", 1, 1) + bytes(link)
+        self.assertIn("multi-link", win.connection()["link_warning"])
+
+    def test_realtime_fallback_requires_consistent_channel(self):
+        del self.native.results[win._RSSI]
+        for mhz, width, conflict in ((5240, 20, True), (5180, 20, False), (5210, 80, False)):
+            with self.subTest(mhz=mhz, width=width):
+                link = win._Link(frequency=mhz, bandwidth=width, rssi=-89)
+                self.native.results[win._REALTIME] = bytes(20) + struct.pack("<I", 1) + bytes(link)
+                info = win.connection()
+                if conflict:
+                    self.assertIn("conflicting channels", info["link_warning"])
+                    self.assertIsNone(info["rssi"])
+                else:
+                    self.assertNotIn("link_warning", info)
+                    self.assertEqual(info["rssi"], -89)
 
     def test_missing_rssi_and_realtime_link(self):
         del self.native.results[win._RSSI]
@@ -217,10 +273,34 @@ class Windows(unittest.TestCase):
         radio, = win.scan()
         self.assertEqual((radio["channel"], radio["rssi"], radio["width"]), (36, -63, 80))
         self.assertEqual((radio["rates_mbps"], radio["basic_rates_mbps"]), ([6, 54], [6]))
+        self.assertEqual(radio["freshness"], "unknown")
+        self.assertIsNone(radio["observation_id"])
+        self.assertIsNone(radio["observed_at"])
         self.native.outcome = win._SCAN_FAILED
         with self.assertRaisesRegex(OSError, "complete"):
             win.scan()
         self.assertEqual(self.native.closed, 2)
+
+    def test_host_receive_time_distinguishes_cache_from_identical_rssi(self):
+        start = 1704067200 * 10**9
+
+        def scan(seconds, ticks):
+            self.native.host_timestamp = ticks
+            when = start + seconds * 10**9
+            with patch.object(win.time, "time_ns", side_effect=[when, when + 10**9]):
+                radio, = win.scan()
+                return radio
+
+        first = 116444736000000000 + start // 100 + 1234567
+        a, cached, b = scan(0, first), scan(5, first), scan(10, first + 10**8)
+        self.assertEqual(a["observed_at"], "2024-01-01T00:00:00.123+00:00")
+        self.assertEqual(a["observation_id"], str(first))
+        self.assertEqual(a["observation_id"], cached["observation_id"])
+        self.assertNotEqual(a["observation_id"], b["observation_id"])
+        self.assertEqual((a["rssi"], b["rssi"]), (-63, -63))
+        self.assertEqual([r["freshness"] for r in (a, cached, b)], ["fresh", "cached", "fresh"])
+        for stamp in (1, first + 10**9, 2**64 - 1):
+            self.assertEqual(scan(0, stamp)["freshness"], "unknown")
 
     def test_corrupt_bss_extents(self):
         data = bytearray(_bss_list())

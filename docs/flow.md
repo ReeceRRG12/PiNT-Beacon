@@ -1,6 +1,6 @@
-# PiNT Beacon v0.6.0 | PiNT Flow field guide
+# PiNT Beacon | PiNT Flow field guide
 
-Beacon 0.6 discovers PiNT Flow 0.5 servers and uses the bundled Flow 0.4 client for the test itself. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
+Beacon 0.6 and later discover PiNT Flow 0.5 servers and use the bundled Flow 0.4 client for the test itself. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
 
 ## LAN speed test
 

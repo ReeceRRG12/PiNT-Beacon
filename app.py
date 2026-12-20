@@ -21,12 +21,15 @@ UI = Path(__file__).resolve().parent / "ui"
 def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review",
                "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test",
+               "attenuation_model", "attenuation_capture", "attenuation_export", "attenuation_library",
+               "attenuation_views", "attenuation",
                "flow_analysis", "flow_timeline", "flow_control", "flow_native", "flow", "flow_training", "flow_export",
                "spectrum", "spectrum_lessons", "spectrum_training", "spectrum_plot",
                "spectrum_trace", "spectrum_lab", "spectrum_files", "spectrum_usb", "spectrum_ui", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
     return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
-                                         for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css")))
+                                         for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css",
+                                                      "attenuation.css", "attenuation_library.css")))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
             .replace("/*PLATFORM*/", f"const desktop = {json.dumps(desktop)}, version = '{VERSION}';")
             .replace("/*SCRIPTS*/", "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
@@ -373,23 +376,32 @@ class Desktop:
         return True
 
     def lab_csv(self):
+        return self._read_interchange("Lab results", "csv")
+
+    def attenuation_import(self):
+        return self._read_interchange("Material library", "json")
+
+    def _read_interchange(self, title, suffix):
         with self._files:
-            path = pick("Lab results", ["csv"])
+            path = pick(title, [suffix])
             if not path:
                 return None
-            if path.suffix.lower() != ".csv":
-                raise ValueError("Choose a CSV file.")
+            if path.suffix.lower() != "." + suffix:
+                raise ValueError(f"Choose a {suffix.upper()} file.")
             limit = 8 * 1024 * 1024
             with path.open("rb") as stream:
                 data = stream.read(limit + 1)
             if len(data) > limit:
-                raise ValueError("Choose a CSV file up to 8 MiB.")
+                raise ValueError(f"Choose a {suffix.upper()} file up to 8 MiB.")
             return data.decode("utf-8-sig")
 
     def lab_export(self, kind, contents, simulated):
         formats = {"csv": "Lab results", "html": "Lab report", "sample": "Lab sample",
                    "spectrum-html": "Spectrum report", "spectrum-csv": "Spectrum samples"}
-        suffix = "html" if kind in ("html", "spectrum-html") else "csv"
+        formats.update({"attenuation-json": "Material library", "attenuation-csv": "Attenuation results",
+                        "attenuation-raw": "Attenuation readings", "attenuation-html": "Attenuation report",
+                        "material-csv": "Material summary"})
+        suffix = kind.split("-")[-1] if kind.endswith(("html", "json")) else "csv"
         with self._files:
             title = formats[kind]
             name = ("SIMULATED - " if simulated else "") + title + "." + suffix

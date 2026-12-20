@@ -24,7 +24,8 @@ const ui=vm.createContext({desktop:true,window:{pywebview:{api},addEventListener
   document:{querySelector:s=>fields[s],addEventListener(name,fn){if(name==='input') input.push(fn)}},
   Option:class {constructor(text,value){this.text=text; this.value=value}}})
 const evaluate=js=>vm.runInContext(js,ui)
-for (const name of ['core','lab_run','lab_iperf','lab','flow_control','flow_native','flow','actions'])
+for (const name of ['core','map','lab_run','lab_iperf','lab','flow_control','flow_native','flow',
+    'attenuation_model','attenuation_capture','attenuation_views','attenuation','actions'])
   evaluate(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'))
 const click=action=>{
   if (action==='flowServer') {

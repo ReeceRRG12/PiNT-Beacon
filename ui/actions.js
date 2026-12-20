@@ -105,7 +105,7 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   link=isDemo()?recent().link:{}
   band=preferredBand(recent())
   page=startOnMap || isDemo() || opened && recent()?'map':'survey'
-  if (opened && doc.lab?.experiments.length) page='lab'
+  if (opened && (doc.lab?.experiments.length || doc.attenuation)) page='lab'
   reviewTab='checks'
   clearInterval(pollTimer)
   // Opening evidence for review must never start writing to that file.
@@ -218,6 +218,8 @@ async function perform(action, event) {
     return
   }
   if (working) return
+  if (AttUI.running() && !['attCancel','attExtend'].includes(cmd))
+    return toast('Finish or cancel the capture first. Automatic scanning is paused.')
   if (flowControlBlocked(cmd)) return toast('Finish or close the managed Flow session first.')
   if (action==='page:spectrum' && labActive) {
     if (!confirm('Stop and save the active Lab attempt first? Cancel keeps it running.')) return
@@ -237,6 +239,8 @@ async function perform(action, event) {
     if (!['close','page'].includes(cmd)) return
     if (cmd==='page' && !await RF.leave()) return
   }
+  if (cmd.startsWith('att')) return AttUI.action(cmd,arg,event)
+  if (cmd.startsWith('al')) return AttLibrary.action(cmd,arg)
   if (cmd.startsWith('flow')) return flowAction(cmd,arg)
   if (cmd.startsWith('path')) return pathAction(cmd,arg)
   if (cmd.startsWith('ip')) return ipAction(cmd,arg)
@@ -384,6 +388,7 @@ document.addEventListener('mouseover',e=>{
 document.addEventListener('keydown',e=>{
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s'&&!working && !labActive?.iperf) {
     e.preventDefault()
+    if (AttUI.running()) return toast('Finish or cancel the capture before saving.')
     if (page==='spectrum') return RF.action('save').catch(failure)
     if (!flowControlOpen() || !e.shiftKey) save(e.shiftKey)
   }

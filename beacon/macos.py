@@ -105,6 +105,9 @@ def _permission_hint(state):
 
 def _radio(row: dict) -> dict:
     """Combine CoreWLAN with advertised parameters and preserve both if they differ."""
+    # CoreWLAN exposes neither a frame timestamp nor an observation identifier.
+    # The helper's completion time cannot establish the age of a scan entry.
+    row.update(freshness="unknown", observation_id=None, observed_at=None)
     primary, band = row.get("channel"), row.get("band")
     row["frequency"] = frequency(primary, band)
     if row.get("ie_hex"):

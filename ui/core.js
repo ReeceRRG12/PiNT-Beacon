@@ -7,6 +7,7 @@ const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
 const api = () => window.pywebview.api
 const icons = {
+ signalLoss:'M3 18V6m4 9V9m5-6v18m5-8v-2m4 3v-4',
  spectrum:'M3 19h18M4 15v-2m4 2V7m4 8V4m4 11V9m4 6v-4',
  lab:'M9 3h6m-5 0v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M8 14h8',
  survey:'M12 22s7-7 7-13a7 7 0 1 0-14 0c0 6 7 13 7 13Z M15 9a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
@@ -55,7 +56,7 @@ function header() {
     <nav>${[['survey','Survey'],['map','Frequency map'],['review','Review'],['lab','Lab'],['spectrum','Spectrum']].map(([id,label])=>
       btn('page:'+id,label,id,page===id?'active':'')).join('')}</nav>
     <div class="row tools">
-      ${page==='spectrum'?'<span class="tag warn" id="rf-origin"></span>':page==='lab' && (isDemo() || labExperiment()?.simulated) ? '<span class="tag warn">SIMULATED</span>' :
+      ${page==='spectrum'?'<span class="tag warn" id="rf-origin"></span>':page==='lab' && (isDemo() || labExperiment()?.simulated || AttUI.simulated()) ? '<span class="tag warn">SIMULATED</span>' :
         prefs.training?`<span class="tag warn">${isDemo()?'SIMULATED':'Offline training'}</span>`:
         isDemo()?btn('live','<i></i>Demo data'+(desktop?'<span class="startlive">Go live</span>':''),'','demo','title="Start a live survey"'):`<span class="status"><i></i>Live mode</span>`}
       ${page==='spectrum'?'':btn('project',`<span>${esc(doc.name)}${dirty?' *':''}</span>${icon('down',14)}`,'folder','plain project','title="Survey files"')}

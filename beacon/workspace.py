@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import iperf_tool, lab
+from . import attenuation, iperf_tool, lab
 
 MAX_SIZE = 96 * 1024 * 1024
 
@@ -60,6 +60,8 @@ def validate(doc):
     # is only added when the first experiment is created.
     if "lab" in doc:
         lab.validate(doc["lab"], doc["mode"] == "demo", numbers)
+    if "attenuation" in doc:
+        attenuation.validate(doc["attenuation"], doc["mode"] == "demo")
     return doc
 
 

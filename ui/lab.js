@@ -2,6 +2,7 @@
 let labSelected, labRunId, labTab, labPending
 function labExperiment() { return doc.lab?.experiments.find(e=>e.id===labSelected) }
 function labReset(opened) {
+  AttUI.reset()
   flowPending=null
   ipReset()
   labSelected=labRunId=labPending=null
@@ -19,6 +20,7 @@ function labCommit(tab) {
   draw()
 }
 function labChoose(e,tab) {
+  AttUI.leave()
   ipReset()
   labSelected=e?.id
   labRunId=e?.runs.at(-1)?.id
@@ -41,11 +43,15 @@ function labAttemptCount(e) {
 }
 function labHome() {
   const all=doc.lab?.experiments || []
-  return heading('Lab','Test a server from this laptop or compare several stations.')+
+  return heading('Lab','Measure signal loss, test a server or compare wireless experiments.')+
     (desktop && !isDemo() && !prefs.training ?
       `<section class="panel lab-card flow-card"><div class="split"><div><h2>${icon('lab',22)} LAN speed test</h2>
         <p>Find a PiNT Flow server or enter its IP to measure upload and download.</p></div>
         ${btn('flowServer','Test a PiNT Flow server','right','primary')}</div></section>`:'')+
+    `<section class="panel lab-card"><div class="split"><div><h2>${icon('signalLoss',22)} Attenuation Profiler</h2>
+      <p>Compare one Wi-Fi radio on either side of a wall, door or deck. Keep the readings with your survey.</p></div>
+      <div class="row">${btn('attExample','Simulated examples','history')}${btn('attHome','Attenuation Profiler','right','primary')}</div>
+      </div></section>`+
     `<section class="panel lab-card lab-welcome">
       <h2>${icon('lab',24)} WLAN-001 · Two access points</h2>
       <p>Compare shared and separate channels, then test OFDMA settings or Wi-Fi modes. Time external traffic, enter a measured window or use the optional iPerf3 client. Live traffic needs review and Start.</p>
@@ -63,6 +69,7 @@ function labSaveStatus() {
   return saved ? (dirty?'Pending changes':'Saved locally') : 'Save to a .beacon workspace'
 }
 function labPage() {
+  if (AttUI.active()) return AttUI.render()
   const e=labExperiment()
   if (!e) return '<div class="lab">'+labHome()+'</div>'
   if (labActive) return '<div class="lab">'+(labActive.iperf?ipTimer(labActive):labTimer(e,labActive.run))+'</div>'

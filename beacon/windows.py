@@ -2,6 +2,7 @@
 
 import ctypes as C
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from functools import lru_cache
 import os
 import socket
@@ -253,6 +254,21 @@ def _cached(wlan, handle, interface, match=None):
         wlan.WlanFreeMemory(pointer)
 
 
+def _scan_timing(radio, start_ns, end_ns):
+    """A completed WlanScan can still return older entries in the BSS list."""
+    # WLAN_BSS_ENTRY.ullHostTimestamp counts 100 ns units since 1601 UTC.
+    # ullTimestamp comes from the AP's clock and is not a host receive time.
+    stamp = int(radio["host_timestamp_100ns"])
+    received_ns = (stamp - 116444736000000000) * 100
+    radio.update(freshness="unknown", observation_id=None, observed_at=None)
+    if received_ns <= 0 or received_ns > end_ns:
+        return
+    seconds, ns = divmod(received_ns, 1_000_000_000)
+    observed = datetime.fromtimestamp(seconds, timezone.utc).replace(microsecond=ns // 1000)
+    radio.update(freshness="fresh" if received_ns >= start_ns else "cached",
+                 observation_id=str(stamp), observed_at=observed.isoformat(timespec="milliseconds"))
+
+
 def scan() -> list[dict]:
     """Refresh the Windows scan cache only on explicit scan requests."""
     finished = threading.Event()
@@ -270,12 +286,17 @@ def scan() -> list[dict]:
                     finished.set()
 
         _check(wlan.WlanRegisterNotification(handle, _ACM, 0, notify, None, None, None))
+        start_ns = time.time_ns()
         _check(wlan.WlanScan(handle, interface.guid, None, None, None))
         if not finished.wait(4):
             raise OSError("The Windows Wi-Fi scan timed out. Retry in a few seconds.")
         if outcome == _SCAN_FAILED:
             raise OSError("The adapter could not complete its Wi-Fi scan. Check the radio and retry.")
-        return _cached(wlan, handle, interface)
+        rows = _cached(wlan, handle, interface)
+        end_ns = time.time_ns()
+        for radio in rows:
+            _scan_timing(radio, start_ns, end_ns)
+        return rows
 
 
 _counter_lock = threading.Lock()
@@ -320,12 +341,46 @@ def _ip_details(interface, info):
             break
 
 
+def _link_warning(wlan, handle, interface, current, channel, realtime, links, matches):
+    """Check that a single, identifiable link bracketed the RSSI query."""
+    if len(links) > 1 or (len(realtime) >= 24 and I32.from_buffer_copy(realtime, 16).value):
+        return "Windows reports a multi-link connection. Use a single BSSID scan instead."
+    if len(channel) != 4 or not U32.from_buffer_copy(channel).value:
+        return "Windows did not confirm the current channel independently of its scan cache."
+    primary = U32.from_buffer_copy(channel).value
+    bands = {r["band"] for r in matches if r["channel"] == primary and r["band"]}
+    link_channel = None
+    if links and links[0]["frequency"]:
+        band, link_channel = _channel(links[0]["frequency"])
+        if band:
+            bands.add(band)
+    if len(bands) > 1:
+        return "Windows reported conflicting bands for the associated BSSID."
+    # A wider channel's centre can differ from the primary.
+    if link_channel is not None and links[0]["width"] == 20 and link_channel != primary:
+        return "Windows reported conflicting channels for the associated BSSID."
+    # An optional query can return no value when access is revoked. The
+    # required connection query also reports the permission error to the UI.
+    after_channel = _query(wlan, handle, interface, _CHANNEL)
+    raw = _query(wlan, handle, interface, _CURRENT)
+    if len(raw) < C.sizeof(_Connection):
+        return "Windows could not confirm the associated BSSID after the reading."
+    after = _Connection.from_buffer_copy(raw)
+    if after.state != 1 or bytes(after.bssid) != bytes(current.bssid):
+        return "The associated BSSID changed or became unavailable during the reading."
+    if after_channel != channel:
+        return "The Wi-Fi channel changed or became unavailable during the reading."
+    return None
+
+
 def connection() -> dict:
     """Read the associated radio, without requesting a new scan."""
     info = dict.fromkeys(("ssid", "bssid", "band", "channel", "frequency", "width", "center",
                           "rssi", "noise", "snr", "country", "phy", "security", "interface",
                           "mcs", "nss", "rx_rate", "tx_rate", "ipv4", "traffic_rx", "traffic_tx"))
-    info.update(status="unavailable", message="")
+    # A new interface query is a separate read, with no frame timestamp.
+    info.update(status="unavailable", message="", freshness="unknown",
+                observation_id=None, observed_at=None)
     try:
         with _session() as (wlan, handle, interface):
             info.update(interface=interface.name, interface_state=interface.state)
@@ -366,12 +421,16 @@ def connection() -> dict:
                 if info["width"]:
                     info["width_source"] = "Advertised (Windows BSS cache)"
                 break
-            links = _links(_query(wlan, handle, interface, _REALTIME))
+            realtime = _query(wlan, handle, interface, _REALTIME)
+            links = _links(realtime)
+            warning = _link_warning(wlan, handle, interface, current, channel, realtime, links, matches)
+            if warning:
+                info["link_warning"] = warning
             if links:
                 info["links"] = links
             if len(links) == 1:
                 link = links[0]
-                if info["rssi"] is None:
+                if info["rssi"] is None and not warning:
                     info["rssi"] = link["rssi"]
                 if link["width"]:
                     if info["width"] != link["width"]:
@@ -390,6 +449,8 @@ def connection() -> dict:
             _ip_details(interface, info)
     except OSError as error:
         info["message"] = str(error)
+        if info["status"] == "connected":
+            info["link_warning"] = str(error)
     return info
 
 

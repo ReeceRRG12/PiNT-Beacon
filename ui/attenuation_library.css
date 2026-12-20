@@ -1,0 +1,19 @@
+.al-entry{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:18px;align-items:center}
+.al-entry .check{font-size:17px;color:var(--ink);cursor:pointer}
+.al-entry .check input{flex:none}
+.al-band{display:grid;gap:2px;border-left:1px solid var(--edge);padding-left:16px}
+.al-band strong{font-size:19px;font-weight:600}
+.al-info{margin:14px 0;border-block:1px solid var(--edge);padding:12px 0}
+.al-info summary{font-size:13px;color:var(--soft);cursor:pointer}
+.al-evidence{margin-top:12px;border-top:1px solid var(--edge);padding-top:12px}
+.al-evidence span{flex:1 1 220px;color:var(--soft);font-size:13px}
+.al-count{margin-bottom:12px}
+.al-library .lab-scroll th{white-space:normal;overflow-wrap:anywhere}
+.al-library th[scope=row]{min-width:110px;max-width:200px;color:var(--ink)}
+.al-preview{max-height:42vh;overflow:auto}
+@media(max-width:740px){
+ .al-entry{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 6px}
+ .al-entry>div:first-child{grid-column:1/-1}
+ .al-band{padding-left:7px}
+ .al-band strong{font-size:16px}
+}

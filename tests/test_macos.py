@@ -101,6 +101,20 @@ class MacCollector(unittest.TestCase):
         self.assertIsNone(weak["ssid"])
         self.assertEqual(weak["center"], 2412)
 
+    def test_no_invented_frame_timestamp_or_freshness(self):
+        with patch.object(macos, "_read", side_effect=[
+            {"networks": [link(rssi=-47)]}, link(rssi=-47),
+            link(rssi=-47, link_warning="The associated BSSID changed during the reading.")]):
+            scanned, = macos.scan()
+            associated = macos.connection()
+            changed = macos.connection()
+        for reading in (scanned, associated):
+            self.assertEqual(reading["interface"], "en0")
+            self.assertEqual(reading["freshness"], "unknown")
+            self.assertIsNone(reading["observation_id"])
+            self.assertIsNone(reading["observed_at"])
+        self.assertIn("BSSID", changed["link_warning"])
+
     def test_split_channel_overrides_contiguous_corewlan_width(self):
         radio = macos._radio(link(ie_hex="c005012a6a0000", width=160))
         self.assertEqual(radio["channel_layout"], "80+80")

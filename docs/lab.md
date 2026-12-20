@@ -6,6 +6,14 @@ Open **Lab** in the desktop app. To start directly in Lab without the normal map
 
 Supply external traffic for **Runs**, or choose **Test path** for Quick OpenSpeedTest, [standard iPerf3](iperf3.md) or [PiNT Flow](flow.md). **Flow** accepts completed results offline and offers optional managed control on a supported desktop. Choose **Flow Training** on the Lab home screen to explore a four-station timeline without starting a test.
 
+## Attenuation Profiler
+
+Choose **Attenuation Profiler** on the Lab home screen. Use **Simulated examples** to explore a completed comparison or practise the two captures. In a field workspace, choose **Use connected AP**, **Refresh scan** or **Manual readings**. Confirm the BSSID, band and channel before moving. Selection does not force association.
+
+Each accepted side stays in the workspace. Choose **Save or repeat → Save workspace** to keep a new file. After reopening, choose **Lab → Attenuation Profiler → Review** beside the profile. Nothing restarts automatically. These measurements and materials use a separate optional version 1 section in the same `.beacon` file. The WLAN-001 CSV importer and experiment comparisons remain separate.
+
+See the [Attenuation Profiler guide](attenuation.md) for placement diagrams, scan freshness rules, the signed calculation, quality limits and how to share library summaries without sending survey evidence.
+
 ## Set up a comparison
 
 1. Choose **New experiment**, one comparison and one band. The short pilot uses one round, 2 seconds of warm-up and 10 seconds measured. The full plan uses five repetitions per scenario, 10 seconds of warm-up and 120 seconds measured.

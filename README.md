@@ -1,10 +1,10 @@
-# PiNT Beacon 0.6.0
+# PiNT Beacon 0.7.0
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.6.0 · Find PiNT Flow servers](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.6.0)** · [Download for Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.6.0/PiNT-Beacon-0.6.0-macOS-arm64.dmg) · [Download for Windows](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.6.0/PiNT-Beacon-0.6.0-Windows-AMD64.exe)
+**[Release v0.7.0 · Attenuation Profiler](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.7.0)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.0/PiNT-Beacon-0.7.0-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.0/PiNT-Beacon-0.7.0-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.0/PiNT-Beacon-0.7.0-Windows-AMD64.zip)
 
-[Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
+[Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
@@ -38,6 +38,12 @@ The default launch starts the live map. [Start with `--training`](docs/spectrum.
 Choose **Lab** to plan WLAN-001 experiments, time external workloads, import receiver measurements and compare results. Use `python app.py --lab` for a start without a scan or Wi-Fi permission request. **Load simulated example** works without accessories. See the [Lab guide and five-minute check](docs/lab.md) for the pilot, templates, CSV format, comparison method and printable exports.
 
 See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional wired, TCP and UDP tests. Import JSON on either desktop without an executable. Live tests require a reviewed local route and explicit authorisation. Windows live testing is experimental and requires explicit opt-in. Demo and preview stay offline.
+
+### Measure signal loss
+
+Open **Lab → Attenuation Profiler**. Select one radio, take a reference reading and repeat across the obstruction. Beacon compares the two median RSSI values, retains the sign of the difference and explains what could affect the result. Repeat at named positions or select a separate radio for another band. The [field guide](docs/attenuation.md) covers placement, quality, survey pins, library sharing and the physical validation checklist.
+
+Choose **Simulated examples → Concrete wall → View** for a worked 18 dB example, or **Practise** to try the timed workflow offline. Manual entry works in a field workspace without Wi-Fi access. No Flow installation, controller or additional hardware is needed for profiling.
 
 ### Test a PiNT Flow server
 
@@ -127,7 +133,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-**Build and verify**
+### Build and verify
 
 Using the project environment on the target OS, run the following commands. The Node check uses the built-in test dependencies only and is optional for running Beacon.
 
@@ -139,6 +145,12 @@ node tests/lab_plan.cjs
 node tests/lab_run.cjs
 node tests/lab_compare.cjs
 node tests/lab_io.cjs
+node tests/attenuation_model.cjs
+node tests/attenuation_session.cjs
+node tests/attenuation_export.cjs
+python tests/attenuation_smoke.py
+python tests/attenuation_smoke.py --preview
+python tests/attenuation_library_smoke.py
 node tests/flow_import.cjs
 node tests/flow_native.cjs
 node tests/flow_analysis.cjs

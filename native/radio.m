@@ -156,11 +156,12 @@ static NSDictionary *connection(CWInterface *wifi, NSString *access) {
     row[@"power"] = @(powerOn);
     row[@"service_active"] = @(wifi.serviceActive);
     CWInterfaceMode mode = wifi.interfaceMode;
-    NSInteger rssi = wifi.rssiValue;
-    double rate = wifi.transmitRate;
     BOOL authorised = [access isEqualToString:@"authorised"];
     NSString *ssid = authorised ? wifi.ssid : nil;
     NSString *bssid = authorised ? wifi.bssid : nil;
+    CWChannel *channel = wifi.wlanChannel;
+    NSInteger rssi = wifi.rssiValue;
+    double rate = wifi.transmitRate;
     CWPHYMode phy = wifi.activePHYMode;
     if (!powerOn || mode == kCWInterfaceModeHostAP ||
         (!ssid && !bssid && rssi == 0 && rate == 0 && phy == kCWPHYModeNone)) {
@@ -185,8 +186,18 @@ static NSDictionary *connection(CWInterface *wifi, NSString *access) {
     if (rate > 0) row[@"tx_rate"] = @(rate);
     NSInteger power = wifi.transmitPower;
     if (power > 0) row[@"tx_power_mw"] = @(power);
-    addChannel(row, wifi.wlanChannel);
+    addChannel(row, channel);
     addSignal(row, rssi, wifi.noiseMeasurement);
+    // Separate CoreWLAN property reads can straddle a roam or channel change.
+    // Keep the survey snapshot but prevent it being used in a locked comparison.
+    if (authorised) {
+        CWChannel *after = wifi.wlanChannel;
+        if (!bssid.length || ![bssid isEqualToString:wifi.bssid]) {
+            row[@"link_warning"] = @"The associated BSSID changed or became unavailable during the reading.";
+        } else if (!after || ![channel isEqualToChannel:after]) {
+            row[@"link_warning"] = @"The Wi-Fi channel changed or became unavailable during the reading.";
+        }
+    }
     addCounters(row, wifi.interfaceName);
     return row;
 }
