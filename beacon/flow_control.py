@@ -1,4 +1,4 @@
-"""Optional PiNT Flow Beta 4 controller. No listeners or library imports on launch.
+"""Optional PiNT Flow controller. No listeners or library imports on launch.
 
 One explicit session owns at most one coordinated start. Invitations, approval
 codes and the single-use review stay out of the document and exports.
@@ -14,9 +14,9 @@ import threading
 from . import iperf_tool, updates
 
 
-_VERSION = "0.1.0b4"
+_VERSIONS = ("0.1.0b4", "0.4")
 _PROTOCOL = "network.control/1"
-_UNAVAILABLE = ("Managed control needs the trusted pint-flow 0.1.0b4 Python library in "
+_UNAVAILABLE = ("Managed control needs the trusted pint-flow 0.4 or 0.1.0b4 library in "
                 "Beacon’s runtime. Use the run sheet in Flow and import the results instead.")
 _PLAN = {"host", "port", "protocol", "direction", "streams", "duration", "warmup",
          "rate", "idle", "recovery", "payload", "interval", "dscp"}
@@ -29,7 +29,7 @@ def _require(ok, message):
         raise ValueError(message)
 
 
-def _library():
+def installed_version():
     """Allow only the reviewed installed distribution, never a local flow.py."""
     try:
         dist = metadata.distribution("pint-flow")
@@ -39,11 +39,19 @@ def _library():
         else:
             trusted = {Path(sysconfig.get_path(k)).resolve() for k in ("purelib", "platlib")}
         spec = util.find_spec("flow")
-        _require(dist.version == _VERSION and root in trusted and spec and spec.origin
+        _require(dist.version in _VERSIONS and root in trusted and spec and spec.origin
                  and Path(spec.origin).resolve() == root / "flow" / "__init__.py", _UNAVAILABLE)
+        _require(import_module("flow.brand").VERSION == dist.version, _UNAVAILABLE)
+        return dist.version
+    except (AttributeError, ImportError, OSError, ValueError, TypeError) as exc:
+        raise ValueError(_UNAVAILABLE) from exc
+
+
+def _library():
+    try:
+        installed_version()
         control = import_module("flow.control")
         _require(control.PROTOCOL == _PROTOCOL and set(control.FIELDS) == _PLAN
-                 and import_module("flow.brand").VERSION == _VERSION
                  and all(callable(getattr(control.Controller, m, None)) for m in
                          ("invite", "peers", "approve", "revoke", "start", "recover", "cancel", "close")),
                  _UNAVAILABLE)
@@ -158,7 +166,7 @@ class Managed:
                     _library()
                 except ValueError:
                     return dict(available=False, reason=_UNAVAILABLE)
-                return dict(available=True, version=_VERSION, protocol=_PROTOCOL)
+                return dict(available=True, version=import_module("flow.brand").VERSION, protocol=_PROTOCOL)
             if action == "open":
                 _require(path and c is None, "Save a live workspace and close any previous session first.")
                 self._open(data, path)

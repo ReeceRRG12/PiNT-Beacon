@@ -12,6 +12,12 @@ function flowClocked(r) {
     Number.isFinite(r.clock.uncertainty_ms) && r.clock.uncertainty_ms>=0
 }
 
+function flowComplete(r) {
+  // Beta 4 training used completed. Flow 0.4 gives its successful simulation a distinct outcome.
+  return r.outcome==='completed' || (r.source==='simulated' && r.outcome==='simulated' &&
+    r.engine==='PiNT Flow TCP/1' && r.summaries.length>0)
+}
+
 function flowLinkReadings(entry) {
   const {record:r}=entry
   // The first route is an untimed prediction. Each leg has a timed snapshot.
@@ -62,7 +68,9 @@ function flowAnalysis(run) {
   else if (entries.some(({record:r})=>r.role!=='client'||r.redacted||
       r.source!==(run.config.simulated?'simulated':'live')))
     issue='A client has an unverified origin, identity or role.'
-  else if (entries.some(({record:r})=>r.outcome!=='completed')) issue='Incomplete client evidence.'
+  else if (entries.some(({record:r})=>!flowComplete(r))) issue='Incomplete client evidence.'
+  else if (entries.some(({record:r})=>r.engine==='PiNT Flow TCP/1') && entries.length>1)
+    issue='Review native Flow tests as individual client records.'
   else if (endpoints.size!==entries.length || byClient.size!==entries.length ||
       new Set(entries.map(x=>x.record.id)).size!==entries.length) issue='Duplicate run, endpoint or station.'
   else if (!expected.length || expected.length!==entries.length || expected.some(c=>!byClient.has(c.id)))

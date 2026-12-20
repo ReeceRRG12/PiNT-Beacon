@@ -41,7 +41,9 @@ See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional w
 
 ### Test a PiNT Flow server
 
-Both the macOS and Windows packages include iPerf3 3.22.2. In **Lab → Test a PiNT Flow server**, enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
+In this source build, open **Lab → Test a PiNT Flow server**, enter the IPv4 address shown by Flow in **IP test** mode and confirm the source. Select **Start test** to see upload and download. Use a trusted network. The default cap is 1 Mbps each way on TCP 5202. See the [Flow guide](docs/flow.md).
+
+Both the macOS and Windows packages include iPerf3 3.22.2. For a stock test, select **iPerf3** and enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
 
 A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline PiNT Flow Beta 4 records. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional Beta 4 managed control.
 

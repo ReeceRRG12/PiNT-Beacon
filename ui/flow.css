@@ -8,10 +8,11 @@
 .flow-client small{display:block;line-height:1.6}
 .flow-client .lab-scroll{margin:12px 0}
 .flow-card summary{padding:6px 0}
+.flow-card .segmented .chosen:disabled{opacity:1}
 .flow-card details>pre,.flow-card textarea{max-height:24em;overflow:auto}
 .flow-card textarea{margin:8px 0;line-height:1.6}
 .flow-card .row{margin-top:10px}
-#flow-error,#fs-error{color:var(--warn);font-weight:600}
+#flow-error,#fs-error,#fn-error{color:var(--warn);font-weight:600}
 .lab :focus-visible,dialog :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 @media(max-width:600px){
  .lab .reviewnav,.lab .segmented,.flow-card .split{flex-wrap:wrap}

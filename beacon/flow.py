@@ -1,4 +1,4 @@
-"""Offline PiNT Flow Beta 4 evidence. No controller, engine or path lookups."""
+"""Offline PiNT Flow evidence. No controller, engine or path lookups."""
 from datetime import datetime
 from functools import lru_cache
 from hashlib import sha256
@@ -21,7 +21,7 @@ PHASES = {"idle", "measured", "warm-up", "cooldown", "recovery", "finalising", "
 UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 FORBIDDEN = re.compile(
     r"credential|passw|secret|pairing|private[_-]?key|token|invitation|certificate|"
-    r"^(raw|__proto__|constructor|prototype|ticket|api[_-]?key|action[s]?|cmd|command|"
+    r"^(raw|__proto__|constructor|prototype|ticket|invite|api[_-]?key|action[s]?|cmd|command|"
     r"shell|exec(?:utable)?|binary|script|argv|(?:engine|executable|tool|binary)[_-]?path)$", re.I)
 PLAN = {"port": (1, 65535), "duration": (1, 600), "warmup": (0, 60), "idle": (0, 120),
         "recovery": (0, 120), "streams": (1, 16), "repetitions": (1, 10), "cooldown": (0, 120),
@@ -169,7 +169,15 @@ def validate(record):
         if error:
             field = ".".join(map(str, error.absolute_path)) or "document"
             raise ValueError(f"Flow evidence: check {field} against network.run/1 ({error.validator}).")
-        _check(not re.search(r"[/\\]|\.exe$", record["engine"], re.I), "engine must be a version, not a path.")
+        # The slash belongs to the native protocol version. Keep every other path blocked.
+        native = record["engine"] == "PiNT Flow TCP/1"
+        _check(native or not re.search(r"[/\\]|\.exe$", record["engine"], re.I),
+               "engine must be a version, not a path.")
+        if native:
+            _check(record["config"].get("protocol") != "UDP", "PiNT Flow TCP/1 requires TCP.")
+            _check(record["source"] == "simulated" or
+                   (record.get("os") != "In memory" and record.get("path", {}).get("kind") != "Simulation"),
+                   "conflicting simulation labels.")
         _check(record["source"] == "simulated" or not (record["outcome"] == "simulated"
                or record["engine"].upper().startswith("SIMULATED") or record.get("simulated") is True
                or record["clock"]["method"].lower() == "simulated"), "conflicting simulation labels.")

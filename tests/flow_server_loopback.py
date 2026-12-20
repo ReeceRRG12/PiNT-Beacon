@@ -37,7 +37,10 @@ def exercise(window, backend, engine, root, snapshots, bundle, failures):
         from flow.server import Server
 
         assert window.events.loaded.wait(60)
-        wait("page==='lab' && !interval && !!$('#fs-address') && !dirty")
+        wait("page==='lab' && !interval && !!$('[data-action=flowServer]') && !dirty")
+        click("flowServer")
+        click("flowServerStock")
+        wait("dlg.open && !!$('#fs-address')")
         if snapshots:
             screenshot(window, snapshots / "server-setup.png")
         local = "127.0.0.1"

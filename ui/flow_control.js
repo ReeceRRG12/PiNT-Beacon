@@ -87,7 +87,7 @@ function flowControlPanel(e,run) {
   if (!fcAllowed(e)) return ''
   const s=flowSession
   if (!s) return `<section class="panel lab-card"><h2>Managed Flow</h2>
-    <p>Authenticated controller · Optional PiNT Flow Beta 4 library. A check opens no listener and starts no test.</p>
+    <p>Authenticated controller · Requires a compatible PiNT Flow library. A check opens no listener and starts no test.</p>
     ${fcFresh(run)?fcButton('Check','Check managed control'):'<p>Prepare a fresh attempt for managed testing.</p>'}</section>`
   const {state}=s
   return `<section class="panel lab-card" id="fc-panel"><div class="split"><h2>Managed Flow · ${esc(s.run.flow.code)}</h2>

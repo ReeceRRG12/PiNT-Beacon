@@ -43,7 +43,9 @@ function labHome() {
   const all=doc.lab?.experiments || []
   return heading('Lab','Test a server from this laptop or compare several stations.')+
     (desktop && !isDemo() && !prefs.training ?
-      `<section class="panel lab-card flow-card"><h2>${icon('lab',22)} Test a PiNT Flow server</h2>${flowServerForm()}</section>`:'')+
+      `<section class="panel lab-card flow-card"><div class="split"><div><h2>${icon('lab',22)} PiNT Flow</h2>
+        <p>Check upload and download at a set rate, or choose standard iPerf3.</p></div>
+        ${btn('flowServer','Test a PiNT Flow server','right','primary')}</div></section>`:'')+
     `<section class="panel lab-card lab-welcome">
       <h2>${icon('lab',24)} WLAN-001 · Two access points</h2>
       <p>Compare shared and separate channels, then test OFDMA settings or Wi-Fi modes. Time external traffic, enter a measured window or use the optional iPerf3 client. Live traffic needs review and Start.</p>

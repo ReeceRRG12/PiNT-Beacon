@@ -12,7 +12,7 @@ import time
 
 import webview
 
-from beacon import VERSION, flow, flow_control, iperf, preferences, reports, spectrum_usb, throughput, traces, updates, workspace
+from beacon import VERSION, flow, flow_control, flow_native, iperf, preferences, reports, spectrum_usb, throughput, traces, updates, workspace
 
 UI = Path(__file__).resolve().parent / "ui"
 
@@ -69,6 +69,10 @@ class Desktop:
         self._lab = lab
         self._flow = flow_control.Managed()
         self._live_map = live_map and not smoke
+        self._demo = not live_map and not lab
+        self._native_sources = {}
+        self._native_cancel = None
+        self._speeding = False
         self._smoke = smoke
         self._path = None
         self._files = threading.RLock()
@@ -84,6 +88,7 @@ class Desktop:
         return {**({} if self._smoke else preferences.load()),
                 "updates": not self._smoke and updates.preference().exists(), "lab": self._lab,
                 "training": self._training, "platform": sys.platform, "liveMap": self._live_map,
+                "flowOffline": self._smoke or self._training or flow_native.offline(),
                 "iperfBundled": iperf.tool.has_bundle(),
                 "iperfPicker": bool(self._iperf_folder)}
 
@@ -145,14 +150,22 @@ class Desktop:
     def scan(self):
         self._require_live()
         with self._radio:
-            if self._active or self._flow.running:
+            if self._active or self._native_cancel or self._flow.running:
                 raise RuntimeError("Scanning is paused during a test.")
             return {"radios": collector().scan(), "time": throughput.now()}
 
     def speed(self, target):
         self._require_live()
-        self._cancel.clear()
-        return throughput.measure(target, self.connection, self._cancel)
+        with self._files:
+            if self._native_cancel or self._speeding:
+                raise ValueError("Finish the current test first.")
+            self._speeding = True
+            self._cancel.clear()
+        try:
+            return throughput.measure(target, self.connection, self._cancel)
+        finally:
+            with self._files:
+                self._speeding = False
 
     def speed_review(self, target, expected):
         self._require_live()
@@ -187,7 +200,8 @@ class Desktop:
             self._review = None
             if self._training:
                 raise ValueError("Training stays offline. Open a normal Lab window for server tests.")
-            if not self._live_file or self._smoke or self._active or self._flow.running or self._closing:
+            if (not self._live_file or self._smoke or self._active or self._native_cancel
+                    or self._flow.running or self._closing):
                 raise ValueError("Save a live workspace before reviewing a new run.")
             selected = None
             if manual:
@@ -208,7 +222,8 @@ class Desktop:
         # lock during the measurement, so stop and checkpoints stay usable.
         with self._files:
             if (self._training or authorised is not True or not self._review or ticket != self._review[0]
-                    or not self._live_file or self._path != self._review[2] or self._flow.running or self._closing):
+                    or not self._live_file or self._path != self._review[2] or self._flow.running
+                    or self._native_cancel or self._closing):
                 raise ValueError("Review and authorise this client again.")
             _, client, path = self._review
             self._review = None
@@ -232,6 +247,7 @@ class Desktop:
 
     def _shutdown(self):
         self._closing = True
+        self.flow_native_stop()
         self._flow.shutdown()
         self._usb.shutdown()
         active = self._active
@@ -280,9 +296,45 @@ class Desktop:
             path = pick("Spectrum recording", ["spectrum"], name)
             return self._traces.save(identifier, path) if path else False
 
+    def _native_ready(self):
+        if self._training or self._smoke or self._demo or self._closing or flow_native.offline():
+            raise ValueError("Native Flow needs a live Lab window.")
+        if self._active or self._native_cancel or self._speeding or self._flow.running:
+            raise ValueError("Finish the current test first.")
+
+    def flow_native_sources(self):
+        with self._files:
+            self._native_sources = {}
+            self._native_ready()
+            rows = flow_native.sources()
+            self._native_sources = {row["address"]: row["interface"] for row in rows}
+            return rows
+
+    def flow_native_run(self, source, host, port, rate, authorised, experimental):
+        # Consume a single local review, even on rejection.
+        with self._files:
+            review, self._native_sources = self._native_sources, {}
+            self._native_ready()
+            if not review:
+                raise ValueError("Refresh the available source addresses first.")
+            self._review = None
+            self._native_cancel = cancel = threading.Event()
+        try:
+            return flow_native.run(review, source, host, port, rate, authorised, experimental, cancel)
+        finally:
+            with self._files:
+                self._native_cancel = None
+
+    def flow_native_stop(self):
+        with self._files:
+            self._native_sources = {}
+            if self._native_cancel:
+                self._native_cancel.set()
+
     def flow_control(self, action, data):
         with self._files:
-            enabled = self._live_file and not (self._smoke or self._training or self._closing or self._active)
+            enabled = self._live_file and not (self._smoke or self._training or self._closing
+                                                or self._active or self._native_cancel)
             return self._flow.request(action, data, self._path if enabled else None)
 
     def flow_import(self):
@@ -335,8 +387,10 @@ class Desktop:
             if path:
                 return workspace.drawing(path, page)
 
-    def reset_file(self):
+    def reset_file(self, mode="demo"):
         with self._files:
+            self.flow_native_stop()
+            self._demo = mode != "live"
             self._path = None
             self._review = None
             self._live_file = False
@@ -348,6 +402,8 @@ class Desktop:
                 if path.suffix.lower() != ".beacon":
                     raise ValueError("Open a .beacon document.")
                 doc = workspace.read(path)
+                self.flow_native_stop()
+                self._demo = doc["mode"] != "live"
                 self._review = None
                 self._live_file = doc["mode"] == "live"
                 self._path = path
@@ -361,6 +417,9 @@ class Desktop:
                 path = pick("Beacon survey", ["beacon"], self._filename(doc) + ".beacon")
             if path:
                 workspace.atomic(path, data)
+                self._demo = doc["mode"] != "live"
+                if self._demo:
+                    self.flow_native_stop()
                 self._live_file = doc["mode"] == "live"
                 self._path = path
                 return True

@@ -13,6 +13,7 @@ from beacon import flow, workspace
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "tests" / "fixtures" / "flow"
+NATIVE_EXAMPLE = EXAMPLES.parent / "flow-04-offline-example.json"
 
 
 class EvidenceTests(unittest.TestCase):
@@ -50,6 +51,37 @@ class EvidenceTests(unittest.TestCase):
         for encoding in ("utf-16", "utf-8-sig", "utf-8"):
             self.path.write_bytes(json.dumps(self.record).encode(encoding))
             self.assertEqual(flow.read(self.path), self.record)
+
+    def test_native_simulation_is_inert_and_preserves_origin(self):
+        expected = json.loads(NATIVE_EXAMPLE.read_text(encoding="utf-8"))
+        with patch("socket.socket") as socket, patch("subprocess.Popen") as process:
+            record = flow.read(NATIVE_EXAMPLE)
+            self.assertEqual(record, expected)
+            self.assertEqual(record["engine"], "PiNT Flow TCP/1")
+            self.assertEqual((record["source"], record["outcome"]), ("simulated", "simulated"))
+            self.assertEqual([r["direction"] for r in record["summaries"]], ["upload", "download"])
+            for outcome in ("partial", "failed", "cancelled"):
+                interrupted = dict(record, outcome=outcome)
+                self.assertEqual(flow.validate(interrupted)["source"], "simulated")
+            socket.assert_not_called()
+            process.assert_not_called()
+
+    def test_native_exception_never_allows_paths_secrets_or_conflicting_origins(self):
+        record = flow.read(NATIVE_EXAMPLE)
+        for engine in ("/tmp/PiNT Flow TCP/1", "PiNT Flow TCP/1/tool", "PiNT Flow TCP/1.exe",
+                       "PiNT Flow TCP/1 ", "pint flow tcp/1", r"PiNT Flow TCP\1", "other/1"):
+            with self.subTest(engine=engine), self.assertRaisesRegex(ValueError, "engine"):
+                flow.validate(dict(record, engine=engine))
+        for change in (dict(source="live", os="unknown", path={}),
+                       dict(source="live", outcome="completed", os="unknown"),
+                       dict(source="live", outcome="partial", path={}),
+                       dict(source="imported"), dict(source="unknown"),
+                       dict(config={**record["config"], "protocol": "UDP"}),
+                       dict(invite="unused"), dict(extension={"peer": {"Invite": None}}),
+                       dict(notes="PF1." + "a" * 64 + "." + "b" * 43),
+                       dict(legs=[{"args": ["PiNT Flow TCP/1"]}])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                flow.validate({**record, **change})
 
     def test_schema_and_semantics(self):
         for item in flow._validator().schema["required"]:
@@ -129,6 +161,12 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(workspace.read(self.path), legacy)
         workspace.atomic(self.path, data)
         self.assertEqual(workspace.read(self.path), doc)
+        native = doc["lab"]["experiments"][1]
+        self.assertTrue(native["simulated"])
+        self.assertEqual(native["runs"][0]["flow"]["records"][0]["record"], flow.read(NATIVE_EXAMPLE))
+        with patch.dict(native, simulated=False), patch.dict(native["runs"][0]["config"], simulated=False), \
+                self.assertRaises(ValueError):
+            workspace.serialise(doc)
         e = doc["lab"]["experiments"][0]
         first = e["runs"][0]["flow"]
         for target, changes in ((first, dict(version=2)), (first, dict(pinId=44)),

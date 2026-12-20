@@ -66,16 +66,17 @@ def freeze(staging, artwork, name, onefile=False):
             "--specpath", BUILD, "--workpath", BUILD / "work", "--distpath", staging,
             "--add-data", f"{ROOT / 'ui'}:ui", "--exclude-module", "webview.platforms.qt",
             "--exclude-module", "webview.platforms.gtk", "--log-level", "WARN"]
-    # The optional controller is loaded dynamically and needs its package
-    # metadata for the same capability checks in a frozen application.
-    from beacon.flow_control import _library
-    try:
-        _library()
-    except ValueError:
-        pass
-    else:
-        args.extend(["--copy-metadata", "pint-flow", "--hidden-import", "flow.control",
-                     "--hidden-import", "flow.storage", "--hidden-import", "flow.model"])
+    # Frozen builds ship the pinned native engine and the existing controller.
+    from beacon.flow_control import _library, installed_version
+    if installed_version() != "0.4":
+        raise RuntimeError("Install the rebuilt PiNT Flow 0.4 wheel before packaging.")
+    from flow import native
+    if not callable(getattr(native, "run_ip", None)):
+        raise RuntimeError("This build requires PiNT Flow 0.4 with native.run_ip.")
+    _library()
+    args.extend(["--copy-metadata", "pint-flow", "--hidden-import", "flow.control",
+                 "--hidden-import", "flow.storage", "--hidden-import", "flow.model",
+                 "--hidden-import", "flow.native", "--hidden-import", "flow.network"])
     if MAC:
         args.extend(["--osx-bundle-identifier", IDENTIFIER, "--target-arch", platform.machine(),
                      "--exclude-module", "beacon.windows"])
@@ -96,14 +97,8 @@ def check_runtime(root):
         required.extend(f"engine/{name}" for name in WINDOWS_NOTICES)
         required.extend(["pypdfium2_raw/pdfium.dll", "webview/lib/Microsoft.Web.WebView2.Core.dll",
                          "webview/lib/runtimes/win-x64/native/WebView2Loader.dll"])
-    from beacon.flow_control import _library
-    try:
-        _library()
-    except ValueError:
-        pass
-    else:
-        if not list(root.glob("pint_flow-*.dist-info/METADATA")):
-            raise RuntimeError("Missing optional PiNT Flow runtime metadata.")
+    if not (root / "pint_flow-0.4.dist-info/METADATA").is_file():
+        raise RuntimeError("Missing PiNT Flow 0.4 runtime metadata.")
     for relative in required:
         if not (root / relative).is_file():
             raise RuntimeError(f"Missing runtime file {relative}")

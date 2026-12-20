@@ -48,6 +48,9 @@ function flowPins(e,current,id='flow-pin') {
 function flowOrigin(r) {
   return r.source==='simulated'?'SIMULATED':r.source==='live'?'Flow live':'Unverified · '+r.source
 }
+function flowStatus(r) {
+  return flowOrigin(r)+' · '+(flowComplete(r)?'completed':r.outcome)
+}
 function flowWarnings(r) {
   const list=[...(r.warnings||[])]
   if (r.redacted) list.push('Redacted IDs cannot link separate exports.')
@@ -55,7 +58,7 @@ function flowWarnings(r) {
   if (!r.intervals.some(i=>i.role==='receiver'&&!i.omitted)) list.push('No measured receiver intervals.')
   if (r.source==='live' && r.intervals.some(i=>i.role==='receiver'&&!i.omitted&&!i.timing_source))
     list.push('Receiver timing bounds missing.')
-  if (r.outcome!=='completed') list.push('Outcome '+r.outcome+'. Retained outside comparisons.')
+  if (!flowComplete(r)) list.push('Outcome '+r.outcome+'. Retained outside comparisons.')
   if (!['simulated','live'].includes(r.source)) list.push('Origin unverified. Use only as individual evidence.')
   return list
 }
@@ -66,7 +69,7 @@ function flowParticipant(r,station='') {
   const summary=r.summaries.map(m=>[m.repetition??'?',m.direction,m.role,ipValue(m.seconds),ipValue(m.mbps),
     ipValue(m.jitter_ms),ipValue(m.loss_percent)])
   return `<article class="flow-client">
-    <div class="split"><b>${esc(station||r.label||r.endpoint_id)}</b><span class="tag">${esc(flowOrigin(r))} · ${esc(r.outcome)}</span></div>
+    <div class="split"><b>${esc(station||r.label||r.endpoint_id)}</b><span class="tag">${esc(flowStatus(r))}</span></div>
     <p class="mono">${esc(r.endpoint_id)} · ${esc(r.role)}</p>
     <p>${esc([r.profile,c.protocol,c.direction,c.streams!=null?c.streams+(c.streams===1?' stream':' streams'):'',c.rate===0?'Uncapped':c.rate!=null?c.rate+' Mbps target':'',
         c.host?c.host+':'+(c.port??'?'):'Unknown server',r.engine].filter(Boolean).join(' · '))}</p>
@@ -118,14 +121,120 @@ function flowEvidence(e,run) {
     ${f.records.map(({clientId,record:r})=>{
       const name=ipName(c,c.clients.find(x=>x.id===clientId))
       return (flowPossibleDuplicate(e,r)?alertBox('Possible duplicate measurement. Check the raw iPerf3 and Flow sources before reporting. These series stay separate.'):'')+
-        `<details><summary>${esc(name)} · ${esc(flowOrigin(r))} · ${esc(r.outcome)}</summary>${flowParticipant(r,name)}</details>`
+        `<details><summary>${esc(name)} · ${esc(flowStatus(r))}</summary>${flowParticipant(r,name)}</details>`
     }).join('')}
   </section>`
 }
-// Flow's Server page speaks ordinary iPerf3. A single loaded station makes
-// the first port unambiguous and leaves all comparison attempts untouched.
+// A direct IP test stays in this dialogue. Only the optional iPerf3 setup
+// below creates a Lab experiment.
+function flowServerDialog(stock=false) {
+  const modes=`<div class="segmented" role="group" aria-label="Server mode">
+    ${btn('flowServer','IP test','',stock?'':'chosen',stock?'aria-pressed="false"':'aria-pressed="true" disabled')}
+    ${btn('flowServerStock','iPerf3','',stock?'chosen':'',stock?'aria-pressed="true" disabled':'aria-pressed="false"')}</div>`
+  modal('Test a PiNT Flow server',`<div class="lab flow-card">${modes}${stock?flowServerForm():flowNativeForm()}</div>`,'',true)
+  if (!stock && !prefs.flowOffline) return flowNativeSources()
+}
+function flowNativeForm() {
+  if (prefs.flowOffline) return alertBox('IP tests are disabled in offline mode.')
+  return `<p>On the other computer, open PiNT Flow → Server. Choose <b>IP test</b>, select its LAN address and start the server.</p>
+    <div class="lab-grid">
+      <label>Server IPv4<input id="fn-address" type="text" autocomplete="off" placeholder="192.168.1.20"></label>
+      <label>This computer<select id="fn-source" disabled><option value="">Loading local addresses…</option></select></label>
+    </div>
+    <div class="row">${btn('flowNativeSources','Refresh')}<small>Choose the Wi-Fi or Ethernet address to test.</small></div>
+    <details><summary>More settings · TCP <span id="fn-settings">5202 · 1 Mbps per direction</span></summary>
+      <div class="lab-grid">
+        <label>Server port<input id="fn-port" type="number" min="1" max="65535" step="1" value="5202"></label>
+        <label>Cap per direction (Mbps)<input id="fn-rate" type="number" min="1" max="100" step="1" value="1"></label>
+      </div>
+      <small>Use a whole number from 1 to 100 within the server’s limit. Port 5201 is reserved for iPerf3.</small>
+    </details>
+    <p>Upload for 2 seconds, then download for 2 seconds. Results stay in this dialogue.</p>
+    <p>Use a trusted network. The IP test does not verify the other computer’s identity.</p>
+    <label class="check"><input id="fn-authorise" type="checkbox">I am authorised to send traffic between these computers.</label>
+    ${prefs.platform==='win32'?'<label class="check"><input id="fn-experimental" type="checkbox">Enable experimental Windows live test</label>':''}
+    <div class="row">${btn('flowNativeStart','Start test','right','primary')}<span id="fn-error" role="alert"></span></div>`
+}
+async function flowNativeSources() {
+  const button=$('[data-action=flowNativeSources]'), source=$('#fn-source'), error=$('#fn-error')
+  if (!dlg.open || !button || button.disabled || prefs.flowOffline) return
+  button.disabled=source.disabled=true
+  $('#fn-authorise').checked=false
+  source.innerHTML='<option value="">Choose a source</option>'
+  error.textContent=''
+  try {
+    const rows=await api().flow_native_sources()
+    if (!dlg.open || source!==$('#fn-source')) return
+    if (!rows.length) {
+      error.textContent='No eligible local IPv4 addresses. Check your connection and reload sources.'
+      return
+    }
+    for (const row of rows) source.add(new Option(row.interface+' · '+row.address,row.address))
+    if (rows.length===1) source.value=rows[0].address
+    source.disabled=false
+  } catch {
+    error.textContent='Could not load sources. Check your connection and that PiNT Flow supports IP tests.'
+  } finally { button.disabled=false }
+}
+function flowNativeResult(record,rate) {
+  const status={completed:'Test completed',partial:'Partial result · confirmation incomplete',
+    cancelled:'Test stopped',failed:'Test failed'}
+  if (record?.schema!=='network.run/1' || record.source!=='live' || record.engine!=='PiNT Flow TCP/1' ||
+      !Object.hasOwn(status,record.outcome)) throw Error('Invalid IP test result.')
+  const receiver=direction=>{
+    const row=record.summaries.find(x=>x.direction===direction && x.role==='receiver' && !x.omitted)
+    return ipValue(row?.mbps,' Mbps')
+  }
+  const up=receiver('upload'), down=receiver('download')
+  if (record.outcome==='completed' && [up,down].includes('Unavailable')) throw Error('Missing receiver result.')
+  return `<p role="status"><b>${status[record.outcome]}</b></p>`+
+    facts([['Upload received',up],['Download received',down],['Cap per direction',rate+' Mbps'],['Planned per direction','2 s']])+
+    '<p>These receiver rates measure capped traffic. Maximum link speed is unknown.</p>'+
+    (record.outcome==='failed'?alertBox('Check the source, server address, IP test mode, port and server limits.'):'')
+}
+async function flowNativeStart() {
+  const source=$('#fn-source'), error=$('#fn-error')
+  if (!dlg.open || !source || prefs.flowOffline || working) return
+  const host=$('#fn-address').value.trim(), port=$('#fn-port').valueAsNumber, rate=$('#fn-rate').valueAsNumber
+  const authorised=$('#fn-authorise').checked, experimental=!!$('#fn-experimental')?.checked
+  if (source.disabled || !source.value) return error.textContent='Choose a local IPv4 address.'
+  const parts=host.split('.')
+  if (parts.length!==4 || parts.some(p=>!/^(0|[1-9]\d{0,2})$/.test(p) || Number(p)>255) ||
+      parts[0]==='127' || [...source.options].some(o=>o.value===host))
+    return error.textContent='Enter the other computer’s LAN IPv4 address.'
+  if (!Number.isInteger(port) || port<1 || port>65535 || port===5201 || !Number.isInteger(rate) || rate<1 || rate>100)
+    return error.textContent='Check the port and rate in More settings.'
+  if (!authorised || prefs.platform==='win32' && !experimental)
+    return error.textContent='Confirm authorisation'+(prefs.platform==='win32'?' and Windows opt-in':'')+'.'
+  if (refreshing) return error.textContent='Wait for the scan to finish.'
+  working=true
+  const address=source.value
+  let result
+  try {
+    modal('IP test',`<p id="fn-status" role="status">Testing ${esc(address)} to ${esc(host)} · TCP ${port} · ${rate} Mbps per direction</p>
+      <progress aria-label="Testing"></progress>`,btn('flowNativeStop','Stop'))
+    dlg.querySelector('[data-action=close]').disabled=true
+    const record=await api().flow_native_run(address,host,port,rate,authorised,experimental)
+    result=`<small>${esc(address)} to ${esc(host)} · TCP ${port}</small>`+flowNativeResult(record,rate)
+  } catch {
+    result=alertBox('No confirmed result. Check the source, server address, IP test mode, port and rate.')
+  } finally { working=false }
+  modal('IP test',result,btn('close','Done')+btn('flowServer','New test','right','primary'))
+}
+async function flowNativeStop() {
+  const button=$('[data-action=flowNativeStop]'), status=$('#fn-status')
+  if (!working || !button || button.disabled) return
+  button.disabled=true
+  status.textContent='Stopping test…'
+  try { await api().flow_native_stop() }
+  catch {
+    status.textContent='Could not confirm Stop. Wait for the test to finish or try again.'
+    button.disabled=false
+  }
+}
+// A single loaded station makes the first port unambiguous.
 function flowServerForm() {
-  return `<p>On the other PC, open PiNT Flow → Server. Bind to its LAN IPv4 address and choose <b>Start server</b>.
+  return `<p>On the other PC, open PiNT Flow → Server. Choose <b>iPerf3</b>, select its LAN IPv4 address, choose Timed and select <b>Start server</b>.
     Enter that address here. 127.0.0.1 points back to this laptop.</p>
     <div class="lab-grid">
       <label>Server IPv4<input id="fs-address" type="text" required maxlength="15" autocomplete="off" placeholder="192.168.1.20"></label>
@@ -357,13 +466,14 @@ async function flowAction(cmd,arg) {
   const e=labExperiment(),run=flowSelected(e)
   if (cmd.startsWith('flowControl')) return flowControlAction(cmd,arg,e,run)
   switch (cmd) {
-    case 'flowServer': case 'flowServerSetup': case 'flowServerReview':
+    case 'flowServer': case 'flowServerStock': case 'flowServerSetup': case 'flowServerReview':
+    case 'flowNativeSources': case 'flowNativeStart':
       if (!desktop || prefs.training || isDemo() || e?.simulated || page!=='lab') return
+      if (cmd==='flowNativeSources') return flowNativeSources()
+      if (cmd==='flowNativeStart') return flowNativeStart()
       if (cmd==='flowServerReview') return prefs.iperfBundled && flowServerSetup(true)
       if (cmd==='flowServerSetup') return flowServerSetup(false)
-      modal('Test a PiNT Flow server','<div class="lab flow-card">'+flowServerForm()+'</div>','',true)
-      $('#fs-address').focus()
-      return
+      return flowServerDialog(cmd==='flowServerStock')
     case 'flowTraining': {
       const plan=flowTraining()
       labAdd(plan,'flow')
@@ -410,6 +520,13 @@ async function flowAction(cmd,arg) {
       return
   }
 }
+document.addEventListener('input',event=>{
+  const id=event.target.id
+  if (!['fn-source','fn-address','fn-port','fn-rate'].includes(id)) return
+  $('#fn-authorise').checked=false
+  $('#fn-error').textContent=''
+  $('#fn-settings').textContent=($('#fn-port').value||'?')+' · '+($('#fn-rate').value||'?')+' Mbps per direction'
+})
 document.addEventListener('change',event=>{
   const {id,value}=event.target
   if (id==='flow-run' && !flowControlOpen()) {

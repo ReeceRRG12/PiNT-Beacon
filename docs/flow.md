@@ -1,11 +1,19 @@
 # PiNT Beacon v0.5.0 | PiNT Flow field guide
 
-[Download Beacon v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) for macOS or Windows. Both packages include iPerf3 3.22.2 for standard server tests. Offline import and optional managed sessions use the PiNT Flow v0.1.0 Beta 4 integration contract.
+[Download Beacon v0.5.0](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.0) for macOS or Windows. Both packages include iPerf3 3.22.2 for standard server tests and use the PiNT Flow v0.1.0 Beta 4 integration contract. The following IP test requires updated builds of both apps.
 
-## Test a PC running PiNT Flow Server
+## Native IP test
 
-1. On the PC, use Flow's built-in iPerf3 or, if required by your version, select a trusted executable in **Settings**. In **Server**, set **Bind address** to the PC's LAN IPv4 address. The default `127.0.0.1` only works on that PC. Select port 5201 or your authorised port. Choose **Timed** for repeats, then **Start server**. Allow enough time for the review and both tests. Restrict access to the intended test network.
-2. Open Beacon normally and choose **Lab**, or start with `--lab` to skip the initial scan. Under **Test a PiNT Flow server**, enter the same address and port. Check direction and planned band. On Windows, tick **Enable experimental Windows live test** before **Review test**. A standard server needs no pairing invitation or managed control port.
+1. On the PC open **Flow → Server → IP test**, choose the LAN interface and start the server.
+2. Open **Lab → Test a PiNT Flow server**. Enter the server IPv4 address and check the local interface. Confirm authorisation and select **Start test**.
+3. Read the two receiver rates in the dialogue. The default is TCP 5202 with up to 1 Mbps for two seconds each way. To change the cap, raise the server limit and choose a rate within it under **More settings**, up to 100 Mbps.
+
+Use a trusted network. The first connection consumes the test slot and IP mode does not verify peer identity. The cap limits traffic, so this test cannot establish maximum link speed. Source builds include the matching Flow wheel. Use a fresh environment if a different 0.4 build is already installed.
+
+## Optional iPerf3 test
+
+1. On the PC, select **iPerf3** explicitly in Flow 0.4. For older versions without a bundled helper, select a trusted executable in **Settings**. In **Server**, set **Bind address** to the PC's LAN IPv4 address. The default `127.0.0.1` only works on that PC. Select port 5201 or your authorised port. Choose **Timed** for repeats, then **Start server**. Allow enough time for the review and both tests. Restrict access to the intended test network.
+2. Open Beacon normally and choose **Lab**, or start with `--lab` to skip the initial scan. Under **Test a PiNT Flow server**, select **iPerf3** and enter the same address and port. Check direction and planned band. On Windows, tick **Enable experimental Windows live test** before **Review test**. A standard server needs no pairing invitation or managed control port.
 3. Choose **Review test** and save the workspace when prompted. The default is one TCP stream with 2 seconds of warm-up and 10 seconds measured. Check any duration and rate limits on the server. To change the settings, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the iPerf3 tab before review. Both packages use the built-in client unless you choose an override. When running from source on either platform, choose **Set up test** and follow the [external client instructions](iperf3.md#run-from-this-computer).
 4. Check the client interface, local address and route. Tick the authorisation box and choose **Start**. Inspect receiver Mbps, then **Repeat with new code** and change direction to test the return path. Restart an expired or one-test server first. Stop the server on the PC when finished. These standard results appear under **iPerf3** and stay separate from managed Flow groups.
 
@@ -52,6 +60,10 @@ Choose **Lab → New experiment** and one station per AP for the pilot. Record t
 4. Confirm the assignment and choose **Attach evidence**. Save, reopen and inspect both the timeline and **Compare**. Duplicate records make no change. Conflicting IDs require review. Keep the original intact and use a genuine new run ID for a repeat. Recovered results must match the same group and run IDs.
 
 For an offline practice import select `simulated-client-a.json` and `simulated-client-b.json` in `tests/fixtures/flow/`. Select a two-client shared scenario and map one client to each AP. Live plans receive a separate simulated copy. The sender-only example belongs to another group.
+
+For Flow 0.4, import [the native example](../tests/fixtures/flow-04-offline-example.json) on its own. In **Channel comparison**, choose **A alone** and map the client to AP A. The `PiNT Flow TCP/1` example has `simulated` as both source and outcome. Beacon shows **SIMULATED · completed** and keeps both directions in the simulated plan. Failed, partial and cancelled attempts remain outside comparisons. A simulation measures no network traffic. Keep private invitations out of all files.
+
+Importing native records starts no connection. For a new native test, select **IP test** on both ends. Choose **iPerf3** only for a stock test.
 
 ### Managed Flow Beta 4
 

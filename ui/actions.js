@@ -211,6 +211,7 @@ function newSurvey() {
 }
 async function perform(action, event) {
   const [cmd,arg] = action.split(':')
+  if (cmd==='flowNativeStop') return flowNativeStop()
   if (cmd==='cancel') {
     cancelled=true
     if (liveTools()) await api().cancel()
@@ -273,9 +274,9 @@ async function perform(action, event) {
     case 'new': {
       const name=$('#name').value.trim()
       if (!name) return $('#name').focus()
-      await api().reset_file(); useWorkspace(blank(name));break
+      await api().reset_file('live'); useWorkspace(blank(name));break
     }
-    case 'demo': if (desktop) await api().reset_file();useWorkspace(example());break
+    case 'demo': if (desktop) await api().reset_file('demo');useWorkspace(example());break
     case 'open': {
       const found=await api().open_file()
       if (found) useWorkspace(found,true)

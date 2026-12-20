@@ -5,10 +5,41 @@ const ui=vm.createContext({crypto:require('node:crypto').webcrypto,
 for (const name of ['core','lab_run','lab_plan','lab_compare','lab_io','lab_iperf','flow','flow_analysis','flow_training','flow_export'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),ui)
 const e=ui.flowTraining(),a=e.runs[0],series=ui.flowSeries(e)
+const native=JSON.parse(fs.readFileSync(__dirname+'/fixtures/flow-04-offline-example.json'))
+const live=ui.labNew(), imported=ui.flowStage([native],[live],live), copy=imported.plan
+assert.ok(imported.isolated && copy.simulated && !live.simulated)
+const single=copy.schedule.find(s=>s.scenarioId===copy.scenarios[0].id)
+const attempt=ui.flowAttempt(copy,single)
+attempt.status='recorded'
+attempt.flow.records=[{record:imported.rows[0],clientId:copy.clients[0].id}]
+copy.runs.push(attempt)
+assert.equal(live.runs.length,0)
 if (process.argv.includes('--workspace')) {
-  fs.writeFileSync(1,JSON.stringify({version:1,experiments:[e]}))
+  fs.writeFileSync(1,JSON.stringify({version:1,experiments:[e,copy]}))
   process.exit()
 }
+assert.equal(ui.flowStatus(native),'SIMULATED · completed')
+assert.ok(!ui.flowWarnings(native).some(w=>w.includes('outside comparisons')))
+const results=ui.flowAnalysis(attempt)
+assert.equal(results.length,2)
+for (const result of results) {
+  assert.equal(result.reason,'')
+  assert.equal(result.mbps,native.summaries.find(s=>s.direction===result.direction).mbps)
+}
+assert.equal(native.outcome,'simulated')
+assert.match(ui.flowCompare(copy),/SIMULATED/)
+assert.equal(ui.flowComplete({...native,source:'live'}),false)
+assert.equal(ui.flowComplete({...native,summaries:[]}),false)
+for (const outcome of ['partial','cancelled','failed']) {
+  const interrupted=ui.labCopy(attempt),record=interrupted.flow.records[0].record
+  record.outcome=outcome
+  assert.equal(ui.flowStatus(record),'SIMULATED · '+outcome)
+  assert.ok(ui.flowWarnings(record).some(w=>w.includes('outside comparisons')))
+  assert.ok(ui.flowAnalysis(interrupted).every(row=>row.mbps===null && row.reason.includes('Incomplete')))
+}
+const mismatched=ui.labCopy(attempt)
+mismatched.config.simulated=false
+assert.ok(ui.flowAnalysis(mismatched).every(row=>row.mbps===null && row.reason.includes('origin')))
 assert.equal(a.flow.records.length,4)
 assert.equal(series.pairs.length,1)
 assert.ok(Math.abs(series.pairs[0].penalty-15)<1e-8)
@@ -30,6 +61,9 @@ assert.throws(()=>ui.flowStage([{...files[0],notes:'change'}],[isolated],isolate
 assert.throws(()=>ui.flowStage([{...files[0],id:ui.labId()}],[isolated],isolated,r),/endpoint/)
 assert.throws(()=>ui.flowStage([{...files[0],group_id:ui.labId()},files[1]],[plan],plan),/one experiment/)
 assert.equal(ui.flowAnalysis(r)[0].mbps,170)
+const mixed=ui.labCopy(r)
+mixed.flow.records[0].record.engine=native.engine
+assert.match(ui.flowAnalysis(mixed)[0].reason,/individual client/)
 const newer={...files[1],group_id:ui.labId(),id:ui.labId()}
 const suggestion=ui.flowStage([newer],[isolated],isolated,r)
 assert.equal(suggestion.run,null)
