@@ -39,7 +39,7 @@ The board sends a snapshot whenever its USB output is free, and offers no comman
 
 Expect less when quality flags change often. With every flag forced to change on every snapshot, 16 MiB at 256 bins held 15 seconds. Beacon keeps every snapshot and gap, and never thins a recording to make it last.
 
-You can use another app or minimise Beacon while it records. On a Mac, Beacon asks macOS to keep it running at full speed until the capture ends. Windows was checked in a virtual machine on an Apple Silicon Mac, with a simulated board sending snapshots at the same rate. A physical Windows PC has not been tested.
+You can use another app or minimise Beacon while it records. On a Mac, Beacon asks macOS to keep it running at full speed until the capture ends. Windows was checked with the same board in a virtual machine on an Apple Silicon Mac. It received 8 to 15% fewer snapshots there, so recordings lasted a little longer. A physical Windows PC has not been tested.
 
 While you record, the waterfall holds about the last 1.3 seconds at these rates. Stop and choose **Replay last** to see [the whole recording at once](spectrum.md#controls-and-interpretation). Recordings from 0.7.2 and earlier still open, but those versions cannot open new USB recordings.
 
@@ -48,7 +48,7 @@ While you record, the waterfall holds about the last 1.3 seconds at these rates.
 - **No port or access denied.** Check the cable, OS device list, port access and pySerial dependency. Avoid probing unrelated ports.
 - **Busy or stale session.** Close other serial clients, wait five seconds, refresh the list and select the board again.
 - **Unexpected identity or missing profile.** Check the installed firmware and native USB interface against the pinned references. Save the error. Beacon rejects incompatible settings.
-- **Timeout, unplug or full reader queue.** Inspect History for complete observations before the interruption. Reconnect explicitly. A full queue means the computer fell about five seconds behind, so close other work before you repeat it. A recording size limit stops capture and a full history blocks new recordings. Review the limits under **Display settings** before repeating.
+- **Timeout, unplug or full reader queue.** Inspect History for complete observations before the interruption. Reconnect explicitly. A full queue means the computer fell about five seconds behind. A timeout can mean it stood still, because the board ends a capture itself if nothing reads it for three seconds. This happened twice in a virtual machine on an overloaded Mac. Close other work before you repeat it. A recording size limit stops capture and a full history blocks new recordings. Review the limits under **Display settings** before repeating.
 
 ## Board-arrival checks
 
