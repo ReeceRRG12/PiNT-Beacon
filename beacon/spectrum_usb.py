@@ -1,11 +1,15 @@
 """One explicitly selected ESP USB Serial/JTAG port, with a bounded reader."""
 from collections import deque
+from contextlib import contextmanager
 import secrets
 import sys
 import threading
 import time
 
 from . import spectrum_device as device, spectrum_protocol as protocol
+
+if sys.platform == "darwin":
+    from Foundation import NSActivityUserInitiatedAllowingIdleSystemSleep, NSProcessInfo
 
 
 def ports():
@@ -37,6 +41,21 @@ def open_port(path):
     except OSError as exc:
         port.close()
         raise RuntimeError("Cannot open this USB receiver. Check permissions, cable and other serial clients.") from exc
+
+
+@contextmanager
+def _awake():
+    """Stop macOS slowing Beacon down about 30 s after its window is covered."""
+    if sys.platform != "darwin":
+        yield
+        return
+    process = NSProcessInfo.processInfo()
+    activity = process.beginActivityWithOptions_reason_(
+        NSActivityUserInitiatedAllowingIdleSystemSleep, "USB spectrum capture")
+    try:
+        yield
+    finally:
+        process.endActivity_(activity)
 
 
 class Receiver:
@@ -107,6 +126,7 @@ class Receiver:
         with self._data:
             self._error = f"{self._error} {message}" if self._error else message
 
+    @_awake()
     def _receive(self):
         port, decoder = self._port, self._decoder
         deadline = time.monotonic() + self._timeout
@@ -127,7 +147,8 @@ class Receiver:
                     with self._data:
                         # Bound the queue even if the window is suspended. Refuse
                         # to discard old evidence and label the interrupted tail.
-                        capacity = min(4096, 1048576 // events[0]["config"]["bins"])
+                        # It holds about 5 s from a real board, for when the computer is busy.
+                        capacity = min(16384, 4194304 // events[0]["config"]["bins"])
                         if len(self._queue) + len(events) > capacity:
                             self._error = "Capture interrupted. Reader queue full. Tail samples lost."
                             self._cancel.set()
@@ -141,12 +162,14 @@ class Receiver:
         finally:
             port.close()
 
-    def _drain(self, final=False):
+    def _drain(self):
+        # Hand over everything waiting. A covered or minimised window reads only a few
+        # times a second, so a row limit on each read would let the queue fill.
         with self._data:
-            count = len(self._queue) if final else min(len(self._queue), 256)
-            return dict(events=[self._queue.popleft() for _ in range(count)],
-                        error=self._error, invalid=self._decoder.errors,
-                        ended=not self._worker.is_alive() and not self._queue)
+            events = list(self._queue)
+            self._queue.clear()
+            return dict(events=events, error=self._error, invalid=self._decoder.errors,
+                        ended=not self._worker.is_alive())
 
     def read(self, ticket):
         with self._control:
@@ -166,7 +189,7 @@ class Receiver:
                     self._worker.join(1)
                     if self._worker.is_alive():
                         raise RuntimeError("USB still closing. Wait before reconnecting.")
-                result = self._drain(True)
+                result = self._drain()
             else:
                 try:
                     device.release(self._port)

@@ -4,26 +4,71 @@ const SpectrumTrace=(S=>{
   const size=text=>new TextEncoder().encode(text).length
   const line=value=>JSON.stringify(value)+'\n'
   const check=S.requireValue
-  const MiB=1048576
+  const MiB=1048576, maxMiB=32, maxEvents=200000
   const mark=origin=>origin==='simulated'?S.training:'Recorded · Physical USB'
   const end=e=>Math.round((e.t+e.dt)*1e9)/1e9
   const finite=(k,v)=>{
     if (typeof v==='number') check(Number.isFinite(v))
     return v
   }
+  // Version 2 is for USB snapshots, over a thousand a second. A row is the version 1 row
+  // without what the header already says, or any field below that matches the last row of
+  // its type. Power is the receiver's own 0.5 dB codes. Every value and gap is kept.
+  const repeats={frame:['fftCount','wireFlags','gainMetadata','dropCount','discontinuity','flags'],gap:['flags','reason']}
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+  // 0.5 dB per code relative to the quantiser ceiling. Code 0 is a floor.
+  const levels=power=>{
+    const codes=atob(power), values=[]
+    for (let i=0;i<codes.length;i++) values.push((codes.charCodeAt(i)-255)/2)
+    return values
+  }
+  // Refuse anything that restore could not give back exactly, before noting what to repeat.
+  function compact(e,h,last) {
+    const {type,seq,t,dt,wireSeq}=e, {rate}=h.config, row={type,seq,t,dt}
+    check(same(e.config,h.config),'Receiver settings changed during the recording.')
+    check(repeats[type].every(key=>e[key]!==undefined),'Incomplete receiver sample.')
+    if (type==='frame') {
+      check(Number.isInteger(wireSeq) && e.sampleIndex===Math.round(t*rate) && e.sampleSpan===Math.round(dt*rate),
+        'Unexpected receiver timing.')
+      Object.assign(row,{wireSeq,power:btoa(String.fromCharCode(...e.values.map(level=>{
+        const code=2*level+255
+        check(Number.isInteger(code) && code>=0 && code<=255,'Level outside the receiver scale.')
+        return code
+      })))})
+    }
+    for (const key of repeats[type]) if (!same(e[key],last[type][key])) row[key]=last[type][key]=e[key]
+    return row
+  }
+  function restore(row,h,last) {
+    const {type,seq,t,dt,wireSeq,power}=row, {rate,bins}=h.config
+    check(Object.hasOwn(repeats,type) && !['origin','receiver','config','values'].some(key=>key in row),'Invalid spectrum row.')
+    for (const key of repeats[type]) if (key in row) last[type][key]=row[key]
+    const {flags,reason,fftCount,wireFlags,gainMetadata,dropCount,discontinuity}=last[type]
+    const e={type,origin:h.origin,receiver:h.receiver,seq,t,dt,config:h.config,flags}
+    if (type==='gap') return {...e,reason}
+    check([wireSeq,fftCount,wireFlags,gainMetadata,dropCount].every(n=>Number.isSafeInteger(n) && n>=0)
+      && typeof discontinuity==='boolean' && typeof power==='string' && power.length===4*Math.ceil(bins/3)
+      && /^[A-Za-z0-9+/]+={0,2}$/.test(power),'Invalid spectrum row.')
+    return {...e,wireSeq,sampleIndex:Math.round(t*rate),sampleSpan:Math.round(dt*rate),
+      fftCount,wireFlags,gainMetadata,dropCount,discontinuity,
+      // Decoded on each read. Holding every level would add hundreds of megabytes.
+      get values() {return levels(power)}}
+  }
   function header(source,id,startedAt,lab=null,details={}) {
-    return {format:'beacon-spectrum',version:1,id,origin:source.origin,receiver:source.receiver,
+    return {format:'beacon-spectrum',version:source.origin==='physical'?2:1,id,origin:source.origin,receiver:source.receiver,
       startedAt,config:source instanceof S.Simulator?source.read(0).config:source.config,timing:'monotonic seconds',generator:source.generator||null,
       annotations:(source.scene?.cues||[]).map(([t,text])=>({origin:source.origin,t,text})),lab,details}
   }
   function validateHeader(h) {
-    check(h?.format==='beacon-spectrum' && h.version===1,'Unsupported spectrum trace format or version.')
+    check(h?.format==='beacon-spectrum' && [1,2].includes(h.version),'Unsupported spectrum trace format or version.')
     check(['physical','simulated'].includes(h.origin) && typeof h.receiver==='string'
       && typeof h.startedAt==='string' && h.startedAt.endsWith('Z') && Number.isFinite(Date.parse(h.startedAt))
       && typeof h.id==='string' && /^[a-f0-9-]{36}$/i.test(h.id) && h.timing==='monotonic seconds'
       && (h.origin==='physical'?h.generator===null:typeof h.generator?.id==='string' && Number.isInteger(h.generator.seed))
       && Array.isArray(h.annotations) && h.annotations.every(a=>a.origin===h.origin && Number.isFinite(a.t)
-        && a.t>=0 && typeof a.text==='string') && (!h.lab || h.lab.origin===h.origin),'Invalid trace metadata.')
+        && a.t>=0 && typeof a.text==='string') && (!h.lab || h.lab.origin===h.origin)
+      && (h.version===1 || h.origin==='physical' && Number.isInteger(h.config?.rate) && h.config.rate>0
+        && h.config.units==='dB relative'),'Invalid trace metadata.')
     S.validateConfig(h.config)
     return h
   }
@@ -33,21 +78,24 @@ const SpectrumTrace=(S=>{
       this.meta=validateHeader(meta)
       this.head=line(meta)
       this.bytes=size(this.head)
-      check(Number.isInteger(limit) && limit>=1 && limit<=16 && this.bytes<limit*MiB-1024,'Invalid trace size limit.')
+      check(Number.isInteger(limit) && limit>=1 && limit<=maxMiB && this.bytes<limit*MiB-1024,'Invalid trace size limit.')
       this.limit=limit*MiB
       this.append=append
       this.pending=''
+      this.waiting=false
       this.queue=Promise.resolve()
       this.last=null
+      this.repeated={frame:{},gap:{}}
       this.count=0
+      this.flushed=0
     }
     write(e) {
       if (this.status) return false
       if (this.error) throw this.error
       S.validate(e,this.last)
       check(e.origin===this.meta.origin && e.receiver===this.meta.receiver && (this.last || e.t===0))
-      const text=line(e), bytes=size(text)
-      if (this.bytes+bytes>this.limit-1024 || this.count>=100000) {
+      const text=line(this.meta.version===2?compact(e,this.meta,this.repeated):e), bytes=size(text)
+      if (this.bytes+bytes>this.limit-1024 || this.count>=maxEvents) {
         this.finish('limit')
         return false
       }
@@ -55,13 +103,21 @@ const SpectrumTrace=(S=>{
       this.pending+=text
       this.last=e
       this.count++
-      if (this.pending.length>=65536 || this.count%10===0 || this.count===1) this.flush()
+      // USB rows wait up to about 0.1 s, or the bridge would see hundreds of calls a second.
+      if (this.pending.length>=65536 || this.count===1 || this.count%10===0 && e.t-this.flushed>=.1) {
+        this.flush()
+        this.flushed=e.t
+      }
       return true
     }
+    // One write at a time. If the computer is busy, the next takes everything that has built up.
     flush() {
-      const chunk=this.pending
-      this.pending=''
-      if (chunk) this.queue=this.queue.then(()=>{
+      if (this.waiting) return
+      this.waiting=true
+      this.queue=this.queue.then(()=>{
+        const chunk=this.pending
+        this.pending=''
+        this.waiting=false
         if (!this.error) return this.append(chunk)
       }).catch(e=>{this.error=e})
     }
@@ -77,7 +133,7 @@ const SpectrumTrace=(S=>{
 
   class Replay extends S.Source {
     constructor(text) {
-      check(typeof text==='string' && text.length<=16*MiB && size(text)<=16*MiB,'Choose a trace up to 16 MiB.')
+      check(typeof text==='string' && text.length<=maxMiB*MiB && size(text)<=maxMiB*MiB,'Choose a trace up to '+maxMiB+' MiB.')
       const read=s=>{
         check(s.length<=131072,'Oversized spectrum row.')
         return JSON.parse(s,finite)
@@ -90,11 +146,12 @@ const SpectrumTrace=(S=>{
       this.config=h.config
       this.records=[]
       this.result='interrupted'
+      const repeated={frame:{},gap:{}}
       let last=null
       for (let start=split+1;start<text.length;) {
         const at=text.indexOf('\n',start)
         if (at<0) break // Interrupted final write. Only complete rows are evidence.
-        const e=read(text.slice(start,at))
+        let e=read(text.slice(start,at))
         start=at+1
         if (e.type==='end') {
           check(start===text.length && last && e.origin===h.origin && e.duration===end(last)
@@ -103,15 +160,20 @@ const SpectrumTrace=(S=>{
           this.reason=typeof e.reason==='string'?e.reason:''
           break
         }
-        check(this.records.length<100000 && e.origin===h.origin && e.receiver===h.receiver &&
+        if (h.version===2) e=restore(e,h,repeated)
+        check(this.records.length<maxEvents && e.origin===h.origin && e.receiver===h.receiver &&
           (last || e.t===0 && S.compatible(h.config,e.config)),'Mixed origins, invalid time or incompatible trace.')
-        last=S.validate(e,last)
-        this.records.push(last)
+        last=S.validate(h.version===2?{...e}:e,last)
+        this.records.push(e)
       }
       check(last,'No complete samples in this recording.')
       this.duration=end(last)
     }
-    read(i) {return this.records[i]}
+    // Playback and the waterfall use the same levels many times, so give them a copy that holds them.
+    read(i) {
+      const e=this.records[i]
+      return e && this.meta.version===2?{...e}:e
+    }
   }
   function summary(trace) {
     let highest=-Infinity, frequency, t, missing=0, frames=0
@@ -173,6 +235,6 @@ const SpectrumTrace=(S=>{
       ${rows.map(r=>`<tr><td>${r.t} to ${r.end}</td><td>${r.c.channel} · ${r.c.centre} / ${r.c.span}</td><td>${r.c.gainMode==='AGC'?'AGC':r.c.gain}</td>
         <td>${r.peak===-Infinity?'No sample':r.peak.toFixed(2)+' '+r.c.units}</td></tr>`).join('')}</tbody></table></html>`
   }
-  return {header,Writer,Replay,summary,compare,output,mark}
+  return {header,Writer,Replay,summary,compare,output,mark,maxMiB,levels}
 })(typeof module!=='undefined'?require('./spectrum.js'):Spectrum)
 if (typeof module!=='undefined') module.exports=SpectrumTrace

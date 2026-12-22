@@ -61,7 +61,7 @@ class FloodCable(Cable):
                 raise OSError("Unplugged during stop")
         n = super().write(data)
         if data.startswith(b"SPEC "):
-            for i in range(514):
+            for i in range(2050):
                 self.pending.extend(packet(i, i * 32768, bins=1024, span=4096))
         return n
 
@@ -158,8 +158,8 @@ class Transport(unittest.TestCase):
                 self.usb.start(ticket, 36, 1024, -1)
                 self.assertTrue(self.port.finished.wait(5))
                 first = self.usb.read(ticket)
-                self.assertEqual(len(first["events"]), 256)
-                self.assertFalse(first["ended"])
+                # A late reader gets everything still held, in one read.
+                self.assertEqual(len(first["events"]), 4095)
                 result = self.usb.stop(ticket)
                 self.assertTrue(result["ended"])
                 self.assertIn("queue full", result["error"])
@@ -170,16 +170,28 @@ class Transport(unittest.TestCase):
                     self.assertNotIn("RELEASE", self.port.commands)
                 else:
                     self.assertEqual(self.port.commands[-1], "RELEASE")
-                # 512 frames and 511 gaps fit. The next gap/frame pair would
-                # exceed the 1,024-event budget, so neither half is retained.
+                # 2,048 frames and 2,047 gaps fit. The next gap/frame pair would
+                # exceed the 4,096-event budget, so neither half is retained.
                 events = first["events"] + result["events"]
-                self.assertEqual([e["seq"] for e in events], list(range(1023)))
-                self.assertEqual([e["wireSeq"] for e in events[::2]], list(range(512)))
+                self.assertEqual([e["seq"] for e in events], list(range(4095)))
+                self.assertEqual([e["wireSeq"] for e in events[::2]], list(range(2048)))
                 self.assertTrue(all(e["type"] == "gap" for e in events[1::2]))
                 self.assertTrue(all(e["origin"] == "physical" and e["receiver"] == "C5-fixture-a"
                                     for e in events))
                 with self.assertRaises(ValueError):
                     self.usb.read(ticket)
+
+    @unittest.skipUnless(sys.platform == "darwin", "App Nap is a macOS feature")
+    def test_capture_asks_macos_to_stay_awake_and_always_lets_go(self):
+        for port in (Cable(), Cable("unplug"), FloodCable(True)):
+            with self.subTest(port=port.mode), patch("beacon.spectrum_usb.NSProcessInfo") as info:
+                process, self.port = info.processInfo.return_value, port
+                ticket = self.connect()["ticket"]
+                process.beginActivityWithOptions_reason_.assert_not_called()
+                self.usb.start(ticket, 36, 1024, -1)
+                self.usb.stop(ticket)
+                process.beginActivityWithOptions_reason_.assert_called_once()
+                process.endActivity_.assert_called_once_with(process.beginActivityWithOptions_reason_.return_value)
 
     def test_opening_never_resets_the_chip(self):
         # DTR low with RTS high is the reset. SYNC is then lost while it boots.

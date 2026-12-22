@@ -110,7 +110,7 @@ const SpectrumUSB=(()=>{
         const now=performance.now()
         if (now-lastPaint>=90) {refresh();lastPaint=now}
         if (batch.error || batch.ended || SpectrumFiles.update()) return finish()
-        current.timer=setTimeout(poll,batch.events.length>=256?0:24)
+        poll() // usb_read sets the pace. Windows runs a minimised page's timers about once a second.
       } catch(e) {current.error=e.message;finish()}
     }
     poll()
@@ -119,7 +119,8 @@ const SpectrumUSB=(()=>{
     const source=current.source
     current.error=batch.error||current.error
     source.invalid=batch.invalid
-    for (const e of batch.events) {
+    for (const {power,...e} of batch.events) {
+      if (e.type==='frame') e.values=SpectrumTrace.levels(power)
       source.emit(e,current.token)
       source.duration=e.t+e.dt
     }
@@ -128,7 +129,6 @@ const SpectrumUSB=(()=>{
     const current=session
     current.stopping=true
     current.stopTime=(performance.now()-current.origin)/1000
-    clearTimeout(current.timer)
     try {
       await running?.catch(()=>{})
       consume(current,await api().usb_stop(current.ticket))

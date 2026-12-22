@@ -1,6 +1,6 @@
 // Journal writes are serialised and bounded independently of paint cadence.
 const SpectrumFiles=(()=>{
-  let writer, recent, owner, limit=8, retention=30, rows=[], locked=false
+  let writer, recent, owner, limit=16, retention=30, rows=[], locked=false
   const button=(key,label,cls='',attrs='')=>btn('rf:'+key,label,'',cls,attrs)
   const active=()=>!!writer
   function toolbar(source,replay,blind) {
@@ -13,7 +13,7 @@ const SpectrumFiles=(()=>{
       </div>`
   }
   function limits() {
-    return !desktop?'':`<label>Recording (MiB)<input id="rf-limit" type="number" min="1" max="16" required value="${limit}"></label>
+    return !desktop?'':`<label>Recording (MiB)<input id="rf-limit" type="number" min="1" max="${SpectrumTrace.maxMiB}" required value="${limit}"></label>
       <label>History limit<input id="rf-retain" type="number" min="1" max="100" required value="${retention}"></label>
       <p>At the size limit recording stops. A full history blocks new recordings. Existing files stay in place.</p>`
   }

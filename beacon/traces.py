@@ -8,7 +8,7 @@ import threading
 from . import preferences, workspace
 
 _MIB = 1024 * 1024
-_MAX = 16 * _MIB
+_MAX = 32 * _MIB
 _LINE = 128 * 1024
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 _STATUS = ("complete", "stopped", "interrupted", "limit")
@@ -41,7 +41,7 @@ def _line(data, limit=_LINE):
 def _header(data):
     header = _line(data, _MIB)
     _check(header.get("format") == "beacon-spectrum")
-    if type(header.get("version")) is not int or header["version"] != 1:
+    if type(header.get("version")) is not int or header["version"] not in (1, 2):
         raise _Unsupported("Unsupported spectrum version.")
     _identifier(header.get("id"))
     _check(header.get("origin") in ("simulated", "physical"))
@@ -49,6 +49,9 @@ def _header(data):
     _check(isinstance(header.get("startedAt"), str) and len(header["startedAt"]) <= 40)
     _check(datetime.fromisoformat(header["startedAt"].replace("Z", "+00:00")).utcoffset() == timedelta(0))
     _check(isinstance(header.get("config"), dict) and type(header["config"].get("channel")) is int)
+    if header["version"] == 2:  # Compact USB rows. The header gives the origin and settings for all of them.
+        rate = header["config"].get("rate")
+        _check(header["origin"] == "physical" and type(rate) is int and rate > 0)
     lab = header.get("lab")
     _check(lab is None or isinstance(lab, dict) and isinstance(lab.get("runId"), str)
            and len(lab["runId"]) <= 128)
@@ -72,7 +75,7 @@ def _duration(item):
 def _size(path):
     _check(not path.is_symlink() and path.is_file(), "Missing or unavailable spectrum recording.")
     size = path.stat().st_size
-    _check(size <= _MAX, "Spectrum recording exceeds 16 MiB.")
+    _check(size <= _MAX, "Spectrum recording exceeds 32 MiB.")
     return size
 
 
@@ -82,7 +85,7 @@ def read_file(path):
     _size(path)
     with path.open("rb") as stream:
         data = stream.read(_MAX + 1)
-    _check(len(data) <= _MAX, "Spectrum recording exceeds 16 MiB.")
+    _check(len(data) <= _MAX, "Spectrum recording exceeds 32 MiB.")
     data = data[:data.rfind(b"\n")+1]
     _check(data, "Incomplete spectrum header.")
     _header(data[:data.find(b"\n")])
@@ -137,7 +140,7 @@ class Store:
                 yield path
 
     def begin(self, header, limitMiB, retention):
-        _check(type(limitMiB) is int and 1 <= limitMiB <= 16, "Choose a size from 1 to 16 MiB.")
+        _check(type(limitMiB) is int and 1 <= limitMiB <= 32, "Choose a size from 1 to 32 MiB.")
         _check(type(retention) is int and 1 <= retention <= 100, "Choose a history limit from 1 to 100.")
         _check(isinstance(header, str) and len(header) <= _MIB and header.endswith("\n"))
         data = header.encode("utf-8")
@@ -149,14 +152,14 @@ class Store:
                 _check(count < retention, f"History limit reached. Raise the limit or move recordings out of {self.root}.")
             with path.open("xb") as stream:
                 stream.write(data)
-            self._active = (meta["id"], len(data), limitMiB * _MIB, meta["origin"])
+            self._active = (meta["id"], len(data), limitMiB * _MIB, meta["origin"], meta["version"])
         return meta["id"]
 
     def append(self, id, lines):
         path = self._path(id)
         with self._lock:
             _check(self._active and self._active[0] == id, "Recording is no longer active.")
-            _, size, limit, origin = self._active
+            _, size, limit, origin, version = self._active
             _check(isinstance(lines, str) and lines.endswith("\n"), "Expected complete spectrum records.")
             _check(len(lines) <= limit - size, "Recording size limit reached.")
             data = lines.encode("utf-8")
@@ -166,7 +169,7 @@ class Store:
             while start < len(data):
                 stop = data.index(b"\n", start) + 1
                 item = _line(data[start:stop])
-                _check(not finished and item.get("origin") == origin)
+                _check(not finished and item.get("origin", origin if version == 2 else None) == origin)
                 _duration(item)
                 finished = item["type"] == "end"
                 start = stop
@@ -175,7 +178,7 @@ class Store:
                 _check(stream.seek(0, 2) == size, "Recording changed outside Beacon.")
                 stream.write(data)
             size += len(data)
-            self._active = None if finished else (id, size, limit, origin)
+            self._active = None if finished else (id, size, limit, origin, version)
             return size
 
     def save(self, id, path):

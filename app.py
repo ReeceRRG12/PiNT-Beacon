@@ -283,6 +283,7 @@ class Desktop:
 
     def usb_read(self, ticket):
         self._require_live()
+        time.sleep(.024)  # The page asks again as soon as it has used this batch.
         return self._usb.read(ticket)
 
     def usb_stop(self, ticket):

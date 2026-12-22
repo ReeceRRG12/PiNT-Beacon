@@ -14,6 +14,7 @@ import webview
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
+from test_spectrum_protocol import packet
 from test_spectrum_usb import Cable
 
 
@@ -31,6 +32,25 @@ class Offline(app.Desktop):
 
     scan = connection = permission = check_updates = iperf_run = iperf_review = speed = forbidden
     settings = download = speed_review = flow_control = forbidden
+
+
+class PacedCable(Cable):
+    """Frames fall due by the clock at the rate one board sent them at 256 bins."""
+    sent = 0
+
+    def write(self, data):
+        if data.startswith(b'SPEC '):
+            self.start = time.monotonic()
+        return super().write(data)
+
+    @property
+    def in_waiting(self):
+        if self.streaming and not self.pending:
+            due = int((time.monotonic() - self.start) * 1612)
+            while self.sent < due and len(self.pending) < 16384:
+                self.pending.extend(packet(self.sent, self.sent * 12406, span=256, count=1))
+                self.sent += 1
+        return len(self.pending)
 
 
 class TornWrite(app.traces.Store):
@@ -131,16 +151,20 @@ def exercise(window, backend, failures):
             check("page==='lab' && !interval")
             click('page:spectrum')
             check("page==='spectrum' && !!$('#rf-summary')?.textContent")
+
+            def start(enumerations):
+                click('rf:usb')
+                check("!!$('[data-action*=usbList]') && !SpectrumFiles.locked")
+                assert backend.enumerations == enumerations
+                click('rf:usbList')
+                check("!!$('#usb-port') && !SpectrumFiles.locked")
+                js("$('#usb-port').selectedIndex=1")
+                click('rf:usbConnect')
+                check("!!$('#usb-gain') && !SpectrumFiles.locked")
+                click('rf:usbStart')
+
             assert not backend.enumerations
-            click('rf:usb')
-            check("!!$('[data-action*=usbList]') && !SpectrumFiles.locked")
-            assert not backend.enumerations
-            click('rf:usbList')
-            check("!!$('#usb-port') && !SpectrumFiles.locked")
-            js("$('#usb-port').selectedIndex=1")
-            click('rf:usbConnect')
-            check("!!$('#usb-gain') && !SpectrumFiles.locked")
-            click('rf:usbStart')
+            start(0)
             check("SpectrumUSB.active && RF.player?.analyser.current?.seq===2 && !$('#rf-seek')", 30)
             check("$('#rf-origin').textContent.includes('Physical')")
             click('rf:stop')
@@ -150,10 +174,51 @@ def exercise(window, backend, failures):
             check("$('#rf-origin').textContent.includes('Recorded') && !$('#rf-origin').textContent.includes('SIMULATED')")
             check("RF.player.source.records.length===3 && RF.player.source.records[1].type==='gap'")
             assert backend.fixture.closed
+            check("RF.player.source.meta.version===2 && $('#rf-limit').max==='32' && $('#rf-limit').value==='16'")
+            # A recording made by 0.7.2 and the same samples in compact rows must look the same.
+            target, pictures = backend._traces.root.parent / 'fixture.spectrum', []
+            old = (Path(__file__).parent / 'fixtures' / 'spectrum' / 'usb-0.7.2.jsonl').read_text(encoding='utf-8')
+            for version, text in ((1, lambda: old), (2, lambda: js('window.compactText'))):
+                target.write_text(text(), encoding='utf-8')
+                js("RF.action('open')")
+                check(f"RF.player.source.meta?.version==={version} && RF.player.source.records.length===10 && !SpectrumFiles.locked")
+                check("!RF.player.playing && RF.player.elapsed===0 && !SpectrumFiles.active()")
+                check("$('#rf-origin').textContent==='Recorded · Physical USB'")
+                seek('RF.player.source.duration')
+                check("$('#rf-summary').textContent.includes('Partial coverage') && $('#rf-status').textContent.includes('Stream resynchronised')")
+                pictures.append(js("[$('#rf-plot').toDataURL(),$('#rf-summary').textContent,$('.rf-lesson').innerText]"))
+                if version == 1:
+                    js('''(()=>{const s=RF.player.source;let rows=''
+                      const w=new SpectrumTrace.Writer({...s.meta,version:2},1,text=>{rows+=text})
+                      s.records.forEach(e=>w.write(e))
+                      w.finish(s.result,s.reason).then(()=>{window.compactText=w.head+rows})})()''')
+                    check('!!window.compactText')
+            assert pictures[0] == pictures[1] and len(pictures[0][0]) > 10000
+            # Windows runs a minimised page's timers about once a second, so reading must not wait for one.
+            backend.fixture = PacedCable('paced')
+            reads, read = [], backend._usb.read
+            backend._usb.read = lambda ticket: reads.append(time.monotonic()) or read(ticket)
+            full = '--full' in sys.argv
+            if full:  # This window is hidden, so the system really does slow it down.
+                field('#rf-limit', 32)
+            else:
+                js('''(()=>{const set=window.setTimeout;window.setTimeout=(run,ms=0,...args)=>set(run,ms+3000,...args)})()''')
+            start(backend.enumerations)
+            check('SpectrumUSB.active')
+            if full:
+                assert js('document.hidden')
+                time.sleep(40)  # Polling the page could keep it awake.
+                check('!SpectrumUSB.active', 30)
+            check('!SpectrumUSB.active || RF.player.source.duration>4', 30)
+            js('''$('[data-action="rf:stop"]')?.click()''')
+            check("!SpectrumUSB.active && !SpectrumFiles.locked")
+            row = backend._traces.history()[0]
+            assert row['status'] == ('limit' if full else 'stopped') and row['duration'] > (40 if full else 4), row
+            assert max(b - a for a, b in zip(reads, reads[1:])) < 2, 'Reading waited for a page timer'
             click('rf:reference')
             check("RF.player.source.origin==='simulated' && !$('#rf-loop').checked")
             assert not backend.calls
-            print('Normal Lab launch and USB fixture workflow passed.')
+            print('Normal Lab launch and USB fixture workflow passed.', f"Recorded {row['duration']:.1f} s in a hidden window.")
             return
         check("page==='spectrum' && interval===0 && !!$('#rf-summary')?.textContent")
         check("$('#rf-origin').innerText==='SIMULATED • TRAINING'")

@@ -1,6 +1,7 @@
 """Constructed byte fixtures from ESPARGOS docs/spectrum.md at
 3ab3b65bb62f2d9427ee33c2c3b627427e729294. No physical captures or firmware code.
 """
+import base64
 import binascii
 import json
 from pathlib import Path
@@ -25,6 +26,10 @@ def packet(seq=0, start=0, bins=256, span=1024, flags=8, drops=0,
         body[offset:offset+size] = value.to_bytes(size, "little")
     body.extend(bytes([20] * bins) if power is None else power)
     return bytes(body) + binascii.crc32(body).to_bytes(4, "little")
+
+
+def levels(row):
+    return [(code - 255) / 2 for code in base64.b64decode(row["power"], validate=True)]
 
 
 class ProtocolTests(unittest.TestCase):
@@ -52,7 +57,7 @@ class ProtocolTests(unittest.TestCase):
         for i, freq, level in [(0, 2427, -127.5), (96, 2434.5, -55), (128, 2437, -92.5),
                                (160, 2439.5, -40)]:
             self.assertEqual(c["first"]+i*c["spacing"], freq)
-            self.assertEqual(row["values"][i], level)
+            self.assertEqual(levels(row)[i], level)
 
     def test_negotiated_profile_and_independent_receiver(self):
         for bins in (256, 512, 1024, 2048):
@@ -61,7 +66,7 @@ class ProtocolTests(unittest.TestCase):
             src = packet(bins=bins, span=4096, count=4096//bins)
             other = Decoder("fixture-b", config)
             parts = [row for byte in src for row in other.feed(bytes([byte]))]
-            self.assertEqual((parts[0]["receiver"], len(parts[0]["values"])), ("fixture-b", bins))
+            self.assertEqual((parts[0]["receiver"], len(levels(parts[0]))), ("fixture-b", bins))
         for bad in [(0, 256, -1), (6, 128, 0), (6, 256, -2), (6, 256, float("nan")),
                     (True, 256, 0), (200, 256, 1)]:
             with self.assertRaises(ValueError):
@@ -90,7 +95,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual([r["type"] for r in rows], ["frame", "frame", "gap", "frame"])
         self.assertEqual([r["seq"] for r in rows], list(range(4)))
         self.assertEqual((rows[2]["t"], rows[2]["dt"]), (.0001024, 1))
-        self.assertNotIn("values", rows[2])
+        self.assertNotIn("power", rows[2])
         self.assertIn("Missing 1 wire frames", rows[3]["flags"])
 
     def test_incompatible_capture_does_not_establish_sample_clock(self):
@@ -122,7 +127,8 @@ class ProtocolTests(unittest.TestCase):
         script = """
           const assert=require('node:assert/strict')
           const S=require('./ui/spectrum.js'),T=require('./ui/spectrum_trace.js')
-          const events=JSON.parse(require('node:fs').readFileSync(0,'utf8'))
+          const events=JSON.parse(require('node:fs').readFileSync(0,'utf8')).map(({power,...e})=>
+            power?{...e,values:T.levels(power)}:e)
           const analyser=new S.Analyser()
           const h=T.header(events[0],'c4602305-64cd-4b52-8623-105cfefd1243','2026-12-19T00:00:00Z')
           let data=''

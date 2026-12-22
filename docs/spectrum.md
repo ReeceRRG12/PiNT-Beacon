@@ -41,11 +41,16 @@ WLAN-001 has independent scripted RF and client fixtures. A alone, B idle, share
 
 **Record** starts a new journal. **Stop recording** retains the observed portion. Recording disables seeking and looping. **History** lists local originals and lets you replay or save copies. **Compare** requires the same origin, units, fixed tuning, gain and layout. The comparison summarises measured peaks and missing durations.
 
-The desktop writes unencrypted `.spectrum` files under `~/Library/Application Support/PiNT Beacon/Spectrum` or `%LOCALAPPDATA%\PiNT Beacon\Spectrum`. Display settings include session limits. Defaults are 8 MiB and 30 recordings, adjustable to 1–16 MiB and 1–100 recordings. Each file also has a 100,000-event ceiling. At the limit capture ends, saving space for the footer. If History fills, move files to a separate archive or raise its count. Nothing is automatically pruned.
+The desktop writes unencrypted `.spectrum` files under `~/Library/Application Support/PiNT Beacon/Spectrum` or `%LOCALAPPDATA%\PiNT Beacon\Spectrum`. Display settings include session limits. Defaults are 16 MiB and 30 recordings, adjustable to 1–32 MiB and 1–100 recordings. Each file also has a 200,000-event ceiling. At the limit capture ends, saving space for the footer. See [how long a USB recording lasts](spectrum-hardware.md#recording-length). If History fills, move files to a separate archive or raise its count. Nothing is automatically pruned.
 
 **Link workspace** stores an optional index of local recording IDs in the current `.beacon` document. Only demo workspaces accept training links. Use the folder menu to load a demo first. Physical evidence belongs to live workspaces. Copies moved to another computer need **Open**. Missing files and unknown indexes leave survey readings intact. A trace cannot open a device or start a test. Keep original files private. Exports hide receiver and run IDs by default. UTC times remain visible. Reports retain units, recording origin, settings and timing limitations.
 
-The version 1 journal contains a JSON header, one JSON object per frame or gap, and an end record. Each line is UTF-8 with a final newline. The header includes source identity, UTC start, settings, annotations and applicable Lab and generator metadata. Events carry sequence, monotonic offset and duration in seconds, origin, receiver, settings, quality flags and ascending power bins or a missing reason. Playback reads saved numbers directly. An interrupted write can recover complete lines up to the last flush. The unfinished tail can be lost. Unsupported formats and invalid complete rows are rejected. This format records provenance but does not authenticate a file's author.
+A recording is a journal containing a JSON header, one JSON object per frame or gap, and an end record. Each line is UTF-8 with a final newline. The header includes source identity, UTC start, settings, annotations and applicable Lab and generator metadata. Playback reads saved numbers directly. An interrupted write can recover complete lines up to the last flush. The unfinished tail can be lost. Unsupported formats and invalid complete rows are rejected. This format records provenance but does not authenticate a file's author.
+
+- **Version 1** is used for Training, and for USB recordings made by 0.7.2 and earlier. Events carry sequence, monotonic offset and duration in seconds, origin, receiver, settings, quality flags and ascending power bins or a missing reason.
+- **Version 2** is used for new USB recordings. It keeps every snapshot, value and gap, with no thinning or averaging. Events carry sequence, offset and duration as before. Origin, receiver and settings come from the header. Flags, counters and the missing reason appear only when they differ from the last event of the same type. `power` holds the receiver's original codes in base64, one byte per ascending bin. Each level is `(code − 255) / 2` dB relative. Offset or duration multiplied by the `rate` setting, then rounded, gives the exact sample count.
+
+This version of Beacon opens both. Beacon 0.7.2 and earlier refuse version 2 and mark it unsupported in History. To share new USB readings with someone on an older copy, use **Export** and choose CSV.
 
 ## Development and checks
 
@@ -62,9 +67,10 @@ for suite in tests/*.cjs; do node --expose-gc "$suite" || exit 1; done
 .venv/bin/python tests/spectrum_smoke.py --round-trip --realtime
 .venv/bin/python tests/spectrum_smoke.py --crash-recovery
 .venv/bin/python tests/spectrum_usb_soak.py
+.venv/bin/python tests/spectrum_smoke.py --usb --full
 for suite in desktop live_map lab iperf; do .venv/bin/python "tests/${suite}_smoke.py" || exit 1; done
 ```
 
-The recovery check forcibly closes a disposable child process during a partial write. A fresh process opens the recording paused and checks the intact observations and original files. The USB stress test uses an in-memory cable with 625 packets per second for one minute, a corrupt packet and a one-second pause in reading from the queue. The packet rate is a test input. Actual board throughput is still unknown.
+The recovery check forcibly closes a disposable child process during a partial write. A fresh process opens the recording paused and checks the intact observations and original files. The USB stress test uses an in-memory cable with 625 packets per second for one minute, a corrupt packet and a one-second pause in reading from the queue. The packet rate is a test input. The full USB check instead uses the rate [one board sent](spectrum-hardware.md#recording-length) at 256 bins. It records in a hidden window until the 32 MiB limit, about 43 seconds, because macOS slows hidden apps after 30 seconds and Windows slows their timers.
 
 For the protocol revision, receiver setup, fault handling and physical results table see [Experimental USB receiver](spectrum-hardware.md).

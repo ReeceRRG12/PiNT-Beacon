@@ -6,7 +6,7 @@ const vm=require('node:vm')
 const lab=vm.createContext({
   crypto:require('node:crypto').webcrypto,
   document:{querySelector:()=>({href:''}),addEventListener:()=>{}},
-  Spectrum:require('../ui/spectrum.js'),TextEncoder
+  Spectrum:require('../ui/spectrum.js'),TextEncoder,atob,btoa
 })
 for (const script of ['core','lab_run','lab_plan','lab_compare','flow_analysis','flow_timeline','spectrum_lab','spectrum_trace'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+script+'.js','utf8'),lab)
@@ -256,24 +256,37 @@ assert.equal(local[0].tracks.get('Notes').series.get('Lab')[0].start,1)
 assert.ok(local[0].clocks.some(s=>s.includes('Retrospective annotation')))
 
 // Construct a fictional USB-shaped trace in memory only. Verify the join
-// through the production journal reader. No receiver or file calls.
+// through the production journal writer and reader, and for the rows that 0.7.2
+// and earlier wrote, which repeat the settings each time. No receiver or file calls.
 const S=lab.Spectrum, T=vm.runInContext('SpectrumTrace',lab), SL=vm.runInContext('SpectrumLab',lab)
 const empty=lab.labNew('standard','5',true)
 const timed=lab.labAttempt(empty,empty.schedule[0])
 lab.labAdvance(timed,empty.warmup+empty.duration)
 timed.status='completed'
 const source=new S.Source('physical','fictional receiver',{})
-source.config={channel:36,centre:5180,first:5170,span:20,spacing:5,bins:4,units:'dB relative',gain:0}
+source.config={channel:36,centre:5180,first:5170,span:20,spacing:5,bins:4,units:'dB relative',gain:0,rate:20000000}
 const meta=T.header(source,labId(),timed.startedAt,SL.bind(timed,'physical',{offset:.01,uncertainty:.02}))
 const frames=[0,1].map(seq=>({seq,t:seq*.1,dt:.1,type:'frame',values:[-32,-31,-28,-40],config:source.config,
-  flags:[],receiver:source.receiver,origin:source.origin}))
-const journal=[meta,...frames].map(v=>JSON.stringify(v)+'\n').join('')
-const replay=new T.Replay(journal)
-assert.equal(lab.flowRecording(timed,meta.id,replay).offset,.01)
-assert.throws(()=>lab.flowRecording({...timed,external:true},meta.id,replay))
-assert.throws(()=>lab.flowRecording({...timed,startedAt:null},meta.id,replay))
-assert.throws(()=>lab.flowRecording(timed,labId(),replay))
-replay.meta.lab.offset=null
-replay.meta.lab.uncertainty=null
-assert.throws(()=>lab.flowRecording(timed,meta.id,replay))
-console.log('Flow receiver arithmetic, workload isolation, clock bounds, timeline and 60,000-sample trace passed.')
+  flags:[],receiver:source.receiver,origin:source.origin,wireSeq:seq,sampleIndex:seq*2000000,sampleSpan:2000000,
+  fftCount:1,wireFlags:8,gainMetadata:0,dropCount:0,discontinuity:false}))
+let compact=''
+const writer=new T.Writer(meta,1,text=>{compact+=text})
+frames.forEach(f=>writer.write(f))
+const earlier=[{...meta,version:1},...frames].map(v=>JSON.stringify(v)+'\n').join('')
+writer.finish('stopped').then(()=>{
+  assert.equal(meta.version,2)
+  for (const journal of [earlier,writer.head+compact]) {
+    const replay=new T.Replay(journal)
+    const joined=lab.flowRecording(timed,meta.id,replay)
+    assert.equal(joined.offset,.01)
+    assert.equal(JSON.stringify(joined.frames.map(f=>[f.type,f.t,f.dt,f.config.channel,f.values])),
+      JSON.stringify(frames.map(f=>[f.type,f.t,f.dt,36,f.values])))
+    assert.throws(()=>lab.flowRecording({...timed,external:true},meta.id,replay))
+    assert.throws(()=>lab.flowRecording({...timed,startedAt:null},meta.id,replay))
+    assert.throws(()=>lab.flowRecording(timed,labId(),replay))
+    replay.meta.lab.offset=null
+    replay.meta.lab.uncertainty=null
+    assert.throws(()=>lab.flowRecording(timed,meta.id,replay))
+  }
+  console.log('Flow receiver arithmetic, workload isolation, clock bounds, timeline and 60,000-sample trace passed.')
+}).catch(e=>{console.error(e);process.exitCode=1})

@@ -3,6 +3,7 @@
 Run with python tests/spectrum_usb_soak.py. The rate and consumer delays are
 test inputs, not measurements of an ESP32-C5 or the desktop rendering speed.
 """
+from base64 import b64decode
 from pathlib import Path
 import sys
 import time
@@ -52,7 +53,7 @@ def main():
     ticket = usb.connect(usb.choices()[0]["key"])["ticket"]
     try:
         config = usb.start(ticket, 6, 256, -1)
-        seq = expected = previous_end = full_batches = 0
+        seq = expected = previous_end = largest = 0
         stalled = False
         while expected < FRAMES:
             elapsed = time.monotonic() - port.start
@@ -62,18 +63,18 @@ def main():
                 time.sleep(1)  # Suspend only the consumer, leaving capture running.
             batch = usb.read(ticket)
             assert not batch["error"] and not batch["ended"], batch["error"]
-            assert len(batch["events"]) <= 256
+            largest = max(largest, len(batch["events"]))
             for event in batch["events"]:
                 assert event["seq"] == seq and event["config"] == config
                 assert event["origin"] == "physical" and event["receiver"] == "C5-soak"
                 assert event["t"] == previous_end / 20_000_000
                 if seq % 2:
-                    assert event["type"] == "gap" and "values" not in event
+                    assert event["type"] == "gap" and "power" not in event
                     end = expected * STEP
                 else:
                     assert event["type"] == "frame" and event["wireSeq"] == expected
                     assert event["sampleIndex"] == previous_end == expected * STEP
-                    assert event["sampleSpan"] == 1024 and len(event["values"]) == 256
+                    assert event["sampleSpan"] == 1024 and len(b64decode(event["power"])) == 256
                     assert event["discontinuity"] == (expected == BAD + 1)
                     if expected == BAD + 1:
                         assert "Stream resynchronised" in event["flags"]
@@ -84,18 +85,15 @@ def main():
                 assert event["dt"] == (end - previous_end) / 20_000_000
                 previous_end = end
                 seq += 1
-            if len(batch["events"]) == 256:
-                full_batches += 1
-            elif expected < FRAMES:
-                time.sleep(.024)
+            time.sleep(.024)
         result = usb.stop(ticket)
         elapsed = time.monotonic() - port.start
         assert result == dict(events=[], error="", invalid=1, ended=True), result
         assert port.closed and port.stops == 1 and port.commands[-1] == "RELEASE"
-        assert stalled and full_batches and port.sent == FRAMES and seq == 2 * (FRAMES - 1) - 1
+        assert stalled and largest >= 2 * FPS and port.sent == FRAMES and seq == 2 * (FRAMES - 1) - 1
         print(f"Fake USB, {elapsed:.2f} s, {port.sent} packets at {FPS}/s, {port.sent * 288} bytes")
         print(f"{seq // 2 + 1} frames, {seq // 2} gaps, 1 injected bad CRC, "
-              f"1 s consumer stall, {full_batches} full polls, clean stop and release")
+              f"1 s consumer stall, then {largest} events in one read, clean stop and release")
     finally:
         usb.shutdown()
 

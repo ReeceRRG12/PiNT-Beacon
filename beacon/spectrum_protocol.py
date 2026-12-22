@@ -3,6 +3,7 @@
 Wire format: ESPARGOS/esp-sdr 3ab3b65bb62f2d9427ee33c2c3b627427e729294
 docs/spectrum.md and docs/protocol.md. No statistics or raw I/Q mode.
 """
+import base64
 import re
 import struct
 import zlib
@@ -12,8 +13,6 @@ BINS = (256, 512, 1024, 2048)
 _CHANNELS = (*range(1, 14), *range(36, 65, 4), *range(100, 145, 4), *range(149, 166, 4))
 _HEADER = struct.Struct("<4sIQIHBBHBB")
 _END = re.compile(rb"SPECEND (-?[0-9]{1,20}) (-?[0-9]{1,20})(?: [0-9]{1,20}){9} [01]\r?\n")
-# 0.5 dB per code relative to the quantiser ceiling. Code 0 is a floor.
-_LEVEL = tuple((code - 255) / 2 for code in range(256))
 
 
 def configuration(channel, bins, gain):
@@ -92,8 +91,10 @@ class Decoder:
             events.append(self._event("gap", self._next, index-self._next, [],
                                       reason="No samples between receiver snapshots"))
         half = len(codes) // 2
-        values = [_LEVEL[c] for c in codes[half:] + codes[:half]]
-        events.append(self._event("frame", index, span, flags, values=values, wireSeq=seq,
+        # The page turns these codes into levels. Passing it lists of numbers instead
+        # took a Windows VM a quarter of every second.
+        power = base64.b64encode(codes[half:] + codes[:half]).decode()
+        events.append(self._event("frame", index, span, flags, power=power, wireSeq=seq,
                                   sampleIndex=index, sampleSpan=span, fftCount=count, wireFlags=bits,
                                   gainMetadata=gain, dropCount=drops,
                                   discontinuity=bool(step > 1 or self._damaged or drops > self._drops or bits & 4)))

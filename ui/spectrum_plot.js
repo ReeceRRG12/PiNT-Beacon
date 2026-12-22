@@ -52,25 +52,26 @@ const SpectrumPlot = (()=>{
         else gaps.push({start:Math.max(start,e.t),end:stop})
         continue
       }
+      const {values}=e // Some recordings decode their levels on every read.
       const a=clamp(Math.round(mapY(e.t)*rows),rows-1)
       const b=clamp(Math.max(a+1,Math.round(mapY(stop)*rows)),rows)
       let row=strip?null:lines.get(e)
       if (!row) {
         row=new Uint32Array(n)
-        for (let i=0;i<n;i++) row[i]=colourscale[clamp(Math.round((e.values[i]-floor)*255/range),255)]
+        for (let i=0;i<n;i++) row[i]=colourscale[clamp(Math.round((values[i]-floor)*255/range),255)]
         if (!strip) lines.set(e,row)
       }
       if (a===previous) {
         if (!merged) merged=previousValues.slice()
         for (let i=0;i<n;i++) {
-          if (e.values[i]>merged[i]) {
-            merged[i]=e.values[i]
+          if (values[i]>merged[i]) {
+            merged[i]=values[i]
             colours[a*n+i]=row[i]
           }
         }
       } else {
         colours.set(row,a*n)
-        previousValues=e.values
+        previousValues=values
         merged=null
       }
       for (let y=a+1;y<b;y++) colours.set(row,y*n)

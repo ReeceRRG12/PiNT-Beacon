@@ -13,7 +13,7 @@ The desktop uses pySerial 3.5 under the [three-clause BSD licence](../THIRD_PART
 1. Start Beacon with `--lab` to skip the normal Wi-Fi scan. Use the [launch command for your copy](spectrum.md#launch-training) with `--lab` in place of `--training`, which stays offline and refuses the receiver. Connect one prepared board directly with a USB-C data cable.
 2. Choose **Spectrum → USB receiver → List USB ports**. Listing filters for `303A:1001` without opening ports. Other Espressif devices share this ID. Confirm which entry appears when you connect your board. Select only your receiver and choose **Connect and identify**. Opening a port can reset the board.
 3. Beacon synchronises the serial session, retrying for about two seconds in case the board is still starting. It then checks the C5 protocol 6 identity, USB transport, firmware revision, limits and spectrum capabilities before changing receiver settings. Record the displayed revision, FFT choices and gain range. Use **Disconnect** to leave without recording.
-4. Pick one 2.4 or 5 GHz channel and an advertised FFT size. Use a fixed manual gain index for comparisons. Record the antenna and position. Choose **Start and record**, then **Stop recording**. At 256 bins, one board filled the default 8 MiB recording in 2.3 seconds, so raise the limit under **Display settings** first if you need longer. To retune or change gain, reconnect and make a separate recording. Live captures cannot seek.
+4. Pick one 2.4 or 5 GHz channel and an advertised FFT size. Use a fixed manual gain index for comparisons. Record the antenna and position. Choose **Start and record**, then **Stop recording**. Recording stops at its size limit, which the default reaches in [20 to 29 seconds](#recording-length). For longer, first raise **Recording** under **Display settings**. To retune or change gain, reconnect and make a separate recording. Live captures cannot seek.
 5. Use **History → Save copy** for a local `.spectrum` file. Open it with the board unplugged. Verify the **Recorded · Physical USB** label. Keep recordings private because they can include device identifiers and location notes.
 
 For a timed [Lab](lab.md) run, select and save a live experiment before opening Spectrum. Select a matching band and run slot during USB setup. Supply authorised traffic separately. Record the host timing uncertainty and keep external clocks unaligned unless independently verified.
@@ -24,21 +24,38 @@ Beacon selects advertised on-chip mean FFT snapshots at 20 MS/s with 256, 512, 1
 
 Power is `(code − 255) / 2` dB relative to the quantiser ceiling. Code 0 is the floor and 255 is the ceiling. Neither extreme resolves levels beyond the scale. Gain indices are device settings. These readings do not establish calibrated dBm, emitter identity, airtime or OFDMA use.
 
-Offsets use the firmware sample clock from capture start. A non-zero first index leaves a leading gap. The decoder checks SPC1 framing, sequence, bounds and CRC32. Known holes between snapshots occupy elapsed time. Missing coverage within a batch has unknown timing. Short bursts may disappear entirely. Check invalid records and drop flags alongside the waterfall.
+Offsets use the firmware sample clock from capture start. A non-zero first index leaves a leading gap. The decoder checks SPC1 framing, sequence, bounds and CRC32. Known holes between snapshots occupy elapsed time. On the one board measured, snapshots covered about 2% of the time at every FFT size, so short bursts may disappear entirely. Missing coverage within a batch has unknown timing. Check invalid records and drop flags alongside the waterfall.
+
+## Recording length
+
+The board sends a snapshot whenever its USB output is free, and offers no command to slow it down. These figures come from one board on an Apple Silicon Mac on 22 December 2026, rounded down to whole seconds. Both times at 256 bins and the default at 2048 were recorded in full. The others are calculated from shorter captures.
+
+| FFT bins | Snapshots per second | 16 MiB, default | 32 MiB, maximum |
+| --- | --- | --- | --- |
+| 256 | 1,612 | 20 s | 41 s |
+| 512 | 811 | 24 s | 48 s |
+| 1024 | 409 | 26 s | 52 s |
+| 2048 | 200 | 29 s | 58 s |
+
+Expect less when quality flags change often. With every flag forced to change on every snapshot, 16 MiB at 256 bins held 15 seconds. Beacon keeps every snapshot and gap, and never thins a recording to make it last.
+
+You can use another app or minimise Beacon while it records. On a Mac, Beacon asks macOS to keep it running at full speed until the capture ends. Windows was checked in a virtual machine on an Apple Silicon Mac, with a simulated board sending snapshots at the same rate. A physical Windows PC has not been tested.
+
+The waterfall holds about the last 1.3 seconds at these rates. Use the seek bar to move through the rest. Recordings from 0.7.2 and earlier still open, but those versions cannot open new USB recordings.
 
 ## Troubleshooting
 
 - **No port or access denied.** Check the cable, OS device list, port access and pySerial dependency. Avoid probing unrelated ports.
 - **Busy or stale session.** Close other serial clients, wait five seconds, refresh the list and select the board again.
 - **Unexpected identity or missing profile.** Check the installed firmware and native USB interface against the pinned references. Save the error. Beacon rejects incompatible settings.
-- **Timeout, unplug or full reader queue.** Inspect History for complete observations before the interruption. Reconnect explicitly. A recording size limit stops capture and a full history blocks new recordings. Review the limits under **Display settings** before repeating.
+- **Timeout, unplug or full reader queue.** Inspect History for complete observations before the interruption. Reconnect explicitly. A full queue means the computer fell about five seconds behind, so close other work before you repeat it. A recording size limit stops capture and a full history blocks new recordings. Review the limits under **Display settings** before repeating.
 
 ## Board-arrival checks
 
 Run A through D on Apple Silicon macOS first, then Windows 11 x64. Repeat with the second board separately, keeping the position, antenna, traffic pattern and settings fixed. Use only authorised lab traffic.
 
 - **A. Identification and mapping.** Check enumeration, exclusive access, identity, hardware AGC and manual indices. Record FFT sizes and analogue setting. With a known reference if available, check peaks on both sides of centre, near DC and near both edges. Record frequency error, usable span, frame intervals and drops.
-- **B. Capture.** On channels 6 and 36 where permitted, aim for five seconds of quiet, ten of known activity and five of recovery. Record actual durations if the size limit intervenes. Repeat at another gain. Save separate files with channel and gain in each name.
+- **B. Capture.** Set **Recording** to 32 MiB first. At 256 bins the default can fill before 20 seconds. On channels 6 and 36 where permitted, aim for five seconds of quiet, ten of known activity and five of recovery. Record actual durations if the size limit intervenes. Repeat at another gain. Save separate files with channel and gain in each name.
 - **C. Replay.** Reopen every file paused. Compare receiver ID, settings, timestamps, peaks and gaps against the capture. Compare timing and repeatability with an independent reference where available. Record disagreements or missing reference evidence.
 - **D. Recovery.** Stop normally, then unplug during a fresh capture. Check interruption handling, explicit reconnection, absence of stale frames and clean application shutdown. Confirm the port can be opened again.
 
