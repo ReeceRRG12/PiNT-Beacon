@@ -1,8 +1,11 @@
 // A single player and plot. The survey document and its measurement settings
 // are deliberately kept outside the training session.
 const RF=(()=>{
-  const display=()=>({floor:-100,range:80,overlay:true,average:4})
-  let view=display(), player, source, model, timer, last
+  let view, player, source, model, timer, last
+  // Training averages a number of frames. USB snapshots come hundreds of times a second, so theirs covers a time.
+  const physical=()=>source?.origin==='physical'
+  const display=()=>({...(physical()?{floor:-128,range:128,average:.5}:{floor:-100,range:80,average:4}),overlay:true})
+  const analyser=()=>new Spectrum.Analyser(view.average,physical())
   const files=SpectrumFiles
   const usb=SpectrumUSB
   let lab=null, replay=false, hardware=false
@@ -16,11 +19,12 @@ const RF=(()=>{
   function selectSource(next,timeline=null) {
     pause()
     hardware=false
-    if (next.origin!==source?.origin) view=next.origin==='physical'?{...display(),floor:-128,range:128}:display()
+    const fresh=next.origin!==source?.origin
     source=next
+    if (fresh) view=display()
     replay=next instanceof SpectrumTrace.Replay
     lab=replay?source.meta.lab:timeline
-    model=new Spectrum.Analyser(view.average)
+    model=analyser()
     const speed=player?.speed||1
     player=new Spectrum.Player(source,model,files.record)
     player.speed=speed
@@ -95,8 +99,8 @@ const RF=(()=>{
           const next=await usb.start()
           source=next.source
           lab=next.lab
-          view={...display(),floor:-128,range:128}
-          model=new Spectrum.Analyser(view.average)
+          view=display()
+          model=analyser()
           player={source,analyser:model,get elapsed(){return source.duration},pause(){}}
           render()
           usb.read(model,paint,()=>exclusive(stopUSB).catch(failure))
@@ -107,7 +111,7 @@ const RF=(()=>{
   }
   // USB snapshots outnumber what the analyser keeps, so show a recording from its own events.
   // Training is slow enough to keep, and its exercises hide what has not played yet.
-  function whole() {return replay && source.origin==='physical' && source.fixed}
+  function whole() {return replay && physical() && source.fixed}
   function controls() {
     if (live()) return `<div class="row rf-transport"><strong id="rf-time"></strong><span id="rf-status"></span>
       ${button('clear','Clear peak hold')}</div>`
@@ -120,11 +124,12 @@ const RF=(()=>{
     </div><input aria-label="Seek in seconds" id="rf-seek" type="range" min="0" max="${source.duration}" step="0.1" value="${player.elapsed}">`
   }
   function settings() {
+    const averages=physical()?[.1,.5,1].map(n=>[n,n+' s']):[1,2,4,8,16,32].map(n=>[n,n+' frames'])
     return `<details class="rf-settings"><summary>Display settings</summary>
       <div class="row">
       <label>Floor (dB)<input type="number" min="-180" max="0" id="rf-floor" value="${view.floor}"></label>
       <label>Range (dB)<input type="number" min="10" max="180" id="rf-range" value="${view.range}"></label>
-      <label>Average${select('rf-average',[1,2,4,8,16,32].map(n=>[n,n+' frames']),view.average,'Average power')}</label>
+      <label>Average${select('rf-average',averages,view.average,'Average power')}</label>
       <label class="check"><input id="rf-overlay" type="checkbox" ${view.overlay?'checked':''}>Channel overlay</label>
       ${button('display','Reset display')}${files.limits()}</div></details>`
   }
@@ -136,7 +141,7 @@ const RF=(()=>{
     const title=live()?'USB snapshots':replay?'Recorded spectrum':blind()?'Blind challenge':source.scene.name
     const menu=live()||replay||lab?button('reference','Training'):Training.menu()+button('reference',blind()?'Developer test':'Reference signal')
     const side=lab?SpectrumLab.sidebar(lab,replay):live()?usb.sidebar(source):replay?files.replaySide(source):Training.sidebar(player)
-    $('#page').innerHTML=`<div class="rf${whole()?' rf-whole':''}">
+    $('#page').innerHTML=`<div class="rf${whole()?' rf-whole':live()?' rf-live':''}">
       ${heading('Spectrum',live()?'Experimental · ESP32-C5':replay?'Recorded · '+esc(source.receiver):'Training · Simulated receiver · No equipment required',menu+button('wlan','WLAN-001')+(liveTools()?button('usb','USB receiver'):''))}
       <div class="rf-grid"><section class="panel"><div class="rf-head split"><h2>${esc(title)}</h2>
       <span id="rf-tuning" title="dBFS measures power relative to digital full scale. It is uncalibrated."></span></div>
@@ -153,20 +158,20 @@ const RF=(()=>{
   }
   function paint() {
     if (page!=='spectrum' || !source) return
-    const c=model.current?.config||source.config, t=player.elapsed
-    if (source.origin==='physical') $('#rf-tuning').title='Power relative to the quantiser ceiling. The actual usable passband is unverified.'
+    const {current,newest}=model, c=current?.config||source.config, t=player.elapsed
+    if (physical()) $('#rf-tuning').title='Power relative to the quantiser ceiling. The actual usable passband is unverified.'
     $('#rf-tuning').textContent=`${c.channel<=13?'2.4':'5'} GHz · Ch ${c.channel} · ${c.centre} MHz · ${c.span} MHz span · ${c.units}`
     $('#rf-time').textContent=t.toFixed(1)+(live()?'':' / '+(+source.duration.toFixed(4)))+' s'
-    $('#rf-status').textContent=[source.status,model.current?.reason,...(model.current?.flags||[]),
-      source.origin==='physical'?(c.gain===-1?'AGC':'Gain index '+c.gain):c.gain?c.gain+' dB gain':''].filter(Boolean).join(' · ')
+    $('#rf-status').textContent=[source.status,newest?.reason,...(newest?.flags||[]),
+      physical()?(c.gain===-1?'AGC':'Gain index '+c.gain):c.gain?c.gain+' dB gain':''].filter(Boolean).join(' · ')
     if (live()) {
       if ($('#usb-errors')) $('#usb-errors').textContent=source.invalid+' invalid records'
     } else $('#rf-seek').value=t
-    if (lab) SpectrumLab.update(lab,t,model.current)
+    if (lab) SpectrumLab.update(lab,t,newest)
     else if (replay) $('#rf-recorded-cue').textContent=source.meta.annotations.findLast(a=>a.t<=t)?.text||''
     else if (!live()) Training.update(player)
     if (!live()) $('[data-action="rf:play"]').textContent=player.playing?'Pause':'Play'
-    SpectrumPlot.draw(model,{...view,label:label(),config:c,elapsed:t,whole:whole()?source:null})
+    SpectrumPlot.draw(model,{...view,label:label(),config:c,elapsed:t,whole:whole()?source:null,snapshots:physical()})
   }
   function seek(t) {
     pause()
@@ -218,7 +223,7 @@ const RF=(()=>{
         if (files.active() && player.elapsed>=source.duration) return exclusive(()=>stopRecording('complete'))
         break
       case 'fault': Training.modify(player,key,0,files.active());break
-      case 'display': view=source.origin==='physical'?{...display(),floor:-128,range:128}:display();model.setWindow(view.average);return render()
+      case 'display': view=display();model.setWindow(view.average);return render()
       case 'clear': model.clearPeak();break
       default:
         if (!desktop || blind()) return

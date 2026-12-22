@@ -1,5 +1,6 @@
 // The real plot code on a stand-in canvas, so every cell of a waterfall can be read back.
 const assert=require('node:assert/strict'), fs=require('node:fs')
+const {Analyser}=require('../ui/spectrum.js')
 
 // A cell holds its place in the 256 colours plus one, or 0 for no sample.
 class ImageData {
@@ -8,7 +9,7 @@ class ImageData {
 function context(canvas,log=[]) {
   const state={}
   return new Proxy(state,{get:(_,key)=>key in state?state[key]:(...args)=>{
-    log.push({key,args,fill:state.fillStyle,smooth:state.imageSmoothingEnabled,align:state.textAlign})
+    log.push({key,args,fill:state.fillStyle,stroke:state.strokeStyle,smooth:state.imageSmoothingEnabled,align:state.textAlign})
     if (key==='createLinearGradient') return {addColorStop() {}}
     if (key==='getImageData') return {data:new Uint8ClampedArray(Uint32Array.from({length:256},(_,i)=>i+1).buffer)}
     if (key==='putImageData') {canvas.image=args[0];canvas.draws=(canvas.draws||0)+1}
@@ -21,7 +22,7 @@ const page={ImageData,window,ResizeObserver:class {observe() {} disconnect() {}}
   getComputedStyle:()=>({getPropertyValue:name=>name}),document:{querySelector:id=>id==='#rf-plot'?plot:text[id]??={},
     createElement() {const canvas={};canvas.getContext=()=>context(canvas);return canvas}}}
 const Plot=new Function(...Object.keys(page),fs.readFileSync(__dirname+'/../ui/spectrum_plot.js','utf8')+'\nreturn SpectrumPlot')(...Object.values(page))
-const readout=()=>text['#rf-cursor'].textContent, summary=()=>text['#rf-summary'].textContent
+const readout=()=>text['#rf-cursor'].textContent, summary=()=>text['#rf-summary'].textContent, averaged=()=>text['#rf-mean'].textContent
 const fixed=n=>+n.toFixed(3), end=e=>e.t+e.dt
 
 // Snapshots like the USB receiver's, with a gap after each. An event lasts for one snapshot.
@@ -69,11 +70,13 @@ function verify(records,start,stop,last,floor,[picture,,,W,H],ratio) {
 
 const seen=[], chosen=[]
 let view
+// What the analyser has kept by a time. For USB that is about the last 1.3 seconds.
+const held=({records,config},elapsed)=>records.filter(e=>e.t<=elapsed).slice(-Math.min(4096,1048576/config.bins))
 function draw(source,elapsed=0,options={}) {
   log.length=0
-  const current=source.records.findLast(e=>e.t<=elapsed)
-  view={floor:-128,range:128,overlay:true,average:4,label:'Recorded',config:source.config,elapsed,whole:source,...options}
-  Plot.draw(source.model??={history:[],peak:null,average:null,current},view)
+  const history=held(source,elapsed)
+  view={floor:-128,range:128,overlay:true,average:.5,label:'Recorded',config:source.config,elapsed,whole:source,snapshots:true,...options}
+  Plot.draw(Object.assign(source.model??=new Analyser(view.average,view.snapshots),{history,current:history.at(-1)}),view)
   // Seven pixels a character. A label that runs off the left edge loses its first digits.
   for (const {key,align,args:[label,x,,room=Infinity]} of log)
     if (key==='fillText' && align==='right') assert(Math.min(String(label).length*7,room)<=x,label)
@@ -174,12 +177,13 @@ assert(readout().includes('highest -20.0 dB relative') && readout().includes('bi
 press('Enter')
 assert.equal(chosen.at(-1),e.t)
 
-// Live and Training keep the 30 s axis, show nothing later than now and have nowhere to jump to.
+// Training keeps the 30 s axis, shows nothing later than now and has nowhere to jump to. Its samples are long enough
+// for the exact time under the pointer.
 for (const elapsed of [12.05,41.05]) {
   mount()
   const source=recording(256,10,50), history=source.records.filter(e=>e.t<=elapsed), start=Math.max(0,elapsed-30), count=chosen.length
-  source.model={history,peak:null,average:null,current:history.at(-1)}
-  const {args}=draw(source,elapsed,{whole:null}), [,x,y,W,H]=args
+  const {args}=draw(source,elapsed,{whole:null,snapshots:false,average:4}), [,x,y,W,H]=args
+  assert.equal(averaged(),'Average · 4')
   verify(history,start,start+30,elapsed,-128,args,2)
   assert.equal(text['#rf-merged'].textContent,'Waterfall · highest level in each 0.092 s')
   assert(summary().includes(' s in view') && !summary().includes('longest'))
@@ -190,6 +194,118 @@ for (const elapsed of [12.05,41.05]) {
   assert(readout().startsWith(fixed(shot.t+shot.dt/2)+' s') && readout().endsWith(shot.values[100].toFixed(1)+' dB relative · bin 100'),readout())
   assert.equal(chosen.length,count)
 }
+
+// A live USB capture. The slow way to read the pixel of the page under a point: every snapshot and bin in the cells it
+// touches, from what is still held and no later than now.
+function under(kept,elapsed,{clientX,clientY},[{width,height},x,y,W,H],bins) {
+  const touched=(at,size,cells)=>Array.from({length:cells},(_,i)=>i).filter(i=>Math.min(i+1,(at+1)*cells/size)-Math.max(i,at*cells/size)>1e-6)
+  const rows=touched(Math.floor(clientY)-378.6875-y,H,height), columns=touched(Math.floor(clientX)-57.75-x,W,width)
+  const start=Math.max(0,elapsed-30), step=30/height, from=start+rows[0]*step, to=start+(rows.at(-1)+1)*step
+  const inside=kept.filter(e=>e.type==='frame' && e.t<elapsed && Math.min(end(e),to)-Math.max(e.t,from)>step*1e-6)
+  const levels=inside.flatMap(e=>e.values.filter((_,bin)=>columns.includes(Math.floor((bin+.5)*width/bins))))
+  return {from,to,inside,highest:Math.max(...levels),gone:kept[0].t>=Math.min(to,elapsed)}
+}
+for (const [bins,fps,ratio] of [[256,1612,1],[256,1612,2],[2048,200,1.5]]) for (const later of [0,39]) {
+  window.devicePixelRatio=ratio
+  mount()
+  const source=recording(bins,fps,3,[[1.9,2.5]],20), name=[bins,ratio,later].join(' / '), count=chosen.length
+  for (const e of source.records) e.t+=later
+  const elapsed=end(source.records.findLast(e=>e.type==='frame' && e.t<later+2.85)), start=Math.max(0,elapsed-30)
+  const {args}=draw(source,elapsed,{whole:null}), [picture,x,y,W,H]=args, {model}=source
+  verify(model.history,start,start+30,elapsed,-128,args,ratio)
+  assert.equal(text['#rf-merged'].textContent,'Waterfall · highest level in each '+(+(30/picture.height).toPrecision(2))+' s')
+  // More arrives before the next repaint. It is not in the range the readout gives, so it must not count.
+  const kept=model.history=held(source,elapsed+.05), answers=new Set()
+  const filled=[kept[0].t,elapsed].map(t=>(t-start)*H/30)
+  for (let row=0;row<H;row++) for (const share of row>filled[0]-2 && row<filled[1]+2?[0,.13,.31,.5,.62,.87,.999]:row%4?[]:[.5]) {
+    const place={clientX:57.75+54+share*W,clientY:378.6875+y+row}, now=row>filled[1]
+    listeners.pointermove(place)
+    const [,event]=seen.at(-1), got=readout(), {from,to,inside,highest,gone}=under(kept,elapsed,place,args,bins)
+    if (now) {
+      assert(got.startsWith(fixed(model.newest.t)+' s · ') && event===model.newest,name+' '+got)
+      answers.add('now')
+      continue
+    }
+    assert(got.startsWith(fixed(gone?from:Math.max(from,kept[0].t))+' to '+fixed(Math.min(to,elapsed))+' s · '),name+' '+got)
+    if (inside.length) {
+      const bin=+got.match(/bin (\d+)$/)[1]
+      assert(got.includes(` MHz · highest ${highest.toFixed(1)} dB relative of ${inside.length} snapshot`),name+' '+got+' '+highest+' '+inside.length)
+      assert(inside.includes(event) && event.values[bin]===highest && got.includes(+(2427+bin*20/bins).toFixed(6)+' MHz'),name+' '+got)
+      answers.add('highest')
+    } else {
+      assert(event===null && got.includes(gone?'No longer shown':'No sample'),name+' '+got)
+      answers.add(gone?'gone':'gap')
+    }
+    listeners.click(place);press('Enter')
+    assert.equal(readout(),got)
+  }
+  assert.equal([...answers].sort().join(),'gap,gone,highest'+(later?'':',now'),name) // After 30 s, now is the bottom edge.
+  assert.equal(chosen.length,count)
+
+  // The keyboard steps back a row at a time from now, and returns to it.
+  press('Escape')
+  const back=[]
+  for (press('ArrowUp');!readout().includes('No longer shown');press('ArrowUp')) back.push(readout().match(/^[\d.]+/)[0])
+  const step=30/picture.height, last=Math.ceil((elapsed-start)/step-1e-6)-1, first=Math.floor((kept[0].t-start)/step+1e-6)
+  assert.deepEqual(back,Array.from({length:last-first},(_,i)=>String(fixed(Math.max(start+(last-1-i)*step,kept[0].t)))),name)
+  for (let i=0;i<=last-first;i++) press('ArrowDown')
+  assert(readout().includes(' to '+fixed(elapsed)+' s'),name+' '+readout())
+  press('ArrowRight')
+  assert(readout().endsWith('bin '+(bins/2+1)) && readout().includes(' to '+fixed(elapsed)+' s'))
+  press('ArrowDown')
+  assert(readout().startsWith(fixed(model.newest.t)+' s · ') && readout().endsWith('bin '+(bins/2+1)),name+' '+readout())
+  press('Enter')
+  assert.equal(chosen.length,count)
+}
+
+// The top chart, read back from what was drawn. It carries the latest snapshot and the average across the usual gaps,
+// and has neither in a hole. Playback of a recording stops in a gap nearly every time.
+function drawnLine(colour) {
+  const axis=label=>log.find(({key,args})=>key==='fillText' && args[0]===label).args[2], floor=axis(-128), ceiling=axis(0)
+  let points=[], line=null
+  for (const {key,args,stroke} of log) {
+    if (key==='beginPath') points=[]
+    else if (key==='lineTo') points.push(128*(floor-args[1])/(floor-ceiling)-128)
+    else if (key==='stroke' && stroke===colour && points.length>200) line=points
+  }
+  return line
+}
+const same=(line,levels)=>assert(line.length===levels.length && line.every((level,i)=>Math.abs(level-levels[i])<1e-6))
+window.devicePixelRatio=1
+mount()
+const played=recording(256,1612,4,[[1.5,1.51],[2,2.03],[3,3.4]],9)
+let between=0, holes=0, full=0
+for (let i=0;i<250;i++) {
+  const elapsed=((Math.imul(i+1,2654435761)>>>0)%4000)/1000, now=played.records.findLast(e=>e.t<=elapsed)
+  draw(played,elapsed)
+  // The rule again, forwards from the start.
+  let kept=[], stop=0
+  for (const e of played.records) {
+    if (e.t>elapsed) break
+    if ((e.type==='gap'?end(e):e.t)-stop>.02) kept=[]
+    if (e.type==='frame') {kept.push(e);stop=end(e)}
+  }
+  kept=kept.filter(e=>kept.at(-1).t-e.t<.5)
+  const newest=kept.at(-1), missing=log.some(({key,args})=>key==='fillText' && args[0]==='No sample')
+  assert.equal(missing,!newest)
+  if (newest) {
+    between+=now.type==='gap'
+    same(drawnLine('--mint'),newest.values)
+    if (i%10===0 || kept.length<20) same(drawnLine('--radio-5'),
+      newest.values.map((_,bin)=>10*Math.log10(kept.reduce((sum,{values})=>sum+10**(values[bin]/10),0)/kept.length)))
+    const span=end(newest)-kept[0].t
+    assert.equal(averaged(),`Average · ${kept.length} snapshot`+(kept.length>1?`s over ${+span.toPrecision(2)} s`:''))
+    assert(readout().startsWith(`${fixed(newest.t)} s · 2437 MHz · ${newest.values[128].toFixed(1)} dB relative · bin 128`),readout())
+    assert(summary().startsWith('Peak '+Math.max(...newest.values).toFixed(1)+' dB relative at '))
+    full+=/^Average · 80[67] snapshots over 0.5 s$/.test(averaged())
+  } else {
+    holes++
+    assert(!drawnLine('--mint') && !drawnLine('--radio-5'))
+    assert.equal(averaged(),'Average · 0 snapshots')
+    assert(readout().includes(' MHz · No sample · bin 128') && summary().startsWith('No sample'))
+  }
+}
+assert(between>180 && holes>20 && full>60,[between,holes,full].join())
 
 // The Flow timeline draws the same waterfall sideways.
 for (const bins of [256,2048]) {
@@ -203,4 +319,4 @@ for (const bins of [256,2048]) {
   const inside=records.filter(e=>e.type==='gap').map(e=>Math.min(end(e),duration-2)-Math.max(e.t,3)).filter(seconds=>seconds>0)
   assert(Math.abs(gaps.reduce((sum,g)=>sum+g.end-g.start,0)-inside.reduce((a,b)=>a+b))<1e-9)
 }
-console.log('Whole recordings, live and Flow waterfalls keep every level and gap, and clicks land on the exact snapshot.')
+console.log('Whole recordings, live and Flow waterfalls keep every level and gap. Readings say what they cover, and clicks land on the exact snapshot.')

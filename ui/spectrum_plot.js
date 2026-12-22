@@ -7,7 +7,7 @@ const SpectrumPlot = (()=>{
     <canvas id="rf-plot" tabindex="0" role="group" aria-label="FFT power and waterfall. Left and right move one bin. Up and down move in time. Escape returns to now. In a whole recording, Enter goes to the snapshot shown." aria-describedby="rf-cursor rf-summary rf-merged"></canvas>
     <div class="rf-key">
       <span><b></b>Current FFT</span>
-      <span title="Mean power of consecutive samples, reset after a gap"><b class="rf-mean"></b><span id="rf-mean"></span></span>
+      <span title="Mean power of the latest samples. It starts again after a gap of 20 ms or more, lost data or a change of settings."><b class="rf-mean"></b><span id="rf-mean"></span></span>
       <span title="Highest level in each bin since reset"><b class="rf-held"></b>Peak hold</span>
       <span title="Missing observations give no evidence about power">▧ No sample</span>
       <span id="rf-merged" title="A row can hold many snapshots. Short bursts still show, but a signal that comes and goes can look continuous."></span>
@@ -140,9 +140,11 @@ const SpectrumPlot = (()=>{
     const colour=k=>theme.getPropertyValue('--'+k).trim()
     const muted=colour('muted'), ink=colour('ink'), amber=colour('amber'), grid=colour('grid')
     const {floor,range,elapsed,label,overlay,average}=view
-    const {history,current,peak}=model, c=current?.config||view.config
+    const {history,current,newest,averaged,peak}=model, c=current?.config||view.config
     const readout=document.querySelector('#rf-cursor'), summary=document.querySelector('#rf-summary')
-    document.querySelector('#rf-mean').textContent='Average · '+average
+    // USB snapshots cover about 2% of the time, so say how many are in the average as well as how long it spans.
+    document.querySelector('#rf-mean').textContent='Average · '+(!view.snapshots?average:averaged.length+' snapshot'+
+      (averaged.length===1?'':'s')+(averaged.length>1?' over '+(+(newest.t+newest.dt-averaged.at(-1).t).toPrecision(2))+' s':''))
     text(label,w-6,16,amber,'right',true)
     layout=null
     if (!c) {
@@ -184,9 +186,9 @@ const SpectrumPlot = (()=>{
     }
     trace(peak,amber,[6,4],1.6)
     trace(model.average,colour('radio-5'),[2,3],1.8)
-    trace(current?.values,colour('mint'),[],1.6)
+    trace(newest?.values,colour('mint'),[],1.6)
     ctx.restore()
-    if (!current || current.type==='gap') text(current?'No sample':'Waiting for samples',L+W/2,(B+T)/2,ink)
+    if (!newest || newest.type==='gap') text(newest?'No sample':'Waiting for samples',L+W/2,(B+T)/2,ink)
     ctx.fillStyle=colour('inset');ctx.fillRect(L,top,W,H)
     ctx.save()
     ctx.beginPath();ctx.rect(L,top,W,H);ctx.clip()
@@ -233,8 +235,8 @@ const SpectrumPlot = (()=>{
     ctx.fillStyle=gradient;ctx.fillRect(L+40,h-17,W-80,8)
 
     if (cursor && (cursor.t<start || cursor.t>last || cursor.bin>=c.bins)) cursor=null
-    const bin=cursor?.bin??Math.floor(c.bins/2), at=cursor?.historic?cursor.t:(current?.t??0), near=cursor?.near
-    const event=near?near.event:cursor?.historic?history.findLast(e=>e.t<=at && at<e.t+e.dt):current
+    const bin=cursor?.bin??Math.floor(c.bins/2), at=cursor?.historic?cursor.t:(newest?.t??0), near=cursor?.near
+    const event=near?near.event:cursor?.historic?history.findLast(e=>e.t<=at && at<e.t+e.dt):newest
     shown=event
     if (cursor) {
       line(x(bin),T,x(bin),B,muted,[3,3])
@@ -242,18 +244,18 @@ const SpectrumPlot = (()=>{
       if (cursor.historic) line(L,timeY(at),R,timeY(at),'#ffffffbb',[3,3])
     }
     const value=event?.values?.[bin], held=peak?.[bin]
-    const level=value==null?'No sample':value.toFixed(1)+' '+c.units
+    const level=value==null?near?.gone?'No longer shown':'No sample':value.toFixed(1)+' '+c.units
     readout.textContent=(near?fixed(near.from)+' to '+fixed(near.to):fixed(at))+` s · ${+freq(c,bin).toFixed(6)} MHz · `+
       (near && event?`highest ${level} of ${near.count} snapshot${near.count>1?'s':''}`:level)+' · bin '+bin+
-      (near && event?' · Click to go there':held!=null && !cursor?.historic?' · held '+held.toFixed(1):'')
+      (all && near && event?' · Click to go there':held!=null && !cursor?.historic?' · held '+held.toFixed(1):'')
     document.querySelector('#rf-merged').textContent='Waterfall · '+(all?'whole recording, ':'')+
       'highest level in each '+(+(span/cells.rows).toPrecision(2))+' s'
     const stats=[]
     if (!all && history.length && history[0].t>start+.001) stats.push('History from '+fixed(history[0].t)+' s')
-    if (current?.values) {
-      const v=Math.max(...current.values),k=current.values.indexOf(v)
+    if (newest?.values) {
+      const v=Math.max(...newest.values),k=newest.values.indexOf(v)
       stats.push('Peak '+v.toFixed(1)+' '+c.units+' at '+fixed(freq(c,k))+' MHz')
-    } else if (current) stats.push('No sample')
+    } else if (newest) stats.push('No sample')
     if (partial.size) stats.push('Partial coverage · amber edge')
     if (longest) stats.push('Missing '+fixed(missing)+(all?' of '+fixed(span)+' s · longest gap '+fixed(longest.seconds)+' s at '+fixed(longest.start)+' s':' s in view'))
     summary.textContent=stats.join(' · ')
@@ -264,18 +266,23 @@ const SpectrumPlot = (()=>{
     paint()
     notify?.(cursor?.historic?cursor.t:view.elapsed,shown)
   }
-  // Show the highest level between two bins in some rows of a whole recording.
+  // Show the highest level between two bins in some rows. USB snapshots are so short that the exact time
+  // under the pointer is nearly always in the gap after one.
   function look(row,past,low,high) {
-    const {records}=view.whole, {cells}=layout
+    const {cells}=layout, records=view.whole?.records||model.history
     const rows=i=>covers(records[i].t,records[i].t+records[i].dt,cells)
-    const near={from:timeAt(row,cells),to:timeAt(past,cells),count:0,event:null}
+    // In a capture the last row is still filling, more arrives between repaints and the oldest snapshots are not kept.
+    const now=view.whole?Infinity:view.elapsed, oldest=records[0]?.t||0
+    const near={from:timeAt(row,cells),to:Math.min(timeAt(past,cells),now),count:0,event:null}
+    near.gone=oldest>near.from && oldest>=near.to
+    if (!near.gone) near.from=Math.max(near.from,oldest)
     let bin=low, highest=-Infinity, i=0
     for (let end=records.length;i<end;) {
       const middle=(i+end)>>1
       if (rows(middle)[1]<=row) i=middle+1
       else end=middle
     }
-    for (;i<records.length && rows(i)[0]<past;i++) {
+    for (;i<records.length && rows(i)[0]<past && records[i].t<now;i++) {
       if (records[i].type==='gap') continue
       const {values}=records[i]
       near.count++
@@ -285,12 +292,12 @@ const SpectrumPlot = (()=>{
         bin=j;row=Math.max(row,rows(i)[0])
       }
     }
-    show({bin,t:timeAt(row+.5,cells),historic:true,near})
+    show({bin,t:Math.min(timeAt(row+.5,cells),now),historic:true,near})
   }
   function position(bin,t,historic) {
     const {start,bins}=layout.cells
     bin=clamp(bin,bins-1)
-    if (view.whole && historic) {
+    if (view.snapshots && historic) {
       const [row]=covers(t,t,layout.cells)
       return look(row,row+1,bin,bin)
     }
@@ -302,21 +309,21 @@ const SpectrumPlot = (()=>{
     const rect=canvas.getBoundingClientRect(), x=e.clientX-rect.left,y=e.clientY-rect.top
     if (x<L || x>L+W || y>top+H) return reset()
     const time=y=>start+(end-start)*(y-top)/H
-    if (view.whole && y>=top) {
+    if (!view.whole && time(y)>view.elapsed) return reset()
+    if (view.snapshots && y>=top) {
       // One pixel of the page can hold several rows and bins on a sharp or narrow screen. Look at them all.
       const X=Math.floor(e.clientX)-rect.left, Y=Math.floor(e.clientY)-rect.top
       const column=x=>(x-L+W/(2*bins))*cols/W, first=col=>Math.ceil(col*bins/cols-.5)
       return look(...covers(time(Y),time(Y+1),layout.cells),
         first(clamp(Math.floor(column(X)),cols-1)),first(clamp(Math.ceil(column(X+1)),cols))-1)
     }
-    if (time(y)>view.elapsed) return reset()
     position(Math.round((x-L)*bins/W),y<top?view.elapsed:time(y),y>=top)
   }
   function reset() {if (cursor) show(null)}
   // Go to the snapshot in the readout. A click can be reported a fraction of a pixel from it.
   function visit() {
     const {bin,near}=cursor||{}
-    if (!near?.event) return
+    if (!view.whole || !near?.event) return
     choose(near.event.t)
     show({bin,t:near.event.t,historic:false})
   }
@@ -334,9 +341,9 @@ const SpectrumPlot = (()=>{
     if (e.key==='ArrowLeft' || e.key==='ArrowRight') {
       bin+=(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?10:1)
       position(bin,t,!!cursor?.historic)
-    } else if (view.whole) {
-      const [row]=covers(t,t,cells)
-      position(bin,timeAt(row+(e.key==='ArrowUp'?-.5:1.5),cells),true)
+    } else if (view.snapshots) {
+      const row=covers(t,t,cells)[0]+(e.key==='ArrowUp'?-1:1)
+      position(bin,timeAt(row+.5,cells),!!view.whole || timeAt(row,cells)<view.elapsed)
     } else {
       const {history}=model
       const next=e.key==='ArrowUp'?history.findLast(item=>item.t<t):history.find(item=>item.t>t)

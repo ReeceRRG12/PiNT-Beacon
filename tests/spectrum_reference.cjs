@@ -75,6 +75,68 @@ events[100].values.forEach((level,i)=>near(broken.average[i],mean([level,events[
 broken.setWindow(1)
 events[101].values.forEach((level,i)=>near(broken.average[i],level))
 
+// USB snapshots leave a gap after every one, and wire flag 8 on all of them. Their average covers a time. It carries
+// on across those gaps, and starts again at 20 ms without a snapshot, lost or skipped data, or a change of settings.
+// The shortest and longest gaps in ms are from one board on 22 December 2026. The levels are constructed.
+const sent={256:[.55,2],512:[1.1,2.17],1024:[2.21,3.44],2048:[4.44,6.51]}
+function snapshots(bins,gaps,change=()=>({})) {
+  const base={origin:'physical',receiver:'fixture',flags:[],config:{channel:6,centre:2437,first:2427,spacing:20/bins,bins,
+    span:20,units:'dB relative',gain:-1}}, out=[]
+  let t=0
+  gaps.forEach((gap,i)=>{
+    const values=Array.from({length:bins},(_,bin)=>((Math.imul(i*bins+bin+1,2654435761)>>>0)%200-240)/2)
+    out.push({...base,type:'gap',seq:2*i,t,dt:gap/1000,reason:'No samples between receiver snapshots'})
+    out.push({...base,type:'frame',seq:2*i+1,t:t+=gap/1000,dt:bins/2e7,wireFlags:8,discontinuity:false,values,...change(i)})
+    t+=bins/2e7
+  })
+  return out
+}
+const board=(bins,seconds)=>{
+  const [low,high]=sent[bins], gaps=[]
+  for (let ms=0;ms<1000*seconds;ms+=gaps.at(-1)) gaps.push(low+(high-low)*((Math.imul(gaps.length+1,2654435761)>>>0)%1000)/999)
+  return gaps
+}
+let restarts=0
+for (const bins of [256,512,1024,2048]) for (const [window,seconds] of [[.1,true],[.5,true],[1,true],[4,false]]) {
+  const gaps=board(bins,2.6), at=share=>Math.floor(gaps.length*share)
+  // Just under 20 ms, then just over, then a board that stopped for a while.
+  Object.assign(gaps,{[at(.3)]:19.9,[at(.4)]:20.1,[at(.5)]:350})
+  const changes={[at(.6)]:{discontinuity:true},[at(.65)]:{wireFlags:10},[at(.7)]:{wireFlags:12}}
+  const usb=new Analyser(window,seconds)
+  let kept=[], end=0
+  snapshots(bins,gaps,i=>changes[i]).forEach((e,i)=>{
+    usb.accept(e)
+    // The same rule read forwards. The analyser works back from the latest event.
+    if (e.t+(e.type==='gap'?e.dt:0)-end>.02) {restarts+=!!kept.length;kept=[]}
+    if (e.type==='frame') {
+      if (e.discontinuity || e.wireFlags!==8) kept=[]
+      kept.push(e)
+      end=e.t+e.dt
+    }
+    const covered=seconds?kept.filter(({t})=>kept.at(-1).t-t<window):kept.slice(-window)
+    assert.equal(usb.newest,covered.at(-1)||e)
+    assert.equal(usb.averaged.length,covered.length)
+    assert.ok(usb.averaged.every((frame,i)=>frame===covered.at(-1-i)))
+    if (!covered.length) assert.equal(usb.average,null)
+    else if (i%97===0) for (const bin of [0,bins/2,bins-1]) near(usb.average[bin],mean(covered.map(({values})=>values[bin])))
+  })
+}
+assert.equal(restarts,32)
+// Every choice of time fits in what the analyser keeps, at the rates that board sent.
+for (const [bins,fps] of [[256,1612],[512,811],[1024,409],[2048,200]]) for (const window of [.1,.5,1]) {
+  const usb=new Analyser(window,true)
+  snapshots(bins,Array(Math.ceil(1.5*fps)).fill(1000/fps-bins/2e4)).forEach(e=>usb.accept(e))
+  near(usb.averaged.length,fps*window,1)
+  near(usb.averaged[0].t-usb.averaged.at(-1).t,window,1/fps+1e-9)
+}
+// New settings start everything again. The average says nothing about the old ones.
+const moved=new Analyser(.5,true), [first,second,...later]=snapshots(256,board(256,.1))
+for (const e of [first,second,...later.slice(0,40)]) moved.accept(e)
+assert.equal(moved.averaged.length,21)
+for (const e of later.slice(40,44)) moved.accept({...e,config:{...e.config,channel:1,centre:2412,first:2402}})
+assert.equal(moved.averaged.length,2)
+for (const [window,seconds] of [[0,true],[2,true],[NaN,true],[.5,false],[65,false],[0,false]]) assert.throws(()=>new Analyser(window,seconds))
+
 const half=Array.from(new Simulator({seed,bins:128}).events(16))
 for (const [index,bin,mhz] of [[50,80,2439.5],[150,48,2434.5]]) {
   const {values,config}=half[index]

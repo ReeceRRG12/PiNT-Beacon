@@ -31,26 +31,50 @@ const Spectrum = (()=>{
   const compatible=(a,b)=>['channel','centre','first','spacing','span','bins','gain','units','profile'].every(k=>a[k]===b[k])
   const power=db=>10**(db/10)
   const level=p=>10*Math.log10(p)
+  // USB levels come in half decibels. Looking up their powers is several times faster than working them out.
+  const steps=Array.from({length:256},(_,i)=>power((i-255)/2))
+  // A USB receiver stops listening after every snapshot, for up to 6.5 ms on the board measured. Training's
+  // shortest gap is 100 ms. The latest level and the average carry on across the first, but not the second.
+  const hole=.02
   class Analyser {
-    constructor(window=4) {this.reset();this.setWindow(window)}
+    // The average covers a number of frames, or of seconds.
+    constructor(window=4,seconds=false) {
+      this.seconds=seconds
+      this.reset()
+      this.setWindow(window)
+    }
     reset() {
       this.current=this.peak=null
       this.history=[]
     }
     setWindow(window) {
-      requireValue(Number.isInteger(window) && window>0 && window<=64)
+      requireValue(window>0 && (this.seconds?window<=1:Number.isInteger(window) && window<=64))
       this.window=window
     }
+    // The frames in the average, newest first. It starts again after a hole, or where data was lost or skipped.
+    // Wire flag 8 only says that there are gaps. Every USB snapshot has it, so it does not count.
+    get averaged() {
+      const {history,window,seconds}=this, frames=[], last=history.at(-1)
+      let next=last && last.t+last.dt // When the frame after this one starts, or now.
+      for (let i=history.length-1;i>=0;i--) {
+        const e=history[i]
+        if (e.type==='gap') continue
+        if (next-e.t-e.dt>=hole || frames.length && (seconds?frames[0].t-e.t:frames.length)>=window) break
+        frames.push(e)
+        next=e.t
+        if (e.discontinuity || e.wireFlags & 6) break
+      }
+      return frames
+    }
+    // The latest frame, unless a hole follows it. The current event is nearly always a gap in a USB recording.
+    get newest() {return this.averaged[0]||this.current}
     // Worked out when read, because doing it for every USB snapshot was most of the cost of a seek.
     get average() {
-      const rows=[]
-      for (let i=this.history.length-1;i>=0 && rows.length<this.window;i--) {
-        const e=this.history[i]
-        if (e.type==='gap') break
-        rows.push(e.values.map(power))
-        if (e.discontinuity || (e.wireFlags & 14)) break
-      }
-      return rows.length?rows[0].map((_,i)=>level(Math.max(rows.reduce((sum,row)=>sum+row[i],0)/rows.length,1e-40))):null
+      const frames=this.averaged
+      if (!frames.length) return null
+      const total=frames[0].values.map(()=>0)
+      for (const {values} of frames) for (let i=0;i<values.length;i++) total[i]+=steps[2*values[i]+255]??power(values[i])
+      return total.map(sum=>level(Math.max(sum/frames.length,1e-40)))
     }
     clearPeak() {this.peak=null}
     accept(event,record) {

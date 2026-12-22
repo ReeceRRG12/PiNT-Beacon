@@ -2,7 +2,9 @@
 import base64
 from contextlib import nullcontext
 import json
+from math import log10
 from pathlib import Path
+import re
 import sys
 import subprocess
 import tempfile
@@ -40,11 +42,18 @@ class Offline(app.Desktop):
 LOUD = bytes([20] * 30 + [210] + [20] * 225)
 
 
+def average(quiet):
+    """The mean power of that bin with 806 quiet snapshots, which is half a second at the rate one board sent."""
+    return 10 * log10((10 ** -2.25 + 806 * 10 ** (quiet / 10)) / 807)
+
+
 def long_recording(path):
     """20 s at the rate one board sent: quiet, ten busy seconds with half a second missing, then quiet."""
     fixture = Path(__file__).parent / 'fixtures' / 'spectrum' / 'usb-0.7.2.jsonl'
     header, *first = (json.loads(row) for row in fixture.read_text(encoding='utf-8').splitlines()[:3])
-    rows, following = [{**header, 'version': 2, 'id': str(uuid.uuid4())}], 0
+    lab = dict(origin='physical', runId='fixture', band='2.4', startedAt=header['startedAt'], start=0, end=20,
+               offset=0, uncertainty=.004, notes=[], rows=[])
+    rows, following = [{**header, 'version': 2, 'id': str(uuid.uuid4()), 'lab': lab}], 0
     for i in range(20 * 1612):
         index = 401 + i * 12406
         t = index / 2e7
@@ -226,37 +235,65 @@ def exercise(window, backend, failures):
                     check('!!window.compactText')
             assert pictures[0] == pictures[1] and len(pictures[0][0]) > 10000
 
-            def find(colour):
-                """The first and last points of the waterfall in a colour, in page pixels."""
-                return js("""(()=>{const c=$('#rf-plot'),box=c.getBoundingClientRect(),top=Math.round(c.height*.54),found=[]
-                  const px=c.getContext('2d').getImageData(0,top,c.width,Math.round(c.height*.91)-top).data
-                  for (let i=0;i<px.length;i+=4) {const [r,g,b]=px.subarray(i,i+3);if (%s) found.push(i/4)}
-                  return [found[0],found.at(-1)].map(n=>[box.left+(n%%c.width+.5)*box.width/c.width,
-                    box.top+(top+Math.floor(n/c.width)+.5)*box.height/c.height])})()""" % colour)
+            # The first and last points of the waterfall in a colour, in page pixels.
+            js('''window.locate=test=>{const c=$('#rf-plot'),box=c.getBoundingClientRect(),top=Math.round(c.height*.54),found=[]
+              const px=c.getContext('2d').getImageData(0,top,c.width,Math.round(c.height*.91)-top).data
+              for (let i=0;i<px.length;i+=4) if (test(...px.subarray(i,i+3))) found.push(i/4)
+              return found.length && [found[0],found.at(-1)].map(n=>[box.left+(n%c.width+.5)*box.width/c.width,
+                box.top+(top+Math.floor(n/c.width)+.5)*box.height/c.height])}
+              // The status, average and readout vary in length. The plot must not move under the pointer, at this width or
+              // that of a 1150 pixel window, where the average has least room.
+              window.steady=words=>['','1045px'].every(width=>{
+                $('.rf').style.width=width
+                const place=()=>$('#rf-plot').getBoundingClientRect().top+scrollY+' '+$('.rf-graph').offsetHeight
+                $('#rf-status').textContent='Paused';$('#rf-mean').textContent='Average · 0 snapshots';const before=place()
+                $('#rf-status').textContent+=' · longer'.repeat(words);$('#rf-cursor').textContent+=' · longer'.repeat(40)
+                $('#rf-mean').textContent='Average · 1613 snapshots over 0.99 s'
+                const after=place();$('.rf').style.width='';return after===before});0''')
+            loud = '(r,g,b)=>r>235 && g<165 && b<130'
 
-            def whole(tone):
+            def whole(tone, bin, quiet):
                 """All of a recording shows as it opens, paused. Go to its one loud snapshot as a user would."""
                 check("!RF.player.playing && RF.player.elapsed===0 && !SpectrumUSB.active && !SpectrumFiles.active()")
                 check("$('#rf-merged').textContent.startsWith('Waterfall · whole recording, highest level in each 0.')")
                 assert backend.fixture.closed
-                (x, y), _ = find('r>235 && g<165 && b<130')
+                (x, y), _ = js(f'locate({loud})')
                 js(f"$('#rf-plot').dispatchEvent(new MouseEvent('click',{{clientX:{x},clientY:{y},bubbles:true}}))")
                 check(f"RF.player.elapsed==={tone!r} && RF.player.analyser.current.t==={tone!r} && !RF.player.playing")
                 check("$('#rf-cursor').textContent.includes('-22.5 dB relative · bin ')")
-                # The status and readout vary in length. The plot must not move under the pointer.
-                assert js('''(()=>{const place=()=>$('#rf-plot').getBoundingClientRect().top+scrollY+' '+$('.rf-graph').offsetHeight
-                  $('#rf-status').textContent='Paused';const before=place()
-                  $('#rf-status').textContent+=' · longer'.repeat(8);$('#rf-cursor').textContent+=' · longer'.repeat(40)
-                  return place()===before})()''')
+                assert js('steady(8)')
+                # Playback nearly always stops between snapshots. The chart keeps the last one and gives its own time.
+                seek(tone + .0003)
+                check("RF.player.analyser.current.type==='gap'")
+                mhz = 2427 + bin * 20 / 256
+                check(f"$('#rf-cursor').textContent==='{tone:.3g} s · {mhz} MHz · -22.5 dB relative · bin {bin} · held -22.5'")
+                check(f"$('#rf-summary').textContent.startsWith('Peak -22.5 dB relative at {mhz:.3f} MHz')")
+                check("!$('#rf-status').textContent.includes('No samples') && $('#rf-status').textContent.includes('Mean detector')")
+                check("$('#rf-mean').textContent==='Average · 807 snapshots over 0.5 s'")
+                assert abs(js(f'RF.player.analyser.average[{bin}]') - average(quiet)) < 1e-9
                 return y
 
             tone = long_recording(target)
             js("RF.action('open')")
             check("RF.player.source.records.length>60000 && !SpectrumFiles.locked", 30)
-            (_, first), (_, last) = find('r>190 && r<220 && g>215 && b<140')
-            y = whole(tone)
+            (_, first), (_, last) = js('locate((r,g,b)=>r>190 && r<220 && g>215 && b<140)')
+            y = whole(tone, 30, -97.5)
             assert abs((first - y) / (last - y) - (5 - tone) / (15 - tone)) < .02, (y, first, last)
             check("$('#rf-summary').textContent.includes('Missing 19.596 of 19.998 s · longest gap 0.501 s at 12 s')")
+            check("$('#rf-cue').textContent==='2.50 s · Measurement'")
+            # Half a second is missing from 12 s, so nothing carries across it.
+            seek(12.25)
+            check("$('#rf-mean').textContent==='Average · 0 snapshots' && $('#rf-cursor').textContent.includes('No sample')")
+            check("$('#rf-cue').textContent.endsWith('No RF sample') && $('#rf-status').textContent.includes('No samples between')")
+            seek(12.55)
+            check("$('#rf-mean').textContent==='Average · 81 snapshots over 0.05 s'")
+            seek(14)
+            check("[...$('#rf-average').options].map(o=>o.text).join()==='0.1 s,0.5 s,1 s'")
+            for seconds, count in ((.1, 162), (1, 1613)):
+                field('#rf-average', seconds)
+                check(f"$('#rf-mean').textContent==='Average · {count} snapshots over {seconds} s'")
+            click('rf:display')
+            check("$('#rf-mean').textContent==='Average · 807 snapshots over 0.5 s' && $('#rf-average').value==='0.5'")
             click('rf:exportTrace')
             check("dlg.open && !SpectrumFiles.locked")
             click('rf:html')
@@ -272,6 +309,21 @@ def exercise(window, backend, failures):
                 field('#rf-limit', 32)
             else:
                 js('''(()=>{const set=window.setTimeout;window.setTimeout=(run,ms=0,...args)=>set(run,ms+3000,...args)})()''')
+            # Point at the loud snapshot and just above it during the capture. The page does this as it repaints,
+            # because asking it from here could keep it awake.
+            js('''(()=>{const {draw}=SpectrumPlot
+              SpectrumPlot.draw=(...args)=>{
+                draw(...args)
+                const found=!window.live && SpectrumUSB.active && locate(%s)
+                if (!found) return
+                const [[x,y]]=found, move=(type,clientY)=>{
+                  $('#rf-plot').dispatchEvent(new PointerEvent(type,{clientX:x,clientY,bubbles:true}))
+                  return $('#rf-cursor').textContent
+                }
+                window.live={mean:$('#rf-mean').textContent,average:RF.player.analyser.average[158],
+                  readings:[0,1,2,3,4].map(up=>move('pointermove',y-up)),now:move('pointerleave',y),steady:steady(16)}
+                draw(...args)
+              }})()''' % loud)
             start(backend.enumerations)
             check('SpectrumUSB.active')
             if full:
@@ -284,11 +336,19 @@ def exercise(window, backend, failures):
             row = backend._traces.history()[0]
             assert row['status'] == ('limit' if full else 'stopped') and row['duration'] > (40 if full else 4), row
             assert max(b - a for a, b in zip(reads, reads[1:])) < 2, 'Reading waited for a page timer'
+            live = js('window.live')
+            assert live['steady'] and ' to ' not in live['now'], live
+            assert live['mean'] == 'Average · 807 snapshots over 0.5 s' and abs(live['average'] - average(-117.5)) < 1e-9, live
+            for i, text in enumerate(live['readings']):
+                reading = re.fullmatch(r'([\d.]+) to ([\d.]+) s · 2439.34375 MHz · highest (-[\d.]+) dB relative of (\d+) snapshots · bin 158', text)
+                assert reading and (reading[3] == '-22.5' if i == 0 else reading[3] in ('-22.5', '-117.5')), live
+                assert abs((float(reading[2]) - float(reading[1])) * 1612 - int(reading[4])) < 5, live
             click('rf:recent')
             check("RF.player.source.meta?.origin==='physical' && !SpectrumFiles.locked", 30)
-            whole(1612 * 12406 / 2e7)
+            whole(1612 * 12406 / 2e7, 158, -117.5)
             click('rf:reference')
             check("RF.player.source.origin==='simulated' && !$('#rf-loop').checked")
+            check("$('#rf-mean').textContent==='Average · 4' && $('#rf-average').value==='4'")
             assert not backend.calls
             print('Normal Lab launch and USB fixture workflow passed.', f"Recorded {row['duration']:.1f} s in a hidden window.")
             return

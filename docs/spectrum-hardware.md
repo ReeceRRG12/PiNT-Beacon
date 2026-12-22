@@ -26,6 +26,10 @@ Power is `(code − 255) / 2` dB relative to the quantiser ceiling. Code 0 is th
 
 Offsets use the firmware sample clock from capture start. A non-zero first index leaves a leading gap. The decoder checks SPC1 framing, sequence, bounds and CRC32. Known holes between snapshots occupy elapsed time. On the one board measured, snapshots covered about 2% of the time at every FFT size, so short bursts may disappear entirely. Missing coverage within a batch has unknown timing. Check invalid records and drop flags alongside the waterfall.
 
+The [average](spectrum.md#controls-and-interpretation) covers half a second unless you change it. On that board, connected to a Mac, this was about 806 snapshots at 256 bins and 100 at 2048. The gaps between them were 0.5 to 6.5 ms, and the average carries on across those. It starts again after a gap of 20 ms or more, which can happen when the computer falls behind. It is a mean of the small part of the time that was sampled, so it does not measure airtime.
+
+Hardware AGC changes the gain as it goes, and Beacon does not correct levels for it. On that board the gain differed between one snapshot and the next 21 to 57% of the time. With AGC, the average, peak hold and each waterfall row combine levels taken at different gains. Use a manual gain index to compare levels.
+
 ## Recording length
 
 The board sends a snapshot whenever its USB output is free, and offers no command to slow it down. These figures come from one board on an Apple Silicon Mac on 22 December 2026, rounded down to whole seconds. Both times at 256 bins and the default at 2048 were recorded in full. The others are calculated from shorter captures.
@@ -41,7 +45,7 @@ Expect less when quality flags change often. With every flag forced to change on
 
 You can use another app or minimise Beacon while it records. On a Mac, Beacon asks macOS to keep it running at full speed until the capture ends. Windows was checked with the same board in a virtual machine on an Apple Silicon Mac. It received 8 to 15% fewer snapshots there, so recordings lasted a little longer. A physical Windows PC has not been tested.
 
-While you record, the waterfall holds about the last 1.3 seconds at these rates. Stop and choose **Replay last** to see [the whole recording at once](spectrum.md#controls-and-interpretation). Recordings from 0.7.2 and earlier still open, but those versions cannot open new USB recordings.
+While you record, the waterfall holds about the last 1.3 seconds at these rates, and anything older reads **No longer shown**. Stop and choose **Replay last** to see [the whole recording at once](spectrum.md#controls-and-interpretation). Recordings from 0.7.2 and earlier still open, but those versions cannot open new USB recordings.
 
 ## Troubleshooting
 
@@ -55,8 +59,8 @@ While you record, the waterfall holds about the last 1.3 seconds at these rates.
 Run A through D on Apple Silicon macOS first, then Windows 11 x64. Repeat with the second board separately, keeping the position, antenna, traffic pattern and settings fixed. Use only authorised lab traffic.
 
 - **A. Identification and mapping.** Check enumeration, exclusive access, identity, hardware AGC and manual indices. Record FFT sizes and analogue setting. With a known reference if available, check peaks on both sides of centre, near DC and near both edges. Record frequency error, usable span, frame intervals and drops.
-- **B. Capture.** Set **Recording** to 32 MiB first. At 256 bins the default can fill before 20 seconds. On channels 6 and 36 where permitted, aim for five seconds of quiet, ten of known activity and five of recovery. Record actual durations if the size limit intervenes. Choose **Replay last** and check that all three parts show in the waterfall. Repeat at another gain. Save separate files with channel and gain in each name.
-- **C. Replay.** Reopen every file paused. Compare receiver ID, settings, timestamps, peaks and gaps against the capture. Click a burst in the waterfall and check the time and level of the snapshot it opens. Compare timing and repeatability with an independent reference where available. Record disagreements or missing reference evidence.
+- **B. Capture.** Set **Recording** to 32 MiB first. At 256 bins the default can fill before 20 seconds. On channels 6 and 36 where permitted, aim for five seconds of quiet, ten of known activity and five of recovery. Record actual durations if the size limit intervenes. While it records, point at the waterfall and check that you get a level and a number of snapshots. Choose **Replay last** and check that all three parts show in the waterfall. Repeat at another gain. Save separate files with channel and gain in each name.
+- **C. Replay.** Reopen every file paused. Compare receiver ID, settings, timestamps, peaks and gaps against the capture. Click a burst in the waterfall and check the time and level of the snapshot it opens. Play the recording and check that the top chart keeps its solid line, and that the key shows an average over about half a second. Compare timing and repeatability with an independent reference where available. Record disagreements or missing reference evidence.
 - **D. Recovery.** Stop normally, then unplug during a fresh capture. Check interruption handling, explicit reconnection, absence of stale frames and clean application shutdown. Confirm the port can be opened again.
 
 Use local aliases A and B below. Replace them with distinct local board IDs and add OS builds, actual firmware revisions and evidence paths. If USB serial numbers are absent, Beacon assigns session IDs, so retain the board mapping separately.

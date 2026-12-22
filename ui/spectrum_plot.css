@@ -9,7 +9,9 @@
 .rf-readouts{border-top:1px solid var(--edge);justify-content:space-between;min-height:40px}
 #rf-cursor{color:var(--ink);overflow-wrap:anywhere}
 #rf-summary{color:var(--muted)}
-/* A whole recording is for pointing at, so text around the plot must not move it. Each varying line gets its own row.
-   Only the hint at the end of the readout can be cut. */
+/* A USB waterfall is for pointing at, so text around the plot must not move it. The readout gets its own row, and only
+   the hint at the end can be cut. A recording's status does too. In a capture it wraps beside the time, to keep Stop in view. */
 .rf-whole #rf-status{order:1;flex-basis:100%}
-.rf-whole #rf-cursor{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rf-live #rf-status{flex:1;line-height:1.3}
+.rf-whole #rf-cursor,.rf-live #rf-cursor{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rf-whole #rf-mean,.rf-live #rf-mean{min-width:18em;font-variant-numeric:tabular-nums}
