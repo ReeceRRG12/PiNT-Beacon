@@ -170,7 +170,11 @@ const RF=(()=>{
     if (lab) SpectrumLab.update(lab,t,newest)
     else if (replay) $('#rf-recorded-cue').textContent=source.meta.annotations.findLast(a=>a.t<=t)?.text||''
     else if (!live()) Training.update(player)
-    if (!live()) $('[data-action="rf:play"]').textContent=player.playing?'Pause':'Play'
+    if (!live()) {
+      // Set only when it changes. WebKit loses a click if the text under it is replaced before the button is released.
+      const play=$('[data-action="rf:play"]'), text=player.playing?'Pause':'Play'
+      if (play.textContent!==text) play.textContent=text
+    }
     SpectrumPlot.draw(model,{...view,label:label(),config:c,elapsed:t,whole:whole()?source:null,snapshots:physical()})
   }
   function seek(t) {

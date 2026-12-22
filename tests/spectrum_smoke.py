@@ -225,7 +225,7 @@ def exercise(window, backend, failures):
                 check("!RF.player.playing && RF.player.elapsed===0 && !SpectrumFiles.active()")
                 check("$('#rf-origin').textContent==='Recorded · Physical USB'")
                 seek('RF.player.source.duration')
-                check("$('#rf-summary').textContent.includes('Partial coverage') && $('#rf-status').textContent.includes('Stream resynchronised')")
+                check("$('#rf-summary').textContent.includes('Missing 0.004 of 0.004 s') && $('#rf-status').textContent.includes('Stream resynchronised')")
                 pictures.append(js("[$('#rf-plot').toDataURL(),$('#rf-summary').textContent,$('.rf-lesson').innerText]"))
                 if version == 1:
                     js('''(()=>{const s=RF.player.source;let rows=''
@@ -340,9 +340,11 @@ def exercise(window, backend, failures):
             assert live['steady'] and ' to ' not in live['now'], live
             assert live['mean'] == 'Average · 807 snapshots over 0.5 s' and abs(live['average'] - average(-117.5)) < 1e-9, live
             for i, text in enumerate(live['readings']):
-                reading = re.fullmatch(r'([\d.]+) to ([\d.]+) s · 2439.34375 MHz · highest (-[\d.]+) dB relative of (\d+) snapshots · bin 158', text)
-                assert reading and (reading[3] == '-22.5' if i == 0 else reading[3] in ('-22.5', '-117.5')), live
-                assert abs((float(reading[2]) - float(reading[1])) * 1612 - int(reading[4])) < 5, live
+                reading = re.fullmatch(r'([\d.]+) to ([\d.]+) s · ([\d.]+ MHz) · highest (-[\d.]+) dB relative of (\d+) snapshots · bin (\d+)', text)
+                # A pixel can hold two bins on a sharp screen. Away from the loud snapshot they are equal, and the first is named.
+                assert reading and (reading.group(3, 4, 6) == ('2439.34375 MHz', '-22.5', '158') if i == 0
+                                    else reading[4] in ('-22.5', '-117.5') and reading[6] in ('157', '158')), live
+                assert abs((float(reading[2]) - float(reading[1])) * 1612 - int(reading[5])) < 5, live
             click('rf:recent')
             check("RF.player.source.meta?.origin==='physical' && !SpectrumFiles.locked", 30)
             whole(1612 * 12406 / 2e7, 158, -117.5)
@@ -428,6 +430,9 @@ def exercise(window, backend, failures):
             assert not backend.calls and not backend.enumerations
             return
         click('rf:play')
+        # WebKit loses a click on Pause if a repaint replaces its text while it is pressed.
+        assert js("""(()=>{const play=$('[data-action="rf:play"]'),word=play.firstChild
+          RF.paint();return [play.textContent,play.firstChild===word]})()""")==['Pause',True]
         check('RF.player.elapsed>0.2')
         click('rf:play')
         t = js('RF.player.elapsed')
