@@ -60,6 +60,21 @@ assert.ok(analyser.peak[160]>=-40.1 && analyser.peak[96]>=-45.1)
 analyser.clearPeak()
 assert.equal(analyser.peak,null)
 
+// The average is of power, not decibels, over the latest samples. A discontinuity starts it again.
+const mean=levels=>10*Math.log10(levels.reduce((sum,db)=>sum+10**(db/10),0)/levels.length)
+for (const [index,window,levels] of [[99,4,[-40,-40,-40,-40]],[101,4,[-40,-40,-55,-55]],[101,2,[-55,-55]],[101,1,[-55]],[220,4,[-53]]]) {
+  const recent=new Analyser(window)
+  events.slice(0,index+1).forEach(e=>recent.accept(e))
+  near(recent.average[index===220?128:160],mean(levels),index===220?3:.1)
+}
+const broken=new Analyser(8)
+for (const e of [events[98],events[99],{...events[100],discontinuity:true}]) broken.accept(e)
+events[100].values.forEach((level,i)=>near(broken.average[i],level))
+broken.accept(events[101])
+events[100].values.forEach((level,i)=>near(broken.average[i],mean([level,events[101].values[i]])))
+broken.setWindow(1)
+events[101].values.forEach((level,i)=>near(broken.average[i],level))
+
 const half=Array.from(new Simulator({seed,bins:128}).events(16))
 for (const [index,bin,mhz] of [[50,80,2439.5],[150,48,2434.5]]) {
   const {values,config}=half[index]

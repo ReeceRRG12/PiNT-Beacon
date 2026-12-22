@@ -36,26 +36,21 @@ const Spectrum = (()=>{
     reset() {
       this.current=this.peak=null
       this.history=[]
-      this.resetMean()
     }
-    resetMean() {this.queue=[];this.total=this.average=null}
     setWindow(window) {
       requireValue(Number.isInteger(window) && window>0 && window<=64)
       this.window=window
-      this.resetMean()
-      for (const e of this.history.slice(-window)) this.mean(e)
     }
-    mean(e) {
-      if (e.type==='gap') return this.resetMean()
-      if (e.discontinuity || (e.wireFlags & 14)) this.resetMean()
-      const row=e.values.map(power)
-      if (!this.total) this.total=row.map(()=>0)
-      this.queue.push(row)
-      const old=this.queue.length>this.window?this.queue.shift():null
-      this.average=row.map((p,i)=>{
-        this.total[i]+=p-(old?old[i]:0)
-        return level(Math.max(this.total[i]/this.queue.length,1e-40))
-      })
+    // Worked out when read, because doing it for every USB snapshot was most of the cost of a seek.
+    get average() {
+      const rows=[]
+      for (let i=this.history.length-1;i>=0 && rows.length<this.window;i--) {
+        const e=this.history[i]
+        if (e.type==='gap') break
+        rows.push(e.values.map(power))
+        if (e.discontinuity || (e.wireFlags & 14)) break
+      }
+      return rows.length?rows[0].map((_,i)=>level(Math.max(rows.reduce((sum,row)=>sum+row[i],0)/rows.length,1e-40))):null
     }
     clearPeak() {this.peak=null}
     accept(event,record) {
@@ -66,7 +61,6 @@ const Spectrum = (()=>{
       this.history.push(e)
       const cap=Math.min(4096,Math.floor(1048576/e.config.bins))
       while (this.history.length>cap || e.t-this.history[0].t>30) this.history.shift()
-      this.mean(e)
       if (e.type==='frame') this.peak=this.peak?e.values.map((v,i)=>Math.max(this.peak[i],v)):e.values.slice()
     }
   }

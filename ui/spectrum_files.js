@@ -117,7 +117,7 @@ const SpectrumFiles=(()=>{
       if (next) modal('Matched settings',SpectrumTrace.compare(source,next).map((s,i)=>
         `<h3>${i?'Comparison':'Current'} · ${esc([source,next][i].meta.startedAt)}</h3><p>${esc(s)}</p>`).join(''),button('history','History'),true)
     } else if (key==='exportTrace') {
-      modal(SpectrumTrace.mark(source.origin),'<p>Export original power bins or a printable report with interval peaks.</p><label class="check"><input type="checkbox" id="rf-redact" checked>Hide receiver and run IDs and detailed flags</label>',
+      modal(SpectrumTrace.mark(source.origin),'<p>Export every snapshot with its original power bins, or a printable report with one row a second.</p><label class="check"><input type="checkbox" id="rf-redact" checked>Hide receiver and run IDs and detailed flags</label>',
         button('csv','CSV')+button('html','Printable HTML'))
     } else if (key==='csv' || key==='html') {
       const data=SpectrumTrace.output(source,key,$('#rf-redact').checked)

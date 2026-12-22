@@ -167,6 +167,7 @@ const SpectrumTrace=(S=>{
         this.records.push(e)
       }
       check(last,'No complete samples in this recording.')
+      this.fixed=this.records.every(e=>S.compatible(h.config,e.config))
       this.duration=end(last)
     }
     // Playback and the waterfall use the same levels many times, so give them a copy that holds them.
@@ -212,16 +213,29 @@ const SpectrumTrace=(S=>{
       }
       return rows.join('')
     }
-    const rows=[]
-    let previous=null
+    // One row a second, or sooner if the settings change. A gap counts in each second it covers.
+    const rows=[], time=t=>+t.toFixed(3)
     for (const e of trace.records) {
-      if (!previous || !S.compatible(previous.config,e.config) || previous.type!==e.type || Math.floor(previous.t)!==Math.floor(e.t)) {
-        rows.push({t:e.t,c:e.config,peak:-Infinity})
-      }
-      const row=rows.at(-1)
-      if (e.values) row.peak=Math.max(row.peak,...e.values)
-      row.end=end(e)
-      previous=e
+      const {values}=e, stop=end(e)
+      let t=e.t
+      do {
+        const next=values?stop:Math.min(stop,Math.floor(t)+1)
+        let row=rows.at(-1)
+        if (!row || !S.compatible(row.c,e.config) || Math.floor(row.t)!==Math.floor(t)) {
+          row={t,c:e.config,peak:-Infinity,snapshots:0,missing:0,gap:0,longest:0}
+          rows.push(row)
+        }
+        if (values) {
+          row.peak=Math.max(row.peak,...values)
+          row.snapshots++
+          row.gap=0
+        } else {
+          row.missing+=next-t
+          row.gap+=next-t
+          row.longest=Math.max(row.longest,row.gap)
+        }
+        row.end=t=next
+      } while (t<stop)
     }
     return `<!doctype html><html lang="en-GB"><meta charset="utf-8"><title>${esc(label)} · Spectrum</title>
       <style>body{font:15px system-ui;margin:6%;color:#123}td,th{text-align:left;padding:6px;border-bottom:1px solid #aaa}
@@ -229,11 +243,13 @@ const SpectrumTrace=(S=>{
       <h1>${esc(label)} · Spectrum</h1><p>${esc(summary(trace))}</p>
       <p>${esc(h.startedAt)} · ${esc(name)} · ${esc(run)} · ${esc(trace.result)} · ${trace.duration} s</p>
       <p>${esc(note)} Ascending bins. Time relative to start on a monotonic clock.</p>
+      <p>Snapshots are grouped by second. Each row gives the highest level in any bin during that time, however briefly it was there. Export CSV for every snapshot.</p>
       ${h.lab?`<h2>Lab timeline</h2><p>${h.lab.offset===null?'Unaligned clocks':'Run offset '+h.lab.offset+' s · uncertainty '+h.lab.uncertainty+' s'}</p>
         ${h.lab.rows.map(row=>`<p>${esc(label)} · ${row.start} to ${row.end} s · ${esc(row.client)} · ${esc(row.metric)} · ${esc(row.value)} ${esc(row.unit)}</p>`).join('')}`:''}
-      <table><thead><tr><th>${esc(label)}<br>Interval (s)</th><th>Channel · MHz / span</th><th>Gain (${trace.origin==='physical'?'PHY index':'dB'})</th><th>Peak</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td>${r.t} to ${r.end}</td><td>${r.c.channel} · ${r.c.centre} / ${r.c.span}</td><td>${r.c.gainMode==='AGC'?'AGC':r.c.gain}</td>
-        <td>${r.peak===-Infinity?'No sample':r.peak.toFixed(2)+' '+r.c.units}</td></tr>`).join('')}</tbody></table></html>`
+      <table><thead><tr><th>${esc(label)}<br>Interval (s)</th><th>Channel · MHz / span</th><th>Gain (${trace.origin==='physical'?'PHY index':'dB'})</th>
+        <th>Highest level</th><th>Snapshots</th><th>Missing (s)</th><th>Longest gap (s)</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${time(r.t)} to ${time(r.end)}</td><td>${r.c.channel} · ${r.c.centre} / ${r.c.span}</td><td>${r.c.gainMode==='AGC'?'AGC':r.c.gain}</td>
+        <td>${r.snapshots?r.peak.toFixed(2)+' '+r.c.units:'No sample'}</td><td>${r.snapshots}</td><td>${time(r.missing)}</td><td>${+r.longest.toFixed(4)}</td></tr>`).join('')}</tbody></table></html>`
   }
   return {header,Writer,Replay,summary,compare,output,mark,maxMiB,levels}
 })(typeof module!=='undefined'?require('./spectrum.js'):Spectrum)

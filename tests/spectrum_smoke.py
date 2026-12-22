@@ -1,4 +1,5 @@
 """Exercise the bundled production page with all active measurement APIs denied."""
+import base64
 from contextlib import nullcontext
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import threading
 import time
 import traceback
 from unittest.mock import patch
+import uuid
 
 import webview
 
@@ -34,6 +36,34 @@ class Offline(app.Desktop):
     settings = download = speed_review = flow_control = forbidden
 
 
+# One bin at -22.5 dB. Each long recording below has it in a single snapshot.
+LOUD = bytes([20] * 30 + [210] + [20] * 225)
+
+
+def long_recording(path):
+    """20 s at the rate one board sent: quiet, ten busy seconds with half a second missing, then quiet."""
+    fixture = Path(__file__).parent / 'fixtures' / 'spectrum' / 'usb-0.7.2.jsonl'
+    header, *first = (json.loads(row) for row in fixture.read_text(encoding='utf-8').splitlines()[:3])
+    rows, following = [{**header, 'version': 2, 'id': str(uuid.uuid4())}], 0
+    for i in range(20 * 1612):
+        index = 401 + i * 12406
+        t = index / 2e7
+        if 12 <= t < 12.5:
+            continue
+        codes = LOUD if i == 4030 else bytes([170 if 5 <= t < 15 else 60] * 256)
+        rows.append(dict(type='gap', t=following / 2e7, dt=(index - following) / 2e7))
+        rows.append(dict(type='frame', t=t, dt=256 / 2e7, wireSeq=i, power=base64.b64encode(codes).decode()))
+        following = index + 256
+    for seq, row in enumerate(rows[1:]):
+        row['seq'] = seq
+        if seq < 2:  # Later rows repeat these.
+            row.update((key, first[seq][key]) for key in ('flags', 'reason', 'fftCount', 'wireFlags', 'gainMetadata',
+                                                          'dropCount', 'discontinuity') if key in first[seq])
+    rows.append(dict(type='end', duration=round(following / 2e7, 9), origin='physical', status='stopped', reason=''))
+    path.write_bytes(''.join(json.dumps(row) + '\n' for row in rows).encode())
+    return (401 + 4030 * 12406) / 2e7
+
+
 class PacedCable(Cable):
     """Frames fall due by the clock at the rate one board sent them at 256 bins."""
     sent = 0
@@ -48,7 +78,8 @@ class PacedCable(Cable):
         if self.streaming and not self.pending:
             due = int((time.monotonic() - self.start) * 1612)
             while self.sent < due and len(self.pending) < 16384:
-                self.pending.extend(packet(self.sent, self.sent * 12406, span=256, count=1))
+                self.pending.extend(packet(self.sent, self.sent * 12406, span=256, count=1,
+                                           power=LOUD if self.sent == 1612 else None))
                 self.sent += 1
         return len(self.pending)
 
@@ -194,6 +225,44 @@ def exercise(window, backend, failures):
                       w.finish(s.result,s.reason).then(()=>{window.compactText=w.head+rows})})()''')
                     check('!!window.compactText')
             assert pictures[0] == pictures[1] and len(pictures[0][0]) > 10000
+
+            def find(colour):
+                """The first and last points of the waterfall in a colour, in page pixels."""
+                return js("""(()=>{const c=$('#rf-plot'),box=c.getBoundingClientRect(),top=Math.round(c.height*.54),found=[]
+                  const px=c.getContext('2d').getImageData(0,top,c.width,Math.round(c.height*.91)-top).data
+                  for (let i=0;i<px.length;i+=4) {const [r,g,b]=px.subarray(i,i+3);if (%s) found.push(i/4)}
+                  return [found[0],found.at(-1)].map(n=>[box.left+(n%%c.width+.5)*box.width/c.width,
+                    box.top+(top+Math.floor(n/c.width)+.5)*box.height/c.height])})()""" % colour)
+
+            def whole(tone):
+                """All of a recording shows as it opens, paused. Go to its one loud snapshot as a user would."""
+                check("!RF.player.playing && RF.player.elapsed===0 && !SpectrumUSB.active && !SpectrumFiles.active()")
+                check("$('#rf-merged').textContent.startsWith('Waterfall · whole recording, highest level in each 0.')")
+                assert backend.fixture.closed
+                (x, y), _ = find('r>235 && g<165 && b<130')
+                js(f"$('#rf-plot').dispatchEvent(new MouseEvent('click',{{clientX:{x},clientY:{y},bubbles:true}}))")
+                check(f"RF.player.elapsed==={tone!r} && RF.player.analyser.current.t==={tone!r} && !RF.player.playing")
+                check("$('#rf-cursor').textContent.includes('-22.5 dB relative · bin ')")
+                # The status and readout vary in length. The plot must not move under the pointer.
+                assert js('''(()=>{const place=()=>$('#rf-plot').getBoundingClientRect().top+scrollY+' '+$('.rf-graph').offsetHeight
+                  $('#rf-status').textContent='Paused';const before=place()
+                  $('#rf-status').textContent+=' · longer'.repeat(8);$('#rf-cursor').textContent+=' · longer'.repeat(40)
+                  return place()===before})()''')
+                return y
+
+            tone = long_recording(target)
+            js("RF.action('open')")
+            check("RF.player.source.records.length>60000 && !SpectrumFiles.locked", 30)
+            (_, first), (_, last) = find('r>190 && r<220 && g>215 && b<140')
+            y = whole(tone)
+            assert abs((first - y) / (last - y) - (5 - tone) / (15 - tone)) < .02, (y, first, last)
+            check("$('#rf-summary').textContent.includes('Missing 19.596 of 19.998 s · longest gap 0.501 s at 12 s')")
+            click('rf:exportTrace')
+            check("dlg.open && !SpectrumFiles.locked")
+            click('rf:html')
+            check('!dlg.open && !SpectrumFiles.locked')
+            report = target.with_suffix('.html').read_text(encoding='utf-8')
+            assert 'grouped by second' in report and report.count('<tr><td>') == 20
             # Windows runs a minimised page's timers about once a second, so reading must not wait for one.
             backend.fixture = PacedCable('paced')
             reads, read = [], backend._usb.read
@@ -215,6 +284,9 @@ def exercise(window, backend, failures):
             row = backend._traces.history()[0]
             assert row['status'] == ('limit' if full else 'stopped') and row['duration'] > (40 if full else 4), row
             assert max(b - a for a, b in zip(reads, reads[1:])) < 2, 'Reading waited for a page timer'
+            click('rf:recent')
+            check("RF.player.source.meta?.origin==='physical' && !SpectrumFiles.locked", 30)
+            whole(1612 * 12406 / 2e7)
             click('rf:reference')
             check("RF.player.source.origin==='simulated' && !$('#rf-loop').checked")
             assert not backend.calls
@@ -308,6 +380,7 @@ def exercise(window, backend, failures):
         check("$('#rf-cursor').textContent.includes('bin 160')")
         seek(13)
         check("$('#rf-cursor').textContent.includes('-55.0 dBFS · bin 160 · held -40.0')")
+        check("$('#rf-merged').textContent.startsWith('Waterfall · highest level in each 0.')")
         snapshot(window, 'reference')
         seek(16)
         check("$('#rf-summary').textContent.includes('-45.0 dBFS at 2434.5 MHz')")
@@ -366,6 +439,7 @@ def exercise(window, backend, failures):
         check("dlg.open && dlg.innerText.includes('SIMULATED') && dlg.innerText.includes('complete')")
         click('rf:open')
         check("RF.player.source.meta?.origin==='simulated' && !RF.player.playing && !dlg.open")
+        check("!$('#rf-merged').textContent.includes('whole')")  # A lesson does not show what comes next.
         seek(30)
         check('RF.player.analyser.peak[160]===-40 && RF.player.analyser.history.length===300')
         for kind in ('html', 'csv'):

@@ -9,3 +9,7 @@
 .rf-readouts{border-top:1px solid var(--edge);justify-content:space-between;min-height:40px}
 #rf-cursor{color:var(--ink);overflow-wrap:anywhere}
 #rf-summary{color:var(--muted)}
+/* A whole recording is for pointing at, so text around the plot must not move it. Each varying line gets its own row.
+   Only the hint at the end of the readout can be cut. */
+.rf-whole #rf-status{order:1;flex-basis:100%}
+.rf-whole #rf-cursor{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

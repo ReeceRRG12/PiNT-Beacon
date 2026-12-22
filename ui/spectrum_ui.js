@@ -105,6 +105,9 @@ const RF=(()=>{
       }
     })
   }
+  // USB snapshots outnumber what the analyser keeps, so show a recording from its own events.
+  // Training is slow enough to keep, and its exercises hide what has not played yet.
+  function whole() {return replay && source.origin==='physical' && source.fixed}
   function controls() {
     if (live()) return `<div class="row rf-transport"><strong id="rf-time"></strong><span id="rf-status"></span>
       ${button('clear','Clear peak hold')}</div>`
@@ -133,7 +136,7 @@ const RF=(()=>{
     const title=live()?'USB snapshots':replay?'Recorded spectrum':blind()?'Blind challenge':source.scene.name
     const menu=live()||replay||lab?button('reference','Training'):Training.menu()+button('reference',blind()?'Developer test':'Reference signal')
     const side=lab?SpectrumLab.sidebar(lab,replay):live()?usb.sidebar(source):replay?files.replaySide(source):Training.sidebar(player)
-    $('#page').innerHTML=`<div class="rf">
+    $('#page').innerHTML=`<div class="rf${whole()?' rf-whole':''}">
       ${heading('Spectrum',live()?'Experimental · ESP32-C5':replay?'Recorded · '+esc(source.receiver):'Training · Simulated receiver · No equipment required',menu+button('wlan','WLAN-001')+(liveTools()?button('usb','USB receiver'):''))}
       <div class="rf-grid"><section class="panel"><div class="rf-head split"><h2>${esc(title)}</h2>
       <span id="rf-tuning" title="dBFS measures power relative to digital full scale. It is uncalibrated."></span></div>
@@ -141,9 +144,9 @@ const RF=(()=>{
     if (files.active()) {
       for (const el of $$('.rf .heading button,#rf-seek,#rf-lesson,#rf-loop,#rf-band,#rf-condition,#rf-retuned,[data-action="rf:restart"],[data-action="rf:reset"],[data-action="rf:second"],#rf-limit,#rf-retain')) el.disabled=true
     }
-    SpectrumPlot.mount(t=>{
-      if (lab) SpectrumLab.update(lab,t,model.history.find(e=>e.t<=t && t<e.t+e.dt))
-    })
+    SpectrumPlot.mount((t,event)=>{
+      if (lab) SpectrumLab.update(lab,t,event)
+    },seek)
     const focus=target.id?document.getElementById(target.id):target.dataset.action?$('[data-action="'+target.dataset.action+'"]'):null
     ;(focus||$('[data-action="rf:play"]')||$('#rf-plot')).focus({preventScroll:true})
     paint()
@@ -163,7 +166,12 @@ const RF=(()=>{
     else if (replay) $('#rf-recorded-cue').textContent=source.meta.annotations.findLast(a=>a.t<=t)?.text||''
     else if (!live()) Training.update(player)
     if (!live()) $('[data-action="rf:play"]').textContent=player.playing?'Pause':'Play'
-    SpectrumPlot.draw(model,{...view,label:label(),config:c,elapsed:t,duration:source.duration})
+    SpectrumPlot.draw(model,{...view,label:label(),config:c,elapsed:t,whole:whole()?source:null})
+  }
+  function seek(t) {
+    pause()
+    player.seek(t)
+    paint()
   }
   async function action(key) {
     if (files.locked) return
@@ -224,11 +232,7 @@ const RF=(()=>{
     paint()
   }
   document.addEventListener('input',e=>{
-    if (page==='spectrum' && e.target.id==='rf-seek') {
-      pause()
-      player.seek(+e.target.value)
-      paint()
-    }
+    if (page==='spectrum' && e.target.id==='rf-seek') seek(+e.target.value)
   })
   document.addEventListener('change',e=>{
     if (page!=='spectrum') return

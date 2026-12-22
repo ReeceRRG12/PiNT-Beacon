@@ -92,6 +92,16 @@ async function record(events,limit=32) {
 const older=(meta,events)=>[{...meta,version:1},...events,{type:'end',duration:Math.round((events.at(-1).t+events.at(-1).dt)*1e9)/1e9,
   origin:meta.origin,status:'stopped',reason:'User stopped capture'}].map(row=>JSON.stringify(row)+'\n').join('')
 const lines=text=>text.trimEnd().split('\n').map(row=>JSON.parse(row))
+// Leave some snapshots out, as a stalled connection would.
+function without(events,from,to) {
+  const [gap]=events, kept=[]
+  let next=0
+  for (const e of events) if (e.type==='frame' && !(e.t>=from && e.t<to)) {
+    kept.push({...gap,seq:kept.length,t:next,dt:e.t-next},{...e,seq:kept.length+1})
+    next=e.t+e.dt
+  }
+  return kept
+}
 
 // If the disk or computer is slow, samples wait together for the next write. A queue of small
 // writes would fall further behind, and lose more if Beacon closed.
@@ -186,6 +196,31 @@ async function usb() {
     assert.equal(a,b)
     assert(a.includes('Physical USB') && a.length>1000)
   }
+
+  // A printed report has a row a second. A gap that runs into the next second counts in both.
+  const table=html=>[...html.matchAll(/<tr><td>(.*?)<\/tr>/gs)].map(([,row])=>row.split(/<\/td>\s*(?:<td>)?/).slice(0,-1))
+  const stalled=without(usbEvents(512,3.5),1.7,2.2), third=n=>String(+n.toFixed(3))
+  const printed=output((await record(stalled)).text,'html',true)
+  assert(printed.includes('grouped by second') && printed.includes('Export CSV for every snapshot'))
+  assert.deepEqual(table(printed).map(([interval,,,...rest])=>[interval,...rest]),[0,1,2,3].map(second=>{
+    const frames=stalled.filter(e=>e.type==='frame' && Math.floor(e.t)===second), last=stalled.at(-1)
+    const gaps=stalled.filter(e=>e.type==='gap').map(e=>Math.min(e.t+e.dt,second+1)-Math.max(e.t,second)).filter(s=>s>0)
+    return [second+' to '+third(Math.min(second+1,last.t+last.dt)),Math.max(...frames.map(e=>Math.max(...e.values))).toFixed(2)+' dB relative',
+      String(frames.length),third(gaps.reduce((a,b)=>a+b)),String(+Math.max(...gaps).toFixed(4))]
+  }))
+  // Settings that change part way through a second start a row. Training gaps come in tenths of a second.
+  const retuned=new S.Simulator()
+  retuned.change(1.5,{channel:8,gain:10,amplitude:0,faultUntil:0})
+  const journal=[], w=new T.Writer(T.header(retuned,id,utc),32,row=>journal.push(row))
+  for (const e of retuned.events(29.9)) w.write(e)
+  await w.finish('complete')
+  const training=table(output(w.head+journal.join(''),'html',false))
+  assert.equal(training.length,31)
+  assert.deepEqual(training.slice(0,4).map(row=>row.slice(0,3)),[['0 to 1','6 · 2437 / 20','0'],['1 to 1.5','6 · 2437 / 20','0'],
+    ['1.5 to 2','8 · 2447 / 20','10'],['2 to 3','8 · 2447 / 20','10']])
+  assert.deepEqual(training[21],['20 to 21','8 · 2447 / 20','10','No sample','0','1','1'])
+  assert.deepEqual(training[23].slice(3).filter((_,i)=>i),['10','0','0'])
+
   const [a,b]=[old,replay].map(source=>{
     const analyser=new S.Analyser(), player=new S.Player(source,analyser)
     player.play()
@@ -239,6 +274,6 @@ async function usb() {
   assert.equal(short.writer.status,'limit')
   assert(short.text.length<1048576)
   assert.equal(new T.Replay(short.text).result,'limit')
-  console.log('Compact USB rows, 0.7.2 recordings, exports and recording lengths passed.')
+  console.log('Compact USB rows, 0.7.2 recordings, exports, reports and recording lengths passed.')
 }
 run().then(slowSaves).then(usb).catch(e=>{console.error(e);process.exitCode=1})
