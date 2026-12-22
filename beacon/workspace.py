@@ -4,8 +4,9 @@ import io
 import json
 import math
 import os
-import tempfile
-from contextlib import closing
+import secrets
+import stat
+from contextlib import closing, suppress
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -84,16 +85,28 @@ def read(path):
 
 def atomic(path, data):
     path = Path(path)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-        tmp = Path(output.name)
-        try:
+    # Save through a link, so the shared original is the file that changes.
+    target = path.resolve() if path.is_symlink() else path
+    # Windows files take their access from the folder.
+    mode = stat.S_IMODE(target.stat().st_mode) if os.name == "posix" and target.exists() else None
+    tmp = target.with_name(f".beacon-{secrets.token_hex(8)}.tmp")
+
+    def create(name, flags):
+        # A new file follows the umask. A replacement starts private, then takes
+        # the original mode, so a refused change never widens access.
+        return os.open(name, flags, 0o666 if mode is None else 0o600)
+
+    try:
+        with open(tmp, "xb", opener=create) as output:
+            if mode is not None:
+                with suppress(OSError):  # Some network shares refuse mode changes.
+                    os.chmod(tmp, mode)
             output.write(data)
             output.flush()
             os.fsync(output.fileno())
-            output.close()
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def drawing(path, page):

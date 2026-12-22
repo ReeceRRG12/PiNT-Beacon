@@ -1,8 +1,8 @@
-# PiNT Beacon 0.7.0
+# PiNT Beacon 0.7.1
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.7.0 · Attenuation Profiler](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.7.0)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.0/PiNT-Beacon-0.7.0-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.0/PiNT-Beacon-0.7.0-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.0/PiNT-Beacon-0.7.0-Windows-AMD64.zip)
+**[Release v0.7.1 · Fixes for closing, comparing and saving](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.7.1)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.1/PiNT-Beacon-0.7.1-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.1/PiNT-Beacon-0.7.1-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.1/PiNT-Beacon-0.7.1-Windows-AMD64.zip)
 
 [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
@@ -81,7 +81,7 @@ Use the gear in the top right to switch between **Midnight**, **Daylight** and *
 
 - See the current association, RSSI, noise, SNR, channel and width, PHY, security, Tx/Rx rates, MCS, streams and interface details where available. The capture records a timestamped trace and counts observed BSSID transitions. A change alone cannot measure roam duration or establish why a call dropped.
 - Import several PDF pages or PNG/JPEG drawings. Each plan uses a rendered PNG up to 4096 pixels on its longest side. Use Fit, zoom, scroll or right-drag. Select a pin or table row to inspect samples, edit a note or run a speed test. Shift-click a pin to repeat at the same coordinates.
-- A user-started test sends payload to an authorised [OpenSpeedTest server](https://github.com/openspeedtest/Speed-Test#server-requirements). Use a wired LAN endpoint such as `http://192.168.1.20:3000`. Beacon’s own single-stream HTTP client measures payload throughput, median HTTP latency and successive latency variation. It applies no overhead correction. Expect different numbers from a multi-stream browser test. Each direction is limited to 128 MiB of measured payload or roughly five seconds, with additional time possible for socket operations. Cancellation takes effect between operations.
+- A user-started test sends payload to an authorised [OpenSpeedTest server](https://github.com/openspeedtest/Speed-Test#server-requirements). Use a wired LAN endpoint such as `http://192.168.1.20:3000`. Beacon’s own single-stream HTTP client measures payload throughput, median HTTP latency and successive latency variation. It applies no overhead correction. Expect different numbers from a multi-stream browser test. Each direction is limited to 128 MiB of measured payload or roughly five seconds, with additional time possible for socket operations. Cancellation takes effect between operations. Closing Beacon also cancels the test.
 - The system route may use Ethernet or a VPN. The history records Wi-Fi context before and after every completed test, flags observed changes and keeps throughput separate from negotiated link rate and live interface traffic.
 
 ### Frequency map
@@ -106,7 +106,7 @@ The editable starting points are −67 dBm for signal and secondary coverage and
 
 ## Data, sharing and updates
 
-`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. Keep a backup before a long survey. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
+`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. On macOS, saving keeps an existing file’s permissions and follows a symbolic link to the original. A file last saved by v0.7.0 or earlier can be opened only by the account that saved it, until you change its permissions in Finder. Keep a backup before a long survey. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
 
 - **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.

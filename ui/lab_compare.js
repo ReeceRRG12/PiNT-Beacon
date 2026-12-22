@@ -102,7 +102,7 @@ function labChanges(run) {
   if (run.observations.some(o=>{
     const c=run.config.clients.find(c=>c.id===o.clientId)
     const ap=run.config.aps.find(a=>a.id===c?.apId)
-    return o.bssid && ap?.bssid && o.bssid.toLowerCase()!==ap.bssid.toLowerCase()
+    return o.bssid && ap?.bssid && bssidKey(o.bssid)!==bssidKey(ap.bssid)
   })) changes.push('Client BSSID differs from plan')
   if (!Number.isFinite(run.elapsed) || !Number.isFinite(run.config.duration)) changes.push('Duration unavailable')
   else if (Math.abs(run.elapsed-run.config.duration)>0.1)

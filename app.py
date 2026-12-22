@@ -112,6 +112,12 @@ class Desktop:
         self._release = updates.check()
         return self._release
 
+    def _clear_cancel(self):
+        self._cancel.clear()
+        # _shutdown sets this before it cancels, so a late worker still stops.
+        if self._closing:
+            raise ValueError("PiNT Beacon is closing.")
+
     def download(self):
         self._require_live()
         if not self._release:
@@ -120,7 +126,7 @@ class Desktop:
         if not folder:
             return None
         self._fraction = 0
-        self._cancel.clear()
+        self._clear_cancel()
         def progress(fraction):
             self._fraction = fraction
         return updates.download(Path(folder[0]), self._release, self._cancel, progress)
@@ -163,8 +169,8 @@ class Desktop:
         with self._files:
             if self._native_cancel or self._speeding:
                 raise ValueError("Finish the current test first.")
+            self._clear_cancel()
             self._speeding = True
-            self._cancel.clear()
         try:
             return throughput.measure(target, self.connection, self._cancel)
         finally:
@@ -250,13 +256,18 @@ class Desktop:
                 current[1].cancel.set()
 
     def _shutdown(self):
+        # Workers outlive the window. Signal every transfer before the stops
+        # below, which can wait or raise.
         self._closing = True
-        self.flow_native_stop()
-        self._flow.shutdown()
-        self._usb.shutdown()
+        self._cancel.set()
         active = self._active
         if active:
             active[1].cancel.set()
+        self.flow_native_stop()
+        try:
+            self._flow.shutdown()
+        finally:
+            self._usb.shutdown()
 
     def usb_ports(self):
         self._require_live()

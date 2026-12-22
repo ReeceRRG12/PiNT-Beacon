@@ -5,6 +5,8 @@ const fmt = (v,unit='') => v == null || v === '' ? '–' : esc(v)+unit
 const dateTime = (v, full=false) => new Date(v).toLocaleString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit',...(full?{day:'numeric',month:'short'}:{})})
 const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
+// Compare typed and observed BSSIDs in one form. Keep the original text for display.
+const bssidKey = text => text.toLowerCase().replaceAll('-',':')
 const api = () => window.pywebview.api
 const icons = {
  signalLoss:'M3 18V6m4 9V9m5-6v18m5-8v-2m4 3v-4',

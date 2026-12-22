@@ -1,5 +1,7 @@
 import base64
 import io
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,3 +64,39 @@ class Documents(unittest.TestCase):
             workspace.atomic(path, b"new")
         self.assertEqual(path.read_bytes(), b"original")
         self.assertEqual(list(self.folder.iterdir()), [path])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
+    def test_save_keeps_shared_and_private_modes(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        path = self.folder / "Shared.beacon"
+        workspace.atomic(path, b"new")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
+        for mode in (0o664, 0o600):
+            path.chmod(mode)
+            workspace.atomic(path, b"saved")
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), mode)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
+    def test_refused_mode_change_still_saves_privately(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        path = self.folder / "Share.beacon"
+        path.write_bytes(b"original")
+        with patch("beacon.workspace.os.chmod", side_effect=PermissionError):
+            workspace.atomic(path, b"saved")
+        self.assertEqual(path.read_bytes(), b"saved")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    @unittest.skipUnless(os.name == "posix", "Symlinks need extra rights on Windows")
+    def test_save_through_a_link_updates_the_original(self):
+        (self.folder / "shared").mkdir()
+        original = self.folder / "shared" / "Site.beacon"
+        original.write_bytes(b"original")
+        link = self.folder / "Site.beacon"
+        link.symlink_to(Path("shared") / "Site.beacon")
+        workspace.atomic(link, b"saved")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(original.read_bytes(), b"saved")
+        with patch("beacon.workspace.os.replace", side_effect=OSError), self.assertRaises(OSError):
+            workspace.atomic(link, b"new")
+        self.assertEqual(original.read_bytes(), b"saved")
+        self.assertEqual(list(original.parent.iterdir()), [original])

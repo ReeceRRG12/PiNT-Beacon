@@ -108,4 +108,12 @@ assert.equal(labAnalysis(wide).pairs.length,1)
 const two=labNew('standard','2.4')
 assert.ok(lab.labSeparated({...two,scenario:two.scenarios[5]}))
 assert.ok(!lab.labSeparated({...two,scenario:{channelA:1,channelB:2}}))
+// The same BSSID typed with dashes or in capitals is not a different AP.
+const typed=labExample(), [observedRun]=typed.runs, client=observedRun.config.clients[0]
+const planned=observedRun.config.aps.find(ap=>ap.id===client.apId)
+observedRun.observations=[{clientId:client.id,bssid:'02:aa:00:00:01:0b'}]
+for (const [bssid,differs] of [['02:aa:00:00:01:0b',false],['02-AA-00-00-01-0B',false],['02-AA-00-00-01-0C',true]]) {
+  planned.bssid=bssid
+  assert.equal(lab.labChanges(observedRun).includes('Client BSSID differs from plan'),differs,bssid)
+}
 console.log('Lab comparisons passed.')

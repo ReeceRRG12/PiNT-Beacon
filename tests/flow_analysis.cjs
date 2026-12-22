@@ -106,6 +106,17 @@ for (const mutate of [
   mutate(copy.runs[1])
   assert.equal(flowSeries(copy).pairs.length,0)
 }
+// A planned BSSID can be typed with dashes. Only a different AP removes the penalty.
+for (const [planned,pairs] of [['02:aa:00:00:01:0b',1],['02-AA-00-00-01-0B',1],['02-AA-00-00-01-0C',0]]) {
+  const copy=labCopy(e)
+  for (const run of copy.runs) {
+    const {clientId,record}=run.flow.records[0]
+    const {apId}=run.config.clients.find(c=>c.id===clientId)
+    run.config.aps.find(ap=>ap.id===apId).bssid=planned
+    record.path={...record.path,wifi:{...record.path?.wifi,bssid:'02:aa:00:00:01:0b'}}
+  }
+  assert.equal(flowSeries(copy).pairs.length,pairs,planned)
+}
 const reported=make(), records=reported.flow.records.map(x=>x.record)
 reported.flow.group={source:'simulated',expected:records.map(x=>x.endpoint_id),missing:[],
   clients:Object.fromEntries(records.map(r=>[r.endpoint_id,{run_id:r.id}])),experiment_id:records[0].experiment_id,

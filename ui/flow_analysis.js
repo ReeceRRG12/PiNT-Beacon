@@ -34,7 +34,7 @@ function flowAssociationChanged(run,entry) {
   const observations=run.observations.filter(o=>o.clientId===clientId)
   const bssids=[ap?.bssid,record.path?.wifi?.bssid,...observations.map(p=>p.bssid),
     ...flowLinkReadings(entry).map(p=>p.bssid)]
-  return new Set(bssids.filter(b=>typeof b==='string' && b).map(b=>b.toLowerCase())).size>1 ||
+  return new Set(bssids.filter(b=>typeof b==='string' && b).map(bssidKey)).size>1 ||
     record.warnings?.some(w=>/BSSID changed|route changed|differs from the predicted route/i.test(w))
 }
 
