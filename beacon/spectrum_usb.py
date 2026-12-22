@@ -20,14 +20,22 @@ def ports():
 
 def open_port(path):
     import serial
+    windows = sys.platform == "win32"
+    port = serial.Serial(port=None, baudrate=2000000, timeout=.08, write_timeout=.5,
+                         exclusive=None if windows else True)
     try:
-        port = serial.Serial(port=None, baudrate=2000000, timeout=.08, write_timeout=.5,
-                             exclusive=True if sys.platform != "win32" else None)
-        port.dtr = port.rts = False
+        if windows:
+            port.dtr = port.rts = False
         port.port = path
         port.open()
+        if not windows:
+            # macOS raises both lines on open. The chip resets if DTR falls while
+            # RTS is high, and pySerial lowers DTR first when told before opening.
+            port.rts = False
+            port.dtr = False
         return port
     except OSError as exc:
+        port.close()
         raise RuntimeError("Cannot open this USB receiver. Check permissions, cable and other serial clients.") from exc
 
 

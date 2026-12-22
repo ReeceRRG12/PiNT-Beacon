@@ -1,8 +1,8 @@
-# PiNT Beacon 0.7.1
+# PiNT Beacon 0.7.2
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.7.1 · Fixes for closing, comparing and saving](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.7.1)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.1/PiNT-Beacon-0.7.1-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.1/PiNT-Beacon-0.7.1-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.1/PiNT-Beacon-0.7.1-Windows-AMD64.zip)
+**[Release v0.7.2 · ESP32-C5 connection fixed on Mac](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.7.2)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.2/PiNT-Beacon-0.7.2-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.2/PiNT-Beacon-0.7.2-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.7.2/PiNT-Beacon-0.7.2-Windows-AMD64.zip)
 
 [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
@@ -31,7 +31,7 @@ To explore the app offline, launch it with `--demo` or choose **Load demo** from
 
 Choose **Spectrum** and press **Play** for a 30-second reference signal. Explore ten guided exercises, try a blind challenge or compare simulated client measurements in WLAN-001. Record and reopen a session to inspect the same trace, peaks and gaps at different speeds.
 
-The default launch starts the live map. [Start with `--training`](docs/spectrum.md#launch-training) to skip scanning and work offline without a receiver. Training and the experimental USB path share the same analyser. [ESP32-C5 support](docs/spectrum-hardware.md) awaits physical testing on both platforms. The updater checks for stable releases only. Back up your workspaces before upgrading.
+The default launch starts the live map. [Start with `--training`](docs/spectrum.md#launch-training) to skip scanning and work offline without a receiver. Training and the experimental USB path share the same analyser. [ESP32-C5 support](docs/spectrum-hardware.md) is experimental and has had early testing with one board, on macOS and in a Windows 11 virtual machine. The updater checks for stable releases only. Back up your workspaces before upgrading.
 
 ## Lab Mode
 

@@ -1,9 +1,12 @@
 """In-memory exercise of the real command, stream and teardown state machine."""
+import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from beacon.spectrum_usb import Receiver
+from beacon.spectrum_usb import Receiver, open_port
 from test_spectrum_device import FakePort
 from test_spectrum_protocol import packet, END
 
@@ -65,6 +68,37 @@ class FloodCable(Cable):
     def close(self):
         super().close()
         self.finished.set()
+
+
+class Lines:
+    """DTR and RTS as pySerial 3.5 drives them. macOS raises both on open."""
+
+    def __init__(self, unplug=False, **_settings):
+        self.unplug, self.is_open = unplug, False
+        self.wanted, self.level, self.seen = dict(dtr=True, rts=True), {}, []
+
+    def _set(self, name, value):
+        self.wanted[name] = value
+        if self.is_open:
+            if self.unplug and not value:
+                raise OSError("Unplugged")
+            self.level[name] = value
+            self.seen.append((self.level["dtr"], self.level["rts"]))
+
+    dtr = property(lambda self: self.wanted["dtr"], lambda self, value: self._set("dtr", value))
+    rts = property(lambda self: self.wanted["rts"], lambda self, value: self._set("rts", value))
+
+    def open(self):
+        self.is_open = True
+        if sys.platform == "win32":  # Windows applies both together.
+            self.level = dict(self.wanted)
+            self.seen.append((self.level["dtr"], self.level["rts"]))
+        else:
+            self.level = dict(dtr=True, rts=True)
+            self.dtr, self.rts = self.wanted["dtr"], self.wanted["rts"]
+
+    def close(self):
+        self.is_open = False
 
 
 class Transport(unittest.TestCase):
@@ -146,6 +180,23 @@ class Transport(unittest.TestCase):
                                     for e in events))
                 with self.assertRaises(ValueError):
                     self.usb.read(ticket)
+
+    def test_opening_never_resets_the_chip(self):
+        # DTR low with RTS high is the reset. SYNC is then lost while it boots.
+        for platform in ("darwin", "win32"):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform), \
+                    patch.dict(sys.modules, serial=SimpleNamespace(Serial=Lines)):
+                port = open_port("fixture")
+                self.assertNotIn((False, True), port.seen)
+                self.assertEqual(port.seen[-1], (False, False))
+                self.assertTrue(port.is_open)
+
+    def test_a_port_lost_while_opening_is_closed(self):
+        port = Lines(unplug=True)
+        with patch.object(sys, "platform", "darwin"), self.assertRaises(RuntimeError), \
+                patch.dict(sys.modules, serial=SimpleNamespace(Serial=lambda **_settings: port)):
+            open_port("fixture")
+        self.assertFalse(port.is_open)
 
     def test_missing_changed_and_forged_ports(self):
         choice, = self.usb.choices()
