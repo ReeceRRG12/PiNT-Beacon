@@ -193,15 +193,16 @@ def exercise(window, folder, failures):
         click("close")
         js("zoom=5; draw()")
         until("$('.viewport').scrollWidth>$('.viewport').clientWidth+50")
-        js("$('.viewport').scrollTo(40,30)")
+        # Multiples of 4 stay exact when Windows scales the display to 125% or 150%.
+        js("$('.viewport').scrollTo(40,32)")
         until("planView.left===40")
         js("draw()")
-        until("$('.viewport').scrollLeft===40 && $('.viewport').scrollTop===30")
+        until("$('.viewport').scrollLeft===40 && $('.viewport').scrollTop===32")
         # Zooming doesn't scroll it, so a redraw mustn't either.
         click("minus")
         assert js("[zoom,$('.viewport').scrollLeft]") == [4.75, 40]
         js("draw()")
-        until("$('.viewport').scrollLeft===40 && $('.viewport').scrollTop===30")
+        until("$('.viewport').scrollLeft===40 && $('.viewport').scrollTop===32")
 
         # A plan can be removed. Its measurements stay, without a position.
         js("doc.attenuation={profiles:[{pairs:[{pointA:{planId},pointB:null},{pointA:null,pointB:{planId:'other'}}]}]}")
@@ -232,9 +233,11 @@ if __name__ == "__main__":
         def picker(title, extensions, name=None):
             return folder / ("fixture." + extensions[0])
         failures = []
+        # WebView2 sends no scroll or dialog close events to a hidden window, so on Windows show it off screen.
+        place = dict(x=-4000, y=0, focus=False) if sys.platform == "win32" else dict(hidden=True)
         with patch.object(app, "pick", picker), patch.object(app, "collector", side_effect=AssertionError):
             window = webview.create_window("PiNT fixture", html=app.render(), js_api=Fixture(),
-                                           width=980, height=700, hidden=True)
+                                           width=980, height=700, **place)
             webview.start(exercise, (window, folder, failures))
         if failures:
             raise SystemExit(failures[0])

@@ -415,7 +415,7 @@ def exercise(window, backend, failures):
                   $('#rf-plot').dispatchEvent(new PointerEvent(type,{clientX:x,clientY,bubbles:true}))
                   return $('#rf-cursor').textContent
                 }
-                window.live={mean:$('#rf-mean').textContent,average:RF.player.analyser.average[158],
+                window.live={mean:$('#rf-mean').textContent,average:RF.player.analyser.average[158],newest:RF.player.analyser.newest.t,
                   readings:[0,1,2,3,4].map(up=>move('pointermove',y-up)),now:move('pointerleave',y),steady:steady(16)}
                 draw(...args)
               }})()''' % loud)
@@ -430,10 +430,13 @@ def exercise(window, backend, failures):
             check("!SpectrumUSB.active && !SpectrumFiles.locked")
             row = backend._traces.history()[0]
             assert row['status'] == ('limit' if full else 'stopped') and row['duration'] > (40 if full else 4), row
-            assert max(b - a for a, b in zip(reads, reads[1:])) < 2, 'Reading waited for a page timer'
+            wait = max(b - a for a, b in zip(reads, reads[1:]))
+            assert wait < 2, f'Reading waited {wait:.1f} s for a page timer'
             live = js('window.live')
             assert live['steady'] and ' to ' not in live['now'], live
-            assert live['mean'] == 'Average · 807 snapshots over 0.5 s' and abs(live['average'] - average(-117.5)) < 1e-9, live
+            # On a busy machine, the loud snapshot can leave the average before the page first draws it.
+            expected = average(-117.5) if live['newest'] - 1612 * 12406 / 2e7 < .5 else -117.5
+            assert live['mean'] == 'Average · 807 snapshots over 0.5 s' and abs(live['average'] - expected) < 1e-9, live
             for i, text in enumerate(live['readings']):
                 reading = re.fullmatch(r'([\d.]+) to ([\d.]+) s · ([\d.]+ MHz) · highest (-[\d.]+) dB relative of (\d+) snapshots · bin (\d+)', text)
                 # A pixel can hold two bins on a sharp screen. Away from the loud snapshot they are equal, and the first is named.
