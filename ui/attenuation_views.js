@@ -76,12 +76,13 @@ const AttViews=(()=>{
   function table(head,rows) {
     return `<div class="lab-scroll" tabindex="0"><table><thead><tr>${head.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
   }
-  function stats(a,b) {
+  function stats(a,b,widths) {
     return table(['Statistic','A · Reference','B · Obstruction'],[
       ['count','Valid readings'],['fresh','Verified fresh'],['missing','Missing / rejected'],
       ['median','Median',' dBm'],['min','Minimum',' dBm'],['max','Maximum',' dBm'],['mean','Mean',' dBm'],
       ['sd','Sample SD',' dB'],['iqr','Interquartile range',' dB'],['duration','Observation span',' s'],['cadence','Mean interval',' s']
-    ].map(([key,name,unit])=>[name,...[a,b].map(s=>unit?num(s?.[key],unit,2):fmt(s?.[key]))]))
+    ].map(([key,name,unit])=>[name,...[a,b].map(s=>unit?num(s?.[key],unit,2):fmt(s?.[key]))])
+      .concat([['Channel width',...widths.map(w=>fmt(w,' MHz'))]]))
   }
   function comparison(p,available) {
     const rows=bands.map(band=>{
@@ -118,23 +119,23 @@ const AttViews=(()=>{
   }
   function results(p,x,available) {
     const r=AttModel.result(x), a=x.reference,b=x.obstructed
-    const valid=r.loss!=null
+    const valid=r.loss!=null, change=valid?AttModel.widthChange(x):''
     const actions=btn('attRepeat','Repeat measurement','sync','primary')+btn('attPosition','Add position','plus')+
       btn('attBand','Measure another band','wifi')
     const detail=`<div class="at-summary"><div><div class="sub">${esc(p.material)} · ${esc(x.position)}</div>
       <h2>Observed signal loss</h2><div class="at-number">${valid?db(r.loss):'No estimate'}</div>
       <div class="row">${quality(r.quality)} <small>Measurement stability</small></div>
-      <p>A · ${dbm(r.reference?.median)} reference<br>B · ${dbm(r.obstructed?.median)} obstructed</p></div>
+      <p>A · ${dbm(r.reference?.median)} reference<br>B · ${dbm(r.obstructed?.median)} obstructed</p>${change?alertBox(change):''}</div>
       <div>${plot(a,b)}</div></div>`
     const correction=x.compensate?`<p>Free-space correction ${db(r.correction)} · <b>Adjusted estimate ${db(r.adjusted)}</b>. This approximation cannot separate indoor multipath, diffraction or antenna effects.</p>`:''
     return card(`<div class="split"><b>${target(x.target)}</b><small>${esc(methods[p.method])} · ${esc(p.name)}</small></div>${detail}
       ${correction}${x.exclusion?alertBox('Excluded · '+x.exclusion):''}
-      <p>${esc(r.reasons.join(' '))} Stability describes repeatability. A laptop cannot establish calibrated material loss.</p>
+      <p>${esc(r.reasons.filter(why=>why!==change).join(' '))} Stability describes repeatability. A laptop cannot establish calibrated material loss.</p>
       <div class="row">${actions}</div>`)+
-      `<div class="at-columns">${card(`<h2>Reading comparison</h2>${stats(r.reference,r.obstructed)}
+      `<div class="at-columns">${card(`<h2>Reading comparison</h2>${stats(r.reference,r.obstructed,[a,b].map(AttModel.width))}
         <p>${x.target.source==='manual'?'Entry times':'Capture start times'} (UTC)<br>A · ${fmt(a?.started)}<br>B · ${fmt(b?.started)}</p>
         <div class="row">${btn('attRedo:reference',a?'Repeat A':'Capture A')}${btn('attRedo:obstructed',b?'Repeat B':'Capture B','','',a?'':'disabled')}</div>
-        ${raw(x,'Raw evidence and earlier captures ('+x.history.length+')')}`)}
+        ${raw(x,'Raw evidence and retained attempts ('+x.history.length+')')}`)}
         ${comparison(p,available)}</div>`+repetitions(p,x)+
       card(`<h2>Material and geometry</h2>${facts([
         ['Project / site',p.location],['Category',p.category],['Material',p.material],['Thickness (mm)',p.thickness],

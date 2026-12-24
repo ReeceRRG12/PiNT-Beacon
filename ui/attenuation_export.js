@@ -142,7 +142,7 @@ const AttFiles=(()=>{
             pending_at_deadline:c.pendingAtEnd?'yes':'no',
             received_UTC:free(s?.time),observed_UTC:free(s?.observedAt),elapsed_s:s?.elapsed,
             sample_source:s?.source,sample_interface:alias('Adapter',s?.interface),sample_bssid:alias('Radio',s?.bssid),
-            sample_band_GHz:bands.includes(s?.band)?s.band:free(s?.band),sample_channel:s?.channel,rssi_dBm:s?.rssi,freshness:s?.freshness,
+            sample_band_GHz:bands.includes(s?.band)?s.band:free(s?.band),sample_channel:s?.channel,sample_width_MHz:s?.width,rssi_dBm:s?.rssi,freshness:s?.freshness,
             observation_key:alias('Reading',s?.token),sample_state:!s?'No samples':s.reason?'Rejected':'Accepted',
             used_in_band_median:use && n>=pair.history.length && s && !s.reason?'yes':'no',
             rejected_reason:reason(s?.reason)})
@@ -164,7 +164,7 @@ const AttFiles=(()=>{
         const point=pair['point'+suffix], c=pair[side], s=r[side]
         const fields={floor:free(pair['floor'+suffix]),plan:free(point?.planId),pin:free(point?.pinId),
           x:free(point?.x),y:free(point?.y),started_UTC:free(c?.started),status:c?.status,reason:reason(c?.reason),
-          limit_s:c?.timeLimit,captured_s:c?.elapsed,count:s.count,missing:s.missing,fresh:s.fresh,
+          limit_s:c?.timeLimit,captured_s:c?.elapsed,width_MHz:AttModel.width(c),count:s.count,missing:s.missing,fresh:s.fresh,
           min_dBm:s.min,max_dBm:s.max,mean_dBm:s.mean,median_dBm:s.median,sd_dB:s.sd,iqr_dB:s.iqr,
           observation_span_s:s.duration,cadence_s:s.cadence}
         for (const [k,v] of Object.entries(fields)) row[side+'_'+k]=v
@@ -206,20 +206,22 @@ const AttFiles=(()=>{
       if (!c) return ''
       const notes=redact?'':[c.started,c.reason].filter(Boolean).join(' · ')
       const duration=t.source==='manual'?'Entered manually':optional(c.elapsed,' s')+' of '+c.timeLimit+' s'
-      return [i?'Obstructed':'Reference',duration,notes].filter(Boolean).join(' · ')
+      const width=AttModel.width(c)
+      return [i?'Obstructed':'Reference',duration,width && 'Channel width '+width+' MHz',notes].filter(Boolean).join(' · ')
     })
     const loss=[`Observed ${optional(r.loss,' dB')}`,base.observed_included==='no'?'Excluded':'Included',base.exclusion,r.quality]
     if (pair.dA!=null || pair.dB!=null || pair.compensate) {
       loss.push('dA '+optional(pair.dA,' m'),'dB '+optional(pair.dB,' m'))
       if (pair.compensate) loss.push('Correction '+optional(r.correction,' dB'),'Adjusted '+optional(r.adjusted,' dB'))
     }
+    const change=r.loss==null?'':AttModel.widthChange(pair)
     const text=items=>esc(items.filter(Boolean).join(' · '))
     return `<section>
       <h2>${base.mode} · Pair ${base.pair} ${esc(base.position)}</h2>
       <p>${text(details)}<br>${text(geometry)}</p>
-      <b>${text(loss)}</b>
+      <b>${text(loss)}</b>${change?`<p><b>${esc(change)}</b></p>`:''}
       ${table(['Condition','State','Used','Fresh','Missed','Min','Median','Max','Mean','SD','IQR','Span','Interval'],lines)}
-      <p>${text(timing)}<br>${esc(r.reasons.join(' '))}</p>
+      <p>${text(timing)}<br>${esc(r.reasons.filter(why=>why!==change).join(' '))}</p>
     </section>`
   }
 

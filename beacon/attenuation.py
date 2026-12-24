@@ -99,7 +99,8 @@ def _capture(c, target, seen):
     previous = 0
     unverified = set()
     for row in _rows(c["samples"], 100000):
-        _shape(row, "time observedAt elapsed rssi bssid band channel source freshness token interface reason")
+        _shape(row, "time observedAt elapsed rssi bssid band channel source freshness token interface reason", "width")
+        _require("width" not in row or _number(row["width"]) and row["width"] > 0)
         _texts(row, "token interface bssid band")
         _texts(row, "reason", 2000)
         receipt = _time(row["time"])

@@ -30,13 +30,14 @@ Opening the Profiler does not ask for Wi-Fi access. Explicit live actions can re
 ### What counts as a reading
 
 - Selection locks the BSSID, band, channel, source and reported adapter for the pair. It cannot stop the OS from roaming. The connected path checks association around the signal query. Windows also rejects ambiguous multi-link readings. Changes between polls may go undetected.
+- The channel width is not locked. Beacon keeps the width the system reports with each reading and compares the most common width on each side. If they differ, a warning beside the loss gives both widths. A different width can change the signal level by itself. Where either width is unknown there is no warning, and the reading comparison shows a dash.
 - A scan matches only the selected BSSID. The same SSID on another radio does not qualify. When Windows provides a usable host receive timestamp, Beacon checks that it falls within the scan and measurement window and uses the original timestamp as the observation identifier. Two independently timed readings of −55 dBm both count. Repeated identifiers and known cached observations do not.
 - CoreWLAN does not supply a receive timestamp for each scanned BSSID. For an untimed active scan, Beacon keeps each distinct RSSI level once per capture. Repeated levels remain visible as rejections. This can suppress genuine repeats and bias the median. If untimed levels overlap across A and B, Beacon cannot rule out cache reuse and withholds the estimate. A final cached scan also prevents a result. Prefer the connected link or an external instrument in either case.
 - A missing RSSI is a rejected observation. If the selected radio disappears, Beacon records that it was no longer observed and gives no exact loss. A disappearing AP might also reflect scanning restrictions, a channel change or a receiver limit. No assumed detection threshold or signal floor is used.
 
 ## Place the laptop
 
-Keep the AP fixed. Mark each laptop position, receiver height, screen angle and heading. Keep the same adapter, power settings and orientation. Keep your body out of the direct path. Avoid open doors, windows, stairwells and other paths around the obstruction unless those are the subject of the test. Verify that transmit power, channel and AP settings stay unchanged where you can. Leave unknown values blank.
+Keep the AP fixed. Mark each laptop position, receiver height, screen angle and heading. Keep the same adapter, power settings and orientation. Keep your body out of the direct path. Avoid open doors, windows, stairwells and other paths around the obstruction unless those are the subject of the test. Verify that transmit power, channel, channel width and AP settings stay unchanged where you can. Leave unknown values blank.
 
 ### Opposite sides
 
@@ -78,9 +79,9 @@ Take A on the AP side and B on the opposite level as nearly aligned vertically a
 2. Name the position, for example **Centre panel**. If Survey has drawings, expand **Link positions to survey plans and pins**. Select a plan for A and B, then click the drawing or choose an existing pin for each. The results join points on one drawing or show the two plans alongside one another. Coordinates are snapshots. Survey pins are unchanged. Plans are optional.
 3. Start with 3 seconds to settle and 15 seconds per side. Choose 10, 15, 30 or 60 seconds, or enter 1 to 600 seconds. The settling time can be 0 to 60 seconds. Plan 1 to 50 pairs on this band. Each new pair needs an explicit start so you can move safely between positions.
 4. Choose **Prepare reference**. At A, choose **Start capture** or press Space with focus outside controls. Hold still. Settling and movement between positions are excluded. A monotonic timer measures each window. Use **Extend +15 s** while stationary, up to 900 seconds in total. Elapsed time alone guarantees no particular sample count.
-5. Check the trace, valid count, freshness, missing observations and variability. **Cancel** or Esc ends the trial. **Retry +15 s** starts preparation for a new, longer window. **Accept capture** keeps the evidence. **Keep as unusable** preserves a failed attempt for review. A retry before acceptance discards the trial.
+5. Check the trace, valid count, freshness, missing observations and variability. **Cancel** or Esc ends the trial. **Retry +15 s** starts preparation for a new, longer window. **Accept capture** keeps the evidence. **Keep as unusable** preserves a failed attempt for review. If that side already has a usable capture, it stays in use and the failed attempt goes into history. A retry before acceptance discards the trial.
 6. Move to B only after taking A. Check the reference median shown on screen. Repeat the procedure. For manual entry, use **Check readings** and accept each side. Use the same instrument at both positions.
-7. Review the result. Use **Repeat A** or **Repeat B** to replace just one side. Accepting a replacement moves the earlier capture into history. For a new independent pair, choose **Repeat measurement** or **Add position**. A retake after conditions have changed may require a completely new pair.
+7. Review the result. Use **Repeat A** or **Repeat B** to replace just one side. Accepting a replacement moves the earlier capture into history. A failed retake never replaces a usable capture. If you no longer trust the earlier one, exclude the pair. For a new independent pair, choose **Repeat measurement** or **Add position**. A retake after conditions have changed may require a completely new pair.
 8. Choose **Save or repeat → Save workspace**. Once a desktop workspace has a file, accepted changes use Beacon's normal automatic save. Keep a backup before a long survey. Unaccepted trials and timers are not saved. If the computer sleeps, the app is interrupted, access is lost or the radio changes, check the warning and repeat. Wait for any outstanding native request to finish.
 
 **Example survey.** Measure a steel partition at the centre, towards an edge and near a hatch. Repeat each pair with the same orientation. If only the hatch position gives a much lower loss, check the opening and repeat with the hatch closed before treating it as representative. Record the reason for any exclusion.
@@ -123,6 +124,7 @@ The weakest applicable rule sets the rating. These thresholds are engineering he
 | Larger sample SD | Up to 2 dB | Above 2 to 5 dB | Above 5 dB |
 | Larger missing or rejected fraction | Up to 10% | Above 10% to 25% | Above 25% |
 | Source | Fresh timed observations | Connected or manual | Untimed scans |
+| Reported channel width | Same on both sides, or unknown | | Different on each side |
 | Range of included paired losses | Up to 3 dB | Above 3 to 6 dB | Above 6 dB |
 
 A radio request still pending at the deadline counts as missed. No late reply enters the measurement. A single pair cannot establish repetition agreement. A stable but misaligned measurement can still be misleading.
@@ -145,8 +147,8 @@ Open **Material library** to search, filter by category or band, sort, edit and 
 
 | Output | What to use it for |
 | --- | --- |
-| **Export results → Summary CSV** | Audit one row per pair, with per-side statistics, observed and adjusted estimates, quality reasons and band summaries. |
-| **Raw CSV** | Reconstruct the readings, relative times, freshness, rejection state and retained attempts. Match the pair number and condition to the summary. Use the current accepted readings only. |
+| **Export results → Summary CSV** | Audit one row per pair, with per-side statistics and channel widths, observed and adjusted estimates, quality reasons and band summaries. |
+| **Raw CSV** | Reconstruct the readings, relative times, channel widths, freshness, rejection state and retained attempts. Match the pair number and condition to the summary. Use the current accepted readings only. |
 | **Printable HTML** | Open locally in a browser and choose Print or Save as PDF. Check paper size and preview before sharing. |
 | **Material summary CSV** | Copy observed dB values per measured band into the appropriate design-tool fields by hand. This is a reference table. There is no native Ekahau project interchange. |
 | **Portable JSON** | Transfer selected material descriptions and summaries between workspaces by explicit export and import. |
@@ -155,7 +157,7 @@ Redaction is on by default. Profile reports alias radio, network and adapter ide
 
 In the destination workspace choose **Material library → Import JSON**, inspect the preview and confirm. Imports get new IDs. The portable format omits project links, raw readings, network identifiers, location fields and general notes. Imported measurements are unverified summaries and stay separate from local estimates. No entries merge automatically. Files are limited to 8 MiB, 2,000 materials per workspace and 300 imported summaries per entry.
 
-Keep the original `.beacon` for complete evidence. The optional version 1 `attenuation` section holds profiles, targets, geometry, paired captures, earlier accepted attempts, summaries and material links. Beacon recalculates from the recorded readings. Legacy surveys need no conversion. The unencrypted workspace is limited to 96 MiB and saved by atomic replacement. A redacted report does not redact the source file.
+Keep the original `.beacon` for complete evidence. The optional version 1 `attenuation` section holds profiles, targets, geometry, paired captures, earlier and failed attempts, summaries and material links. Beacon recalculates from the recorded readings. Legacy surveys need no conversion. Beacon 0.8.1 and earlier cannot open a file with captures that include a channel width. The unencrypted workspace is limited to 96 MiB and saved by atomic replacement. A redacted report does not redact the source file.
 
 ## Physical validation checklist
 
@@ -165,5 +167,6 @@ Run the following separately on **Apple Silicon macOS** and **Windows 11 x64**. 
 - [ ] Check the selected BSSID, band, primary channel, width, centre and RSSI against an independent observation. Repeat on each genuinely supported band. Check an unassociated radio and two radios sharing an SSID.
 - [ ] Hold the laptop still, extend and cancel a capture. Compare counts and actual cadence with the raw CSV. Check untimed scans on Mac and Windows receive timestamps or their absence. Verify the prior map refresh interval returns.
 - [ ] Roam, change channel, switch Wi-Fi off, remove access, sleep and resume, then lose sight of the target. Confirm warnings, no spurious attenuation and no late readings in the next trial. Where available, check a Windows multi-link association.
+- [ ] Change the AP's channel width between A and B. Check both reported widths, the warning and the exports. Repeat with a fixed width and check that there is no warning.
 - [ ] Measure an open and closed door at a fixed position. Repeat across a partition and between levels. Check signed losses, optional correction, spread and exclusions against a separate calculation.
 - [ ] Save with plan links, reopen on the other platform and compare samples, attempts, links and medians. Review CSV and printed HTML for redaction. Import the portable library into a separate project and check that no field identifiers came across.

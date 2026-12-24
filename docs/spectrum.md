@@ -9,7 +9,7 @@ Follow the [installation guide](../README.md#install). Save open work before swi
 | Platform | Command |
 | --- | --- |
 | Apple Silicon Mac, installed in Applications | `open -n "/Applications/PiNT Beacon.app" --args --training` |
-| Windows 11, standalone EXE | `.\PiNT-Beacon-0.8.1-Windows-AMD64.exe --training` |
+| Windows 11, standalone EXE | `.\PiNT-Beacon-0.8.2-Windows-AMD64.exe --training` |
 | Windows 11, extracted ZIP | `& ".\PiNT Beacon.exe" --training` |
 | Mac, from source | `.venv/bin/python app.py --training` |
 | Windows, from source | `.\.venv\Scripts\python.exe app.py --training` |

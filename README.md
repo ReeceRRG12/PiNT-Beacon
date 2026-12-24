@@ -1,8 +1,8 @@
-# PiNT Beacon 0.8.1
+# PiNT Beacon 0.8.2
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.1 · Fixes for saving, plans and test results](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.1)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.1/PiNT-Beacon-0.8.1-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.1/PiNT-Beacon-0.8.1-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.1/PiNT-Beacon-0.8.1-Windows-AMD64.zip)
+**[Release v0.8.2 · Attenuation Profiler fixes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.2)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.2/PiNT-Beacon-0.8.2-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.2/PiNT-Beacon-0.8.2-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.2/PiNT-Beacon-0.8.2-Windows-AMD64.zip)
 
 [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 

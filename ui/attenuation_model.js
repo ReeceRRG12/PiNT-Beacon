@@ -52,6 +52,14 @@ const AttModel = (() => {
   }
   function sameTarget(a,b) { return !!a && !!b && !mismatch(a,b) }
 
+  // The usual width, so one odd reading doesn't count as a change. Null if never reported.
+  function width(capture) { return mode((capture?.samples || []).filter(accepted),'width') }
+  function widthChange(pair) {
+    const a=width(pair.reference), b=width(pair.obstructed)
+    if (a==null || b==null || a===b) return ''
+    return `Channel width was ${a} MHz for the reference and ${b} MHz for the obstruction. A different width can change the signal level, so this loss may be wrong. Set a fixed width on the AP and repeat.`
+  }
+
   // Native frame IDs span all attempts. Without a timestamp only collapse
   // matching levels within this capture. Removing A's levels from B would
   // systematically bias the difference when their ranges overlap.
@@ -137,6 +145,8 @@ const AttModel = (() => {
       out.loss=Math.round((reference.median-obstructed.median)*1e9)/1e9
       if (out.correction!=null) out.adjusted=out.loss-out.correction
       if (out.loss<0) out.reasons.push('The obstructed signal was stronger. Check reflections, geometry and changes in the surroundings.')
+      const change=widthChange(pair)
+      if (change) flag('Poor',change)
       const n=Math.min(reference.count,obstructed.count)
       if (n<2) flag('Inconclusive','A single reading cannot show stability. Collect more readings at each position.')
       else if (n<10) flag(n<5?'Poor':'Fair','Fewer than '+(n<5?'five':'ten')+' readings in at least one capture. Collect more readings.')
@@ -201,5 +211,5 @@ const AttModel = (() => {
     }
     return {median:quantile(values,.5),min,max,spread,count,excluded,quality,reasons}
   }
-  return {stats,distance,sameTarget,record,result,included,aggregate}
+  return {stats,distance,sameTarget,width,widthChange,record,result,included,aggregate}
 })()

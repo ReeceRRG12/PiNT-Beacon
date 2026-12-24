@@ -22,6 +22,7 @@ class Fixture(app.Desktop):
         super().__init__(lab=True)
         self.reads = self.requests = self.scans = 0
         self.strength = -47
+        self.width = 80
         self.roam = False
         self.denied = False
 
@@ -39,7 +40,7 @@ class Fixture(app.Desktop):
             return dict(status="unavailable", message="Permission lost")
         return dict(ssid="Fixture", bssid="02:00:00:00:00:02" if self.roam else "02:00:00:00:00:01",
                     interface="Radio 1", band="5", channel=44, status="connected", rssi=self.strength,
-                    width=80, frequency=5220, center=5210, freshness="unknown")
+                    width=self.width, frequency=5220, center=5210, freshness="unknown")
 
     def scan(self):
         self.scans += 1
@@ -261,10 +262,12 @@ def exercise(window, backend, path, args, errors):
         click("attRedo:obstructed")
         click("attStart")
         done()
-        check("$('#page').innerText.includes('BSSID changed')")
+        check("$('#page').innerText.includes('BSSID changed') && $('#page').innerText.includes('previous capture stays in use')")
         click("attAccept")
         saved()
-        check(field_name+"[0].history[0].capture.samples[0].rssi===-65 && $('.at-number').textContent==='No estimate'")
+        # The good reading stays in use. The failed retake only joins the history.
+        check("(({side,capture})=>side==='obstructed' && capture.status==='invalid')("+field_name+"[0].history[0])")
+        check(field_name+"[0].obstructed.samples[0].rssi===-65 && $('.at-number').textContent==='18.0 dB'")
         backend.roam = False
         backend.denied = True
         click("attRedo:obstructed")
@@ -273,10 +276,24 @@ def exercise(window, backend, path, args, errors):
         check("$('#page').innerText.includes('Permission lost')")
         backend.denied = False
         click("attRetry")
+        # A good retake still replaces the side. This one was taken after the AP changed width.
+        backend.width = 20
+        click("attStart")
+        done()
+        check("$('#page').innerText.includes('Accepting moves the previous capture')")
+        click("attAccept")
+        saved()
+        width = "$('.at-summary .notice')?.innerText.includes('80 MHz for the reference and 20 MHz for the obstruction')"
+        check(width+" && $('.at-number').textContent==='18.0 dB' && "+field_name+"[0].summary.reasons.join().includes('Channel width')")
+        check("AttModel.included("+field_name+"[0]) && $('#page').innerText.split('for the obstruction').length===2")
+        snap("width")
+        backend.width = 80
+        click("attRedo:obstructed")
         click("attStart")
         done()
         click("attAccept")
         saved()
+        check("!$('.at-summary .notice') && !"+field_name+"[0].summary.reasons.join().includes('Channel width') && "+field_name+"[0].history.length===3")
         click("attExclude:0")
         field("reason", "Opening nearby")
         click("attReason:0")
@@ -322,7 +339,7 @@ def exercise(window, backend, path, args, errors):
         check("!AttUI.active() && page==='lab' && !interval")
         click("attHome")
         click("attOpen:0")
-        check(field_name+"[0].history.length===2")
+        check(field_name+"[0].history.length===3")
         assert workspace.read(path)["attenuation"]["profiles"][0]["pairs"][2]["summary"]["loss"] == 25
 
         # A matching SSID is never a substitute for a missing unassociated AP.
@@ -349,6 +366,29 @@ def exercise(window, backend, path, args, errors):
         check("doc.attenuation.profiles[1].pairs[0].summary.quality==='Invalid'")
         assert js("(({floorA,vertical})=>[floorA,vertical])(doc.attenuation.profiles[1].pairs[0])") == ["", None]
         assert backend.scans == 3
+
+        # With no B yet, a failed retake of A keeps the reference and doesn't move on to B.
+        js("setIntervalSeconds(15)")
+        click("attHome")
+        click("attConnected")
+        field("material", "Glass")
+        field("duration", 2)
+        field("settle", 0)
+        click("attReady")
+        click("attStart")
+        done()
+        click("attAccept")
+        check("$('#page').innerText.includes('B · Obstruction')")
+        click("attBack")
+        click("attRedo:reference")
+        backend.roam = True
+        click("attStart")
+        done()
+        click("attAccept")
+        saved()
+        check("$('[data-action=\"attRedo:obstructed\"].primary')?.innerText.includes('Capture obstruction')")
+        kept = js("(p=>[p.reference.status,p.history.map(h=>h.side+' '+h.capture.status).join()])(doc.attenuation.profiles[2].pairs[0])")
+        assert kept == ["complete", "reference invalid"], kept
         window.resize(510, 730)
         check("innerWidth<610")
         snap("narrow")

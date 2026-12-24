@@ -106,6 +106,16 @@ class CapturedEvidence(unittest.TestCase):
                        dict(median=float("nan")), dict(band="7"), dict(quality="Invalid"), dict(ssid="site")]:
             self.reject(imported, **fields)
 
+    def test_channel_width_is_optional(self):
+        sample = self.pair["reference"]["samples"][0]
+        self.assertNotIn("width", sample)  # As in every file saved before 0.8.2.
+        changed = next(p for p in self.section["profiles"] if p["id"] == "width")["pairs"][0]
+        self.assertEqual([{s["width"] for s in changed[side]["samples"]} for side in ("reference", "obstructed")],
+                         [{80}, {20}])
+        workspace.serialise(self.doc)
+        for width in (None, 0, -20, True, "80", float("nan"), float("inf")):
+            self.reject(sample, width=width)
+
     def test_record_identity_and_timings(self):
         sample = self.pair["reference"]["samples"][0]
         self.reject(sample, observedAt=None)

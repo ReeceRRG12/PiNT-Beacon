@@ -116,6 +116,28 @@ assert.equal(inherited[0].evidence,'Workspace')
 assert.equal(inherited[1].evidence,'Imported summary (unverified)')
 assert.equal(inherited[0].pairs,'1')
 assert.equal(files.parse(files.library([custom],[p],'json'))[0].imported.length,2)
+// A change of width is beside the loss in each profile export. The library has only the rating to carry it.
+const linked={...t,source:'link'}
+const side=(rssi,width)=>({started:'2026-11-01T16:00:00Z',timeLimit:15,elapsed:15,status:'complete',reason:'',
+  samples:Array.from({length:12},(_,i)=>({time:'2026-11-01T16:00:00Z',observedAt:null,elapsed:i,rssi,bssid,band:'5',channel:44,
+    source:'link',freshness:'unknown',token:'',interface:secret,reason:'',...(width?{width}:{})}))})
+for (const [b,changed] of [[20,true],[80,false],[null,false]]) {
+  const profile={...p,pairs:[{...pair,target:linked,history:[],reference:side(-47,80),obstructed:side(-65,b)}]}
+  const [r]=records(files.profile(profile,'csv'))
+  assert.equal(r.observed_loss_dB,'18')
+  assert.equal(r.observed_included,'yes')
+  assert.equal(r.reference_width_MHz,'80')
+  assert.equal(r.obstructed_width_MHz,b?String(b):'')
+  assert.equal(r.quality,changed?'Poor':'Fair')
+  assert.equal(/80 MHz for the reference and 20 MHz for the obstruction/.test(r.assessment),changed)
+  assert.equal(records(files.profile(profile,'raw')).at(-1).sample_width_MHz,b?String(b):'')
+  const html=files.profile(profile,'html')
+  assert.equal(html.split('for the obstruction.').length-1,changed?1:0)
+  if (changed) assert.match(html,/Observed 18 dB[^<]*<\/b><p><b>Channel width was 80 MHz/)
+  assert.equal(html.includes('Obstructed · 15 s of 15 s · Channel width'),!!b)
+  assert.equal(records(files.library([material],[profile],'materials'))[0].quality,r.quality)
+  assert.equal(files.parse(files.library([material],[profile],'json'))[0].imported[0].quality,r.quality)
+}
 const demoTarget={...t,source:'demo'}
 const simulated={...p,simulated:true,pairs:[{...pair,target:demoTarget,history:[],
   reference:c.example(1,'reference',demoTarget),obstructed:c.example(1,'obstructed',demoTarget)}]}

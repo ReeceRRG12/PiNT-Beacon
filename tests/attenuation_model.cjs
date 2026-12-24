@@ -107,6 +107,32 @@ for (const [variation,quality] of [[1,'Good'],[3,'Fair'],[7,'Poor']])
   assert.equal(model.result(pair(constant().map((r,i)=>r+(i%2?variation:-variation)))).quality,quality)
 assert.equal(model.result(pair(constant(),constant(-65),link)).quality,'Fair')
 
+// A change of channel width warns and lowers the rating. It never blocks the loss, and unknown is not a change.
+function wide(a,b) {
+  const p=pair()
+  for (const [side,widths] of [['reference',a],['obstructed',b]])
+    p[side].samples.forEach((s,i)=>{if (widths[i%widths.length]) s.width=widths[i%widths.length]})
+  return p
+}
+const narrowed=wide([80],[20])
+assert.equal(model.result(narrowed).loss,18)
+assert.equal(model.result(narrowed).quality,'Poor')
+assert.match(model.result(narrowed).reasons.join(' '),/80 MHz for the reference and 20 MHz for the obstruction/)
+assert.equal(model.aggregate([narrowed]).median,18)
+for (const [a,b] of [[[80],[80]],[[80],[null]],[[null],[20]],[[null],[null]],[[80],[80,80,80,20]],[[80,null],[80]]]) {
+  const r=model.result(wide(a,b))
+  assert.equal(r.quality,'Good',JSON.stringify([a,b]))
+  assert.doesNotMatch(r.reasons.join(' '),/width/i)
+}
+const rejected=wide([80],[80])
+for (let i=0;i<20;i++) rejected.obstructed.samples.push({...reading(40+i,-65,target),reason:'Cached observation.',width:20})
+assert.equal(model.width(rejected.obstructed),80)
+assert.equal(model.widthChange(rejected),'')
+const stopped=wide([80],[20])
+stopped.obstructed.status='interrupted'
+assert.equal(model.result(stopped).loss,null)
+assert.doesNotMatch(model.result(stopped).reasons.join(' '),/width/i)
+
 const c=empty(), seen=new Set()
 function add(index,changes={}) {
   return model.record(c,target,reading(index,-47,target,changes),seen)
@@ -217,7 +243,7 @@ if (process.argv.includes('--workspace')) {
     const s=reading(n,n<20?-47-n:-65-(n-20),target,unknown)
     model.record(n<20?untimed.reference:untimed.obstructed,target,s,unverified)
   }
-  profiles.push(profile('macscan',untimed))
+  profiles.push(profile('macscan',untimed),profile('width',narrowed))
   for (let i=0;i<9;i++) profiles.push({...profile('case'+i,demoPair(i),true),example:i})
   console.log(JSON.stringify({version:1,profiles,materials:[material]}))
 } else console.log('Attenuation observations, signed loss, stability and aggregation passed.')

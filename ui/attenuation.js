@@ -349,7 +349,8 @@ const AttUI=(()=>{
       return V.card(progress+`<div class="at-summary"><div><small>Median RSSI</small><div class="at-number">${V.dbm(s.median)}</div>
         <b>${s.count} valid · ${s.missing} missing or rejected</b><p>${s.fresh} verified fresh · SD ${V.db(s.sd)} · interval ${V.num(s.cadence,' s')}</p></div>
         ${V.plot(b?x.reference:trial,b?trial:null)}</div>
-        ${advice?alertBox(advice):''}${prior?alertBox('Accepting moves the previous capture into the evidence history.'):''}
+        ${advice?alertBox(advice):''}${prior?alertBox(!ok && usable(prior)?'The previous capture stays in use. Keeping this attempt adds it to the evidence history.':
+          'Accepting moves the previous capture into the evidence history.'):''}
         <div class="row">${btn('attRetry','Retry','sync')}${!manual && trial.timeLimit<900?btn('attLonger','Retry +15 s','plus'):''}
         ${btn('attAccept',ok?'Accept capture':'Keep as unusable','check',ok?'primary at-big':'')}${btn('attBack','Discard trial')}</div>${raw(trial,'Inspect trial readings')}`)
     }
@@ -446,13 +447,15 @@ const AttUI=(()=>{
   }
   async function accept() {
     if (!trial) return
-    const next={...pair,[stage]:trial,history:pair.history.slice()}
-    if (pair[stage]) next.history.push({side:stage,capture:pair[stage]})
+    const prior=pair[stage], ok=usable(trial)
+    // A failed retake is evidence too, but a good reading keeps its place.
+    const kept=!ok && usable(prior)
+    const next={...pair,[stage]:kept?prior:trial,history:pair.history.slice()}
+    if (prior) next.history.push({side:stage,capture:kept?trial:prior})
     next.summary=M.result(next)
     await commit(next)
     trial=null
-    if (stage==='reference' && !pair.obstructed && usable(pair.reference))
-      return prepare('obstructed')
+    if (ok && stage==='reference' && !pair.obstructed) return prepare('obstructed')
     show('review')
   }
   function exclude(i) {

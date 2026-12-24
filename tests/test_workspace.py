@@ -159,7 +159,8 @@ class Documents(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "Mac access lists")
     def test_save_keeps_mac_access_rules(self):
         def rules(path):
-            listing = subprocess.run(["/bin/ls", "-le", path], capture_output=True, text=True, check=True).stdout
+            # By ID. Looking up a name can fail on a busy Mac.
+            listing = subprocess.run(["/bin/ls", "-len", path], capture_output=True, text=True, check=True).stdout
             return [line.strip() for line in listing.splitlines()[1:]]
         def allow(path, rule):
             subprocess.run(["/bin/chmod", "+a", rule, path], check=True)

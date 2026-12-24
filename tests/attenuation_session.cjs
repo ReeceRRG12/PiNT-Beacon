@@ -59,6 +59,13 @@ async function check() {
   assert.equal(M.stats(completed).fresh,0)
   assert.equal(M.stats(completed).duration,2)
 
+  // The width stays with its reading. Unknown is left out, as in files saved before 0.8.2.
+  const widths=harness({read:i=>({...current,width:[80,null,20][i]})})
+  for (const n of [0,1000,2000,3000]) await widths.tick(n)
+  const kept=widths.finished('complete').samples
+  assert.deepEqual(Array.from(kept,s=>s.width),[80,undefined,20])
+  assert.equal(Object.hasOwn(kept[1],'width'),false)
+
   const extended=harness({limit:2})
   await extended.tick(0)
   extended.session.extend()

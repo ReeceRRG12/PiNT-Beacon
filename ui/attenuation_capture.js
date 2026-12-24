@@ -27,7 +27,7 @@ const AttCapture=(()=>{
     return {time,elapsed,observedAt:row?.observed_at??null,source:t.source,
       bssid:address(row),channel:row?.channel??null,band:row?.band||'',interface:row?.interface||'',
       rssi:row?.rssi??null,token:String(row?.observation_id??''),
-      freshness:row?.freshness||'unknown',reason:''}
+      freshness:row?.freshness||'unknown',reason:'',...(row?.width>0?{width:row.width}:{})}
   }
   function example(index,side,t) {
     const epoch=Date.UTC(2026,0,12,11,side==='reference'?0:1)

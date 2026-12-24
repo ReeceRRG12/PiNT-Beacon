@@ -1,4 +1,4 @@
-PiNT Beacon 0.8.1
+PiNT Beacon 0.8.2
 Third-party notices for macOS arm64 and Windows x64
 ===================================================
 
