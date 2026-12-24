@@ -11,6 +11,7 @@ function flowAttempt(e,slot,pinId) {
 function flowPrepare(e,slot,pinId=null) {
   const run=flowAttempt(e,slot,pinId)
   if (!ipClients(run.config,false).length) throw Error('Choose a scenario with at least one loaded station.')
+  labMethodReady(e)
   e.runs.push(run)
   labSelectRun(run)
   labCommit('flow')
@@ -74,6 +75,7 @@ function flowParticipant(r,station='') {
     <p>${esc([r.profile,c.protocol,c.direction,c.streams!=null?c.streams+(c.streams===1?' stream':' streams'):'',c.rate===0?'Uncapped':c.rate!=null?c.rate+' Mbps target':'',
         c.host?c.host+':'+(c.port??'?'):'Unknown server',r.engine].filter(Boolean).join(' · '))}</p>
     <p>${esc(r.started||'Unknown start')} · ${esc(seconds(r.elapsed))} elapsed · ${r.intervals.length} intervals</p>
+    ${r.notes?'<p>Flow notes · '+esc(r.notes.length>500?r.notes.slice(0,500)+'…':r.notes)+'</p>':''}
     <small>Idle ${seconds(c.idle)} · warm-up ${seconds(c.warmup)} · planned ${seconds(c.duration)} · recovery ${seconds(c.recovery)}
       · ${esc(clock.method)} · offset ${fmt(clock.offset_ms,' ms')} ± ${fmt(clock.uncertainty_ms,' ms')} · ${esc(timing.join(', ')||'No engine bounds')}</small>
     ${summary.length?ipTable('Measurement summaries',['Rep','Client direction','Role','Actual s','Mbps','Jitter ms','Loss %'],summary):'<p>No measured summary supplied.</p>'}
@@ -92,8 +94,9 @@ function flowSimilar(r,entry) {
 function flowPossibleDuplicate(e,r) {
   return e.iperf?.groups.some(g=>g.entries.some(entry=>flowSimilar(r,entry))) ||
     doc.measurements.some(m=>m.iperf?.some(entry=>flowSimilar(r,entry))) ||
+    // Stations in one group start together and can match, so compare those by endpoint only.
     e.runs.some(run=>run.flow?.records.some(({record:o})=>o.id!==r.id && r.started && r.started===o.started &&
-      (r.endpoint_id===o.endpoint_id || flowSame(r.summaries,o.summaries))))
+      (r.endpoint_id===o.endpoint_id || r.group_id!==o.group_id && flowSame(r.summaries,o.summaries))))
 }
 function flowEvidence(e,run) {
   const f=run.flow,c=run.config,group=f?.group
@@ -111,12 +114,13 @@ function flowEvidence(e,run) {
       <textarea id="flow-sheet" aria-label="Run sheet" readonly rows="7">${esc(flowSheet(e,run))}</textarea>
       <div class="row">${btn('flowCopy','Copy run sheet')}${btn('flowWindow','Mark measured window')}
       ${run.status==='planned'&&!f.managedStarted?btn('flowObserve','Observe external test','history'):''}</div></details>
-    <div class="row">${btn('labTab:runs','Notes and observations')}${btn('labTab:compare','Compare')}${btn('flowRepeat','Repeat with fresh code','sync')}</div>
+    <div class="row">${btn('labTab:runs','Notes and observations')}${btn('labTab:compare','Compare')}${btn('flowRepeat','Repeat with fresh code','sync')}
+      ${(f.records.length||group)&&!f.training?btn('flowDetach','Detach evidence','minus'):''}</div>
     ${missing.length?alertBox('Awaiting evidence · '+missing.map(x=>ipName(c,x)).join(', ')):''}
     ${group?`<p>Flow group ${esc(group.group_id)} · ${group.expected.length} expected · ${group.missing.length} missing</p>
       ${(group.warnings||[]).map(alertBox).join('')}${raw(group,'Controller report · source values only')}`:''}
     ${flowAnalysis(run).map(row=>`<p><b>${esc(row.protocol+' '+row.direction)} · ${ipValue(row.mbps,' Mbps')}</b>
-      · ${row.count?esc(row.startUtc+' to '+row.endUtc+' · '+row.count+' intervals'):'No verified common window'}
+      · ${row.count?esc(row.startUtc+' to '+row.endUtc+' · '+row.count+' intervals'):row.mbps!=null?'Single receiver summary':'No verified common window'}
       ${row.reason?' · '+esc(row.reason):''}</p>`).join('')}
     ${f.records.map(({clientId,record:r})=>{
       const name=ipName(c,c.clients.find(x=>x.id===clientId))
@@ -204,12 +208,30 @@ function flowSame(a,b) {
   const keys=Object.keys(a)
   return keys.length===Object.keys(b).length && keys.every(k=>Object.hasOwn(b,k)&&flowSame(a[k],b[k]))
 }
+// The run sheet asks for the attempt code in Flow's notes. Flow's own code box
+// can hold one code for the whole experiment, so it only counts if the notes name nothing.
+function flowNamed(files,experiments,e) {
+  const read=key=>{
+    const text=files.filter(r=>!r.redacted).map(r=>String(r[key]||'')).join(' ').toUpperCase()
+    // Read a code with something added to it too, such as B-1234ABCD_repeat.
+    const codes=[...new Set(text.match(/(?<![A-Z0-9])B-[0-9A-F]{8}(?![A-Z0-9])/g))]
+    return {codes,words:new Set([...codes,...text.split(/[^A-Z0-9_-]+/)])}
+  }
+  const matches=(exp,{words})=>exp.runs.filter(run=>run.flow &&
+    (words.has(run.flow.code.toUpperCase()) || words.has(run.id.toUpperCase())))
+  const notes=read('notes')
+  const said=notes.codes.length || experiments.some(exp=>matches(exp,notes).length)?notes:read('beacon_code')
+  const targets=matches(e,said)
+  const other=targets.length?null:experiments.find(exp=>exp!==e && matches(exp,said).length)
+  return {targets:new Set(targets),codes:said.codes,other}
+}
 function flowStage(files,experiments,e,run,mapping) {
   const first=files[0],simulated=first.source==='simulated',groupId=first.group_id
   if (!files.every(r=>r.source===first.source&&r.group_id===groupId&&r.experiment_id===first.experiment_id))
     throw Error('Choose records from one experiment, source and group at a time.')
   let existing,group,prior,duplicates=0
-  const known=new Map(),suggestions=new Map(),rows=[],targets=new Set()
+  const known=new Map(),suggestions=new Map(),rows=[]
+  const {targets,codes,other}=flowNamed(files,experiments,e)
   for (const exp of experiments) for (const attempt of exp.runs) {
     const f=attempt.flow
     if (!f) continue
@@ -224,8 +246,6 @@ function flowStage(files,experiments,e,run,mapping) {
       existing={exp,attempt}
       prior=f.group
     }
-    if (exp===e && files.some(r=>!r.redacted && (r.beacon_code===f.code || r.beacon_code===attempt.id)))
-      targets.add(attempt)
   }
   for (const r of files) {
     if (r.schema==='network.group/1') {
@@ -264,9 +284,9 @@ function flowStage(files,experiments,e,run,mapping) {
   const isolated=simulated&&!e.simulated
   const plan=isolated?{...labDuplicate(e),simulated:true,name:e.name+' · SIMULATED Flow'}:e
   const target=!isolated&&initial && (existing || !initial.flow?.records.length&&!initial.flow?.group)?initial:null
-  const slot=plan.schedule.find(s=>s.id===target?.repetitionId) || flowPilot(plan)
+  const slot=plan.schedule.find(s=>s.id===(target||targets.size===1&&initial)?.repetitionId) || flowPilot(plan)
   return {plan,isolated,run:target,rows,group,first,slot,duplicates,recovery,mapping,suggestions,
-    fixed:!!(existing||mapping),ambiguous:targets.size>1}
+    targets,codes,other,fixed:!!(existing||mapping),ambiguous:targets.size>1}
 }
 function flowReview(files,e,run,mapping) {
   if (!files?.length) return
@@ -276,6 +296,20 @@ function flowReview(files,e,run,mapping) {
   if (!p) return modal('Already imported','<p>These source IDs and records match the saved evidence. No changes made.</p>',btn('close','Done'))
   flowPending=p
   flowMapping(p)
+}
+// Files that name one attempt can still be mapped to another. Say so.
+function flowMismatch(p) {
+  if (p.isolated) return ''
+  if (p.targets.size) {
+    if (p.targets.has(p.run)) return ''
+    const names=[...p.targets].map(r=>'#'+(p.plan.runs.indexOf(r)+1)+' · '+r.config.scenario.name+' · '+r.flow.code)
+    return 'These results name attempt '+names.join(' and ')+'. '+(p.fixed&&p.run?
+      'Their group is already attached elsewhere. Detach it first if that was a mistake.':'Check the attempt before attaching them.')
+  }
+  const named=p.codes.join(', ')
+  if (p.other) return 'These results name '+(named?named+',':'an attempt')+' from the experiment “'+p.other.name+
+    '”. Open that experiment to import them there.'
+  return named && 'These results name '+named+', which is not an attempt in this experiment. Check the attempt before attaching them.'
 }
 function flowMapping(p) {
   const {plan,run,rows,first,group,slot}=p
@@ -300,6 +334,8 @@ function flowMapping(p) {
     <p>Experiment ${esc(first.experiment_id)} · group ${esc(first.group_id)} · code ${esc(first.beacon_code||'not supplied')}</p>
     ${p.isolated?alertBox('This creates a separate SIMULATED copy of the plan. Live measurements remain unchanged.'):''}
     ${p.ambiguous?alertBox('Several run codes match. Confirm the exact attempt.'):''}
+    ${[flowMismatch(p),['cancelled','interrupted'].includes(run?.status)?'This attempt was '+run.status+', so its results stay out of comparisons. Choose a retrospective repetition to include them.':'']
+      .filter(Boolean).map(alertBox).join('')}
     ${p.recovery?alertBox('Recovered group report. The earlier report will remain in the workspace.'):''}
     <label>Scenario and repetition${select('flow-target',options,target,'Map to Lab attempt')}</label>
     ${!run?'<label>Retrospective label<input id="flow-label" maxlength="256" value="Retrospective · '+esc(c.scenario.name)+'"></label>':''}
@@ -348,6 +384,21 @@ async function flowAccept() {
     labCommit('flow')
   } finally { working=false }
 }
+function flowDetachDialog(run) {
+  const f=run.flow, count=f.records.length
+  modal('Detach Flow evidence',`<p>This removes ${[count&&count+' client '+(count===1?'record':'records'),f.group&&'the group report'].filter(Boolean).join(' and ')}
+    from ${esc(f.code)}. The attempt keeps its notes and observations.</p>
+    <p>To attach the results to another attempt, import the original Flow files again.</p>
+    ${f.controllerLocal&&f.group?alertBox('The group report came from Beacon’s own controller. Once that controller is closed, this is the only copy.'):''}`,
+    btn('close','Cancel')+btn('flowDetachNow','Detach evidence','','primary'))
+}
+function flowDetach(run) {
+  Object.assign(run.flow,{records:[],group:null})
+  delete run.flow.history
+  delete run.flow.controllerLocal
+  if (run.status==='recorded') run.status='planned'
+  labCommit('flow')
+}
 function flowWindow(run) {
   const [start,end]=run.flow.window||[]
   modal('External measured window',`<p>Flow owns the test. Mark actual UTC evidence only, excluding warm-up. This window never grants clock alignment.</p>
@@ -393,6 +444,8 @@ async function flowAction(cmd,arg) {
         btn('close','Back')+btn('flowObserveStart','Start observation','history','primary'))
     case 'flowObserveStart':
       return labStart(e,e.schedule.find(s=>s.id===run.repetitionId),!!$('#flow-passive')?.checked,run)
+    case 'flowDetach': return flowDetachDialog(run)
+    case 'flowDetachNow': return flowDetach(run)
     case 'flowWindow': return flowWindow(run)
     case 'flowSaveWindow': {
       const a=labUTC($('#flow-begin').value.trim()),b=labUTC($('#flow-end').value.trim())
@@ -402,6 +455,7 @@ async function flowAction(cmd,arg) {
     }
     case 'flowImport': {
       if (!desktop) return needApp()
+      labMethodReady(e)
       busy('Import Flow results','Choose participant JSON and an optional group report from the same run.',false)
       let files
       try { files=await api().flow_import() } finally { endBusy() }

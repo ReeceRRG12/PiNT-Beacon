@@ -42,8 +42,8 @@ const AttCapture=(()=>{
     return c
   }
   function manual(t,text) {
-    const values=text.trim().split(/[\s,;]+/)
-    if (values.length>10000 || !values.every(s=>/^-\d+(?:\.\d+)?$/.test(s) && +s>=-200 && +s<0))
+    const values=text.split(/[\s,;]+/).filter(Boolean)
+    if (!values.length || values.length>10000 || !values.every(s=>/^-\d+(?:\.\d+)?$/.test(s) && +s>=-200 && +s<0))
       throw Error('Enter 1 to 10,000 negative readings in dBm, from −200 to below zero. Separate values with spaces or commas.')
     const c=capture(clock(),0), seen=new Set()
     for (const value of values)

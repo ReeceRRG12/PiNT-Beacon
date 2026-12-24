@@ -94,6 +94,17 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(self.manifest.read_text(), self.previous)
         self.assertFalse((self.output / staged.name).exists())
 
+    def test_a_package_that_was_moved_away_does_not_stop_publication(self):
+        self.manifest.write_text(self.previous + "0" * 64 + "  moved.zip\n")
+        staged = self.root / "release.dmg"
+        staged.write_bytes(b"new")
+        digest = package.sha256(staged)
+        with patch("builtins.print") as said:
+            package.publish_outputs([staged])
+        self.assertIn("moved.zip", said.call_args_list[0].args[0])
+        self.assertEqual(self.manifest.read_text(), f"{self.previous}{digest}  release.dmg\n")
+        self.assertEqual((self.output / staged.name).read_bytes(), b"new")
+
     def test_mac_beta_build_is_distinct_from_stable(self):
         self.assertEqual(package.mac_versions("0.4.0-beta.1"),
                          {"CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "0.4.0b1"})

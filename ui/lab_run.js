@@ -109,24 +109,34 @@ function labAdvance(run,seconds,stop=false) {
   run.end=new Date(start+Math.round(run.elapsed*1000)).toISOString()
   return true
 }
+function labEnd({run,timer,poll},status,note) {
+  clearInterval(timer)
+  clearInterval(poll)
+  run.status=status
+  for (const text of [$('#lab-note').value.trim(),note]) if (text) run.notes.push({time:clock(),text})
+  labActive=null
+  setIntervalSeconds(run.scanPause)
+  labCommit('runs')
+}
 function labTick(finish='') {
   const session=labActive
   if (!session) return
-  const {run,origin}=session
+  const {run,origin,wall}=session
   const seconds=(performance.now()-origin)/1000
+  // This clock stops while a Mac sleeps, so the measured window would be wrong.
+  const drift=Math.round((Date.now()-wall)/1000-seconds)
+  if (Math.abs(drift)>3 && finish!=='cancel') {
+    const text=drift>0?`The laptop slept or its clock moved ${drift} s ahead.`:`The laptop clock moved ${-drift} s back.`
+    labEnd(session,'interrupted',text+' Timing stopped, as the measured window is no longer reliable.')
+    return toast('Run interrupted. '+text)
+  }
+  // On Windows both clocks keep running through sleep, so a long gap is the only sign.
+  session.gap=Math.max(session.gap||0,Math.round(seconds-(session.last||0)))
+  session.last=seconds
   const phase=run.status
   const done=labAdvance(run,seconds,!!finish)
-  if (done || finish) {
-    clearInterval(session.timer)
-    clearInterval(session.poll)
-    run.status=finish==='cancel' || !run.elapsed?'cancelled':'completed'
-    const draft=$('#lab-note').value.trim()
-    if (draft) run.notes.push({time:clock(),text:draft})
-    labActive=null
-    setIntervalSeconds(run.scanPause)
-    labCommit('runs')
-    return
-  }
+  if (done || finish) return labEnd(session,finish==='cancel' || !run.elapsed?'cancelled':'completed',session.gap>=10?
+    `Beacon’s timer stopped for up to ${session.gap} s. If the laptop slept, check the readings from that time.`:'')
   if (phase!==run.status || seconds-session.checkpoint>=10) {
     session.checkpoint=seconds
     changed()
@@ -164,7 +174,7 @@ async function labStart(e,slot,observe,prepared=null) {
   } finally { endBusy() }
   setIntervalSeconds(0)
   run.startedAt=clock()
-  labActive={run,origin:performance.now(),checkpoint:-10}
+  labActive={run,origin:performance.now(),wall:Date.now(),checkpoint:-10}
   labSelectRun(run)
   draw()
   window.scrollTo(0,0)

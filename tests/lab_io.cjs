@@ -141,4 +141,30 @@ for (const kind of ['html','csv']) {
   assert.ok(!redacted.includes(timed.id))
   assert.ok(!labExport(live,kind,false).includes('secret-log'))
 }
+
+// One name per run and station throughout a redacted report, even after the plan changes.
+const busy=labNew()
+busy.runs=[0,1,2].map(n=>labExternalRun(busy,busy.schedule[n],run.start,run.end))
+const [,,third]=busy.runs, removed=third.config.clients.slice(-2)
+third.quick=[{...timed.quick[0]}]
+third.summaries=removed.map((c,i)=>({clientId:c.id,metric:'receiver',unit:'Mbps',source:'meter-'+i,value:70-i*10,
+  start:third.start,end:third.end,time:null}))
+third.config.scenario=third.config.scenarios?.[4]||busy.scenarios[4]
+third.scenarioId=third.config.scenario.id
+busy.iperf={groups:[{...live.iperf.groups[0],runId:third.id,config:third.config,
+  entries:[{...live.iperf.groups[0].entries[0],clientId:removed[1].id}]}]}
+busy.clients=busy.clients.slice(0,-1)
+for (const kind of ['html','csv']) {
+  const redacted=labExport(busy,kind,true)
+  assert.match(redacted,/Lab attempt Run 3/)
+  assert.match(redacted,/Run 3 · Quick test 1/)
+  assert.doesNotMatch(redacted,/Lab attempt Run [12]/)
+}
+const page=labExport(busy,'html',true), last='Client '+third.config.clients.length
+assert.ok(page.includes(`<td>${last}</td><td>60 Mbps</td>`),last)
+assert.ok(page.includes('Completed None · Missing') && page.includes(last+' · Beacon iPerf3'))
+assert.doesNotMatch(page,/<td>Client<\/td><td>\d/)
+
+// Text that Python would refuse must never reach the survey.
+assert.equal(labParse(csv.replace('<img>','\u0085'),live).valid,false)
 console.log('Lab sample, CSV validation, local reports and redaction passed.')

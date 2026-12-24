@@ -108,7 +108,8 @@ def _check(code):
         raise OSError("The Windows WLAN AutoConfig service is stopped.")
     if code == 0x80342002:
         raise OSError("Turn on Wi-Fi and disable flight mode, then retry.")
-    raise OSError(f"Windows Wi-Fi error {code}. {C.FormatError(code)}")
+    # FormatError takes a signed C int. Wi-Fi codes such as 0x80340018 don't fit until converted.
+    raise OSError(f"Windows Wi-Fi error {code}. {C.FormatError(C.c_int32(code).value)}")
 
 
 @lru_cache(maxsize=1)
@@ -288,7 +289,8 @@ def scan() -> list[dict]:
         _check(wlan.WlanRegisterNotification(handle, _ACM, 0, notify, None, None, None))
         start_ns = time.time_ns()
         _check(wlan.WlanScan(handle, interface.guid, None, None, None))
-        if not finished.wait(4):
+        # Usually under 4 s. A slower adapter is still scanning, so its list would be incomplete.
+        if not finished.wait(10):
             raise OSError("The Windows Wi-Fi scan timed out. Retry in a few seconds.")
         if outcome == _SCAN_FAILED:
             raise OSError("The adapter could not complete its Wi-Fi scan. Check the radio and retry.")

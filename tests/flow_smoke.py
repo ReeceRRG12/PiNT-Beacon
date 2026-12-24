@@ -115,11 +115,42 @@ def exercise(window, path, args, failures):
             saved()
             check("labExperiment().simulated && flowAnalysis(flowSelected(labExperiment()))[0].mbps===170")
             assert len(workspace.read(path)["lab"]["experiments"]) == 2
+            # Detach results from the wrong attempt, then import the same files again.
+            click("flowDetach")
+            check("$('#dialog').innerText.includes('2 client records')")
+            snap("flow-detach")
+            click("flowDetachNow")
+            saved()
+            empty = workspace.read(path)["lab"]["experiments"][1]["runs"][0]
+            assert (empty["status"], empty["flow"]["records"], empty["flow"]["group"]) == ("planned", [], None)
+            # The notes name this attempt, so choosing another one gives a warning.
+            js("window.realImport=api().flow_import;window.pywebview.api.flow_import=async()=>"
+               "(await realImport()).map(r=>({...r,notes:'Repeat of '+labExperiment().runs[0].flow.code}))")
+            click("flowPrepare")
+            saved()
+            click("flowImport")
+            check("$('#flow-target')?.value===labExperiment().runs[0].id && !dlg.innerText.includes('name attempt')")
+            js("$('#flow-target').value=labExperiment().runs[1].id;"
+               "$('#flow-target').dispatchEvent(new Event('change',{bubbles:true}))")
+            check("dlg.innerText.includes('These results name attempt #1')")
+            snap("flow-mismatch")
+            click("close")
+            js("window.pywebview.api.flow_import=realImport")
+            click("flowImport")
+            check("!!$('#flow-target') && !dlg.innerText.includes('name attempt')")
+            js("$('#flow-target').value=labExperiment().runs[0].id;"
+               "$('#flow-target').dispatchEvent(new Event('change',{bubbles:true}))")
+            js("$('#flow-client-0').selectedIndex=1;$('#flow-client-1').selectedIndex=2;$('#flow-confirm').checked=true")
+            click("flowAccept")
+            saved()
+            check("flowAnalysis(flowSelected(labExperiment()))[0].mbps===170")
             click("project")
             click("open")
             check("!labExperiment() && page==='lab' && !interval")
             click("labResume:1")
             click("labTab:flow")
+            js("$('#flow-run').value=labExperiment().runs[0].id;"
+               "$('#flow-run').dispatchEvent(new Event('change',{bubbles:true}))")
             check("flowSelected(labExperiment()).flow.records.length===2 && !flowControlOpen()")
             before = path.read_bytes()
             click("flowImport")

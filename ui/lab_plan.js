@@ -108,6 +108,14 @@ function labDuplicate(e) {
   return copy
 }
 
+function labLocked(e) { return e.runs.length>0 || e.iperf?.groups.length>0 }
+// Ask before the first attempt of any kind, as that locks both fields.
+function labMethodReady(e) {
+  if (labLocked(e)) return
+  if (!e.hypothesis.trim()) throw Error('Record a hypothesis under Edit method before testing.')
+  if (!e.criteria.trim()) throw Error('Record success criteria under Edit method before testing.')
+}
+
 function labPlan(e) {
   const apName=id=>e.aps.find(ap=>ap.id===id).name
   const names=new Map(e.scenarios.map(s=>[s.id,s.name]))
@@ -128,7 +136,7 @@ function labPlan(e) {
       <p>Verify spare wired capacity before measuring. Record positions, background activity and any changes.</p>
       ${facts([['Layout',e.layout],['Background',e.background],['Wired (Mbps)',e.wiredMbps],['Headroom check',e.headroom]])}
     </details>
-    ${e.runs.length || e.iperf?.groups.length?'<p>Criteria are locked. Edits apply to future runs. Duplicate to start a fresh comparison.</p>':''}
+    ${labLocked(e)?'<p>Criteria are locked. Edits apply to future runs. Duplicate to start a fresh comparison.</p>':''}
   </section>
   <section class="panel lab-card">
     <div class="split"><h2>Scenarios <span>${e.scenarios.length}</span></h2>
@@ -161,7 +169,7 @@ function labPlanDialog(e,kind,index) {
   let title,body,canRemove=false
   if (kind==='Method') {
     title='Experiment method'
-    const locked=e.runs.length || e.iperf?.groups.length
+    const locked=labLocked(e)
     body=name+(locked?'<p>Hypothesis, criteria and band are locked after the first run.</p>':
       choice('band','Band',[['5','5 GHz'],['2.4','2.4 GHz']])+'<p>Changing band remaps the template channels and Wi-Fi modes. Check custom settings before testing.</p>')+
       '<div class="formgrid">'+area('hypothesis','Hypothesis',locked)+area('criteria','Success criteria',locked)+
@@ -222,7 +230,9 @@ function labPlanAction(cmd,arg) {
         el.focus()
         throw Error('Enter a value for '+el.closest('label').textContent+'.')
       }
-      values[el.id.slice(3)]=el.type==='number'?(value?Number(value):null):value
+      // Browsers accept a whole number with a tiny fraction. Beacon's file doesn't.
+      const number=el.step==='any'?Number(value):Math.round(Number(value))
+      values[el.id.slice(3)]=el.type==='number'?(value?number:null):value
     }
     if (collection?.some(x=>x!==item && x.name===values.name)) throw Error('Choose a distinct name.')
     if (kind==='Client' && item && item.apId!==values.apId && !e.clients.some(c=>c!==item && c.apId===item.apId))

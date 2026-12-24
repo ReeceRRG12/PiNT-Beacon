@@ -68,6 +68,66 @@ const newer={...files[1],group_id:ui.labId(),id:ui.labId()}
 const suggestion=ui.flowStage([newer],[isolated],isolated,r)
 assert.equal(suggestion.run,null)
 assert.ok(suggestion.suggestions.get(newer.endpoint_id).has(r.flow.records[1].clientId))
+
+// The run sheet asks for the attempt code in Flow's notes. A code in Flow's own
+// box is often shared, so it only counts when the notes name no attempt.
+const field=ui.labNew(), [one,two]=[0,1].map(n=>ui.flowAttempt(field,field.schedule[n]))
+field.runs.push(one,two)
+const elsewhere=ui.labNew()
+elsewhere.name='Second floor'
+elsewhere.runs.push(ui.flowAttempt(elsewhere,elsewhere.schedule[0]))
+const result=changes=>({...native,source:'live',outcome:'completed',group_id:ui.labId(),id:ui.labId(),...changes})
+const stage2=changes=>ui.flowStage([result(changes)],[field,elsewhere],field,two)
+for (const changes of [{notes:'Door shut. '+one.flow.code.toLowerCase()+', repeat'},{notes:'Beacon '+one.id+' · x'},
+  {notes:one.flow.code+'_repeat'},{notes:'run-'+one.flow.code+'-rerun'},
+  {beacon_code:one.flow.code,notes:'Door shut'},{beacon_code:two.flow.code,notes:one.flow.code}]) {
+  const p=stage2(changes)
+  assert.equal(p.run,one)
+  assert.equal(p.ambiguous,false)
+  assert.equal(ui.flowMismatch(p),'')
+  p.run=two
+  assert.ok(ui.flowMismatch(p).includes('#1') && ui.flowMismatch(p).includes(one.flow.code))
+}
+assert.equal(stage2({notes:one.flow.code+' then '+two.flow.code}).ambiguous,true)
+assert.equal(stage2({notes:'No code'}).run,two)
+assert.equal(ui.flowMismatch(stage2({notes:'No code'})),'')
+assert.match(ui.flowMismatch(stage2({notes:'B-00000000'})),/B-00000000, which is not an attempt/)
+assert.match(ui.flowMismatch(stage2({notes:elsewhere.runs[0].flow.code})),/name B-[0-9A-F]{8}, from the experiment “Second floor”/)
+assert.match(ui.flowMismatch(stage2({notes:'Beacon '+elsewhere.runs[0].id})),/name an attempt from the experiment “Second floor”/)
+// Flow's box can't hide notes that name something else.
+for (const [notes,warning] of [['B-00000000',/not an attempt/],[elsewhere.runs[0].flow.code,/Second floor/],[elsewhere.runs[0].id,/Second floor/]]) {
+  const p=stage2({beacon_code:two.flow.code,notes})
+  assert.equal([p.run===two,p.targets.size].join(),'true,0')
+  assert.match(ui.flowMismatch(p),warning)
+}
+assert.equal(ui.flowMismatch(stage2({notes:one.flow.code.slice(0,-1)})),'')
+
+// Results attached to the wrong attempt can be detached, then imported again.
+const wrong=result({notes:one.flow.code})
+Object.assign(two,{status:'recorded'})
+two.flow.records=[{record:wrong,clientId:field.clients[0].id}]
+two.flow.history=[]
+two.flow.controllerLocal=true
+assert.match(ui.flowMismatch(ui.flowStage([{...wrong,id:ui.labId(),endpoint_id:ui.labId()}],[field],field,one)),/already attached elsewhere/)
+ui.labCommit=()=>{}
+ui.flowDetach(two)
+assert.equal(JSON.stringify([two.status,two.flow.records,two.flow.group,two.flow.history]),'["planned",[],null,null]')
+assert.ok(!('controllerLocal' in two.flow)) // what comes next may be from outside Beacon
+assert.equal(ui.flowStage([wrong],[field],field,two).run,one)
+
+vm.runInContext('doc={measurements:[]}',ui)
+// Matching stations in one group are not duplicates. The same test under a new ID is.
+assert.equal(e.runs.flatMap(run=>run.flow.records).filter(x=>ui.flowPossibleDuplicate(e,x.record)).length,0)
+assert.ok(ui.flowPossibleDuplicate(e,{...a.flow.records[0].record,id:ui.labId(),group_id:ui.labId()}))
+
+// Preparing a run locks the method, so it needs one first.
+const blank=ui.labNew()
+blank.criteria=' '
+assert.throws(()=>ui.flowPrepare(blank,blank.schedule[0]),/success criteria/)
+assert.equal(blank.runs.length,0)
+assert.rejects(()=>ui.ipImport(blank),/success criteria/)
+blank.runs.push(one)
+ui.labMethodReady(blank) // already locked, so timed runs must stay possible
 const src=a.flow.records[0].record
 src.notes='=INJECT(<script>bad()</script>)'
 src.engine='private engine'
@@ -87,4 +147,8 @@ for(const kind of ['html','csv']) {
   assert.match(redacted,/Flow roster/)
   assert.match(redacted,/Flow timing/)
 }
+// Flow writes 0 when no wired baseline was given.
+const managed=ui.labCopy(e)
+managed.runs[0].flow.group={expected:[],missing:[],server_id:'server',target_mbps:40,baseline_mbps:0,warnings:[]}
+assert.match(ui.labExport(managed,'csv',true),/Target 40 Mbps · Baseline unknown/)
 console.log('Offline Flow mapping, reimport, Training and both redacted reports passed.')

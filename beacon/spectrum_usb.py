@@ -67,7 +67,8 @@ class Receiver:
         self._data = threading.Lock()
         self._choices = {}
         self._port = self._worker = self._ticket = None
-        self._closing = False
+        self._cancel = threading.Event()
+        self._closing = self._abandoned = False
 
     def choices(self):
         with self._control:
@@ -77,6 +78,12 @@ class Receiver:
 
     def connect(self, key):
         with self._control:
+            if self._abandoned:
+                # Stop gave up waiting for this one, so the page no longer has its ticket.
+                if self._worker.is_alive():
+                    raise RuntimeError("USB still closing. Wait before reconnecting.")
+                self._worker = self._port = self._ticket = None
+                self._abandoned = False
             if self._closing or self._port or self._ticket:
                 raise RuntimeError("Disconnect the previous session first.")
             if key not in self._choices:
@@ -188,6 +195,7 @@ class Receiver:
                     self._port.close()
                     self._worker.join(1)
                     if self._worker.is_alive():
+                        self._abandoned = True
                         raise RuntimeError("USB still closing. Wait before reconnecting.")
                 result = self._drain()
             else:
@@ -199,7 +207,12 @@ class Receiver:
                     self._port.close()
                 result = dict(events=[], ended=True, error="", invalid=0)
             self._worker = self._port = self._ticket = None
+            self._abandoned = False
             return result
+
+    def cancel(self):
+        """Ask a running capture to end, without waiting for it."""
+        self._cancel.set()
 
     def shutdown(self):
         with self._control:

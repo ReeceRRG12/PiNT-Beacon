@@ -53,7 +53,7 @@ const measure = id => doc.measurements.find(m=>m.id===+id)
 
 function header() {
   const spectrumLabel=$('#rf-origin')?.textContent||''
-  if ($('#lab-saved')) $('#lab-saved').textContent=labSaveStatus()
+  if ($('#lab-saved')) $('#lab-saved').textContent=AttUI.active()?AttUI.saveState():labSaveStatus()
   $('header').innerHTML = `<div class="brand">${logo}<span>PiNT <b>Beacon</b></span></div>
     <nav>${[['survey','Survey'],['map','Frequency map'],['review','Review'],['lab','Lab'],['spectrum','Spectrum']].map(([id,label])=>
       btn('page:'+id,label,id,page===id?'active':'')).join('')}</nav>
@@ -86,10 +86,14 @@ function modal(title, content, buttons='',wide=false) {
   dlg.querySelector('input:not([type=checkbox])')?.focus()
 }
 function toast(text) {
-  $('#toast').textContent = text
-  $('#toast').classList.add('show')
+  const box=$('#toast')
+  // The top layer is the only place a dialog doesn't cover. Last shown is on top.
+  if (box.matches(':popover-open')) box.hidePopover()
+  box.showPopover()
+  box.textContent = text
+  box.classList.add('show')
   clearTimeout(nextToast)
-  nextToast = setTimeout(()=>$('#toast').classList.remove('show'),4900)
+  nextToast = setTimeout(()=>box.classList.remove('show'),4900)
 }
 function alertBox(message) {
   return `<div class="notice">${icon('info')}<span>${esc(message)}</span></div>`
@@ -112,6 +116,22 @@ function endBusy() {
   working=false
   dlg.close()
 }
+// Run a check behind an open form. Without a result, put the form back as typed.
+async function checking(title,message,work) {
+  const form=dlg.open && [...dlg.childNodes], shape=dlg.className, top=dlg.scrollTop, focus=document.activeElement
+  let result
+  busy(title,message,false)
+  try { return result=await work() }
+  finally {
+    if (form && !result) {
+      working=false
+      dlg.className=shape
+      dlg.replaceChildren(...form)
+      focus.focus({preventScroll:true})
+      dlg.scrollTop=top
+    } else endBusy()
+  }
+}
 function changed() {
   revision++
   dirty=true
@@ -119,7 +139,7 @@ function changed() {
   if (saved) return save()
 }
 function save(as=false) {
-  const rev=revision
+  const rev=revision, current=generation
   const snapshot=JSON.parse(JSON.stringify(doc))
   saveQueue = saveQueue.then(async()=>{
     if (!desktop) {
@@ -129,11 +149,14 @@ function save(as=false) {
       a.href=url; a.download='Demo.beacon'; a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
       dirty=false
-    } else if (await api().save(snapshot,as)) {
+    } else if (await api().save(snapshot,as,current) && current===generation) {
       saved=true
       if (revision===rev) dirty=false
     }
     header()
-  }).catch(e=>{dirty=true;header();toast('Save failed. '+e.message)})
+  }).catch(e=>{
+    if (current===generation) dirty=true
+    header();toast('Save failed. '+e.message)
+  })
   return saveQueue
 }

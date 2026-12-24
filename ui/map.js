@@ -3,6 +3,7 @@ const radioColours = new Map()
 const bands=['2.4','5','6']
 const widthText = r => r.channel_layout || r.width
 const label = r => r.ssid || 'Hidden / withheld'
+const unheard='Not heard in this scan. Windows returned an earlier reading.'
 const connected = r => address(r) && address(r)===address(scan()?.link)
 function preferredBand(snapshot) {
   if (prefs.band!=='auto') return prefs.band
@@ -68,13 +69,14 @@ function drawMap() {
     ${shown.map(r=>`<tr data-radio="${r.id}" data-action="radio:${r.id}" style="--accent:${r.colour}">
     <td><button class="cell"><i></i><span>${esc(label(r))}</span>${connected(r)?icon('wifi',15):''}</button></td>
     <td class="mono">${fmt(r.bssid)}</td>
-    <td><div class="signal">${signalBars(r.rssi)} ${fmt(r.rssi,' <small>dBm</small>')}</div></td>
+    <td><div class="signal" ${heard(r)?'':`title="${unheard}"`}>${signalBars(r.rssi)} ${fmt(r.rssi,` <small>dBm${heard(r)?'':' · older'}</small>`)}</div></td>
     <td>${fmt(r.channel)}${band==='all'?' / '+fmt(r.band,' GHz'):''}</td><td>${fmt(widthText(r),' <small>MHz</small>')}</td>
     <td>${fmt(r.frequency,' <small>MHz</small>')}</td><td>${fmt(r.snr,' <small>dB</small>')}</td>
     <td>${fmt(r.phy)}</td><td>${fmt(r.security)}</td><td>${icon('right',14)}</td></tr>`).join('')}
     </tbody></table>` : empty(search||prefs.minRssi!=null?'No beacons match the filters.':'No beacons in this band.')
   plot(rows)
 }
+const usableLevel=v=>Number.isFinite(v) && Math.abs(v)<=200
 function signalBars(rssi) {
   return `<span class="bars">${[-92,-78,-67,-55].map(t=>`<s class="${Number.isFinite(rssi)&&rssi>=t?'lit':''}"></s>`).join('')}</span>`
 }
@@ -95,8 +97,10 @@ function plot(rows) {
   const split=band==='5' && !freqs.some(f=>f>5330 && f<5490)
   const scale=(R-L-(split?gap:0))/(max-min-(split?160:0))
   const x=f=>L+(f-min)*scale+(split&&f>=5490 ? gap-160*scale : 0)
-  const bottom=Math.min(-90,...rows.filter(r=>Number.isFinite(r.rssi)).map(r=>Math.floor(r.rssi/10)*10))
-  const peak=Math.max(-30,...rows.filter(r=>Number.isFinite(r.rssi)).map(r=>Math.ceil(r.rssi/10)*10))
+  // A damaged file can hold any number. Leave impossible levels off, or the grid never ends.
+  const levels=rows.map(r=>r.rssi).filter(usableLevel)
+  const bottom=Math.min(-90,...levels.map(v=>Math.floor(v/10)*10))
+  const peak=Math.max(-30,...levels.map(v=>Math.ceil(v/10)*10))
   const y=rssi=>base-((rssi-bottom)/(peak-bottom))*(base-top)
   const ticks=band==='2.4'?Array.from({length:14},(_,i)=>i+1):band==='5'?
     [36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165,169,173,177].filter(c=>5000+c*5<=max):
@@ -116,17 +120,17 @@ function plot(rows) {
   const boxes=[]
   for (const r of rows.slice().sort((a,b)=>b.rssi-a.rssi)) {
     const parts=segments(r)
-    if (!parts.length || !Number.isFinite(r.rssi)) {omitted++;continue}
+    if (!parts.length || !usableLevel(r.rssi)) {omitted++;continue}
     const c=r.colour, Y=y(r.rssi), id=r.id
     defs+=`<linearGradient id="ink${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c}" stop-opacity=".33"/><stop offset="100%" stop-color="${c}" stop-opacity=".035"/></linearGradient>`
     const text=label(r).length>17?label(r).slice(0,15)+'…':label(r)
-    const hint=esc(`${label(r)} · ${r.bssid||'Unknown BSSID'} · Ch ${r.channel} · ${widthText(r)||'?'} MHz · ${r.rssi} dBm`)
+    const hint=esc(`${label(r)} · ${r.bssid||'Unknown BSSID'} · Ch ${r.channel} · ${widthText(r)||'?'} MHz · ${r.rssi} dBm${heard(r)?'':' · '+unheard}`)
     for (const [a,b] of parts) {
       const A=x(a),B=x(b),mid=(A+B)/2,rad=Math.min((B-A)*.22,28)
       const d=A===B?`M${A} ${base}V${Y}`:
         `M${A} ${base} C${A+rad*.45} ${base-5} ${A+rad*.35} ${Y} ${A+rad} ${Y} H${B-rad} C${B-rad*.35} ${Y} ${B-rad*.45} ${base-5} ${B} ${base}`
       const attrs=`data-radio="${id}" data-action="radio:${id}"`
-      paths+=`<g ${attrs}><title>${hint}</title><path d="${d}" fill="url(#ink${id})" stroke="${c}" stroke-width="${connected(r)?2.8:2}" ${A===B?'stroke-dasharray="4 3"':''}/>
+      paths+=`<g ${attrs} ${heard(r)?'':'opacity=".4"'}><title>${hint}</title><path d="${d}" fill="url(#ink${id})" stroke="${c}" stroke-width="${connected(r)?2.8:2}" ${A===B?'stroke-dasharray="4 3"':''}/>
         ${A===B?`<circle cx="${A}" cy="${Y}" r="4" fill="${c}"/>`:''}</g>`
       const radius=text.length*3.7+12,X=Math.max(L+radius,Math.min(R-radius,mid))
       if (!boxes.some(box=>Math.abs(box.Y-Y)<20 && Math.abs(box.X-X)<box.radius+radius)) {
@@ -135,13 +139,13 @@ function plot(rows) {
       }
     }
   }
-  chart.innerHTML=`<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%"><defs>${defs}</defs><g class="grid">${grid}</g>${paths}${labels}</svg>${omitted?`<small class="omitted">${omitted} without signal or frequency</small>`:''}`
+  chart.innerHTML=`<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%"><defs>${defs}</defs><g class="grid">${grid}</g>${paths}${labels}</svg>${omitted?`<small class="omitted">${omitted} without a usable signal or frequency</small>`:''}`
 }
 function radioDetails(id) {
   const r=scan().radios[id]
   const common=scan().radios.filter(o=>overlaps(r,o))
   const section=common.length?`<h3>Overlapping channel ranges</h3><p>${common.map(o=>esc(label(o))+' (ch '+fmt(o.channel)+')').join(', ')}</p>`:''
-  modal(label(r),`<p class="mono">${fmt(r.bssid)} ${connected(r)?' · Associated AP':''}</p>`+
+  modal(label(r),`<p class="mono">${fmt(r.bssid)} ${connected(r)?' · Associated AP':''}</p>${heard(r)?'':alertBox(unheard)}`+
     facts([['Signal',fmt(r.rssi,' dBm')],['Noise',fmt(r.noise,' dBm')],['SNR',fmt(r.snr,' dB')],['Band',fmt(r.band,' GHz')],
       ['Channel',r.channel],['Width',fmt(widthText(r),' MHz')],['Primary',fmt(r.frequency,' MHz')],['Centre',fmt(r.center??r.segment_centers?.join(' / '),' MHz')],
       ['PHY',r.phy],['Security',r.security],['AP load',fmt(r.channel_utilisation,' %')],['Clients',r.station_count]])+

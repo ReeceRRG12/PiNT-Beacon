@@ -6,6 +6,7 @@ const SpectrumLab=(()=>{
   const names=['A alone','A loaded · B idle','Both · shared','Both · separate']
   const conditions=[0,3,4,5] // WLAN-001 scenario indices in the standard Lab plan
   const origin='simulated'
+  const longest=172800 // The longest run Lab accepts, in seconds.
   // Each condition contains independent light and bulk windows. Within each
   // window A1 and B1 have [receiver goodput, latency, loss]. Idle clients
   // have no fixture observation, distinct from a measurement of zero.
@@ -67,8 +68,9 @@ const SpectrumLab=(()=>{
       && Math.abs(end-start-run.elapsed)<.002 && Math.abs(start-run.config.warmup)<.002
     const lab={origin:source,runId:run.id,band:run.config.band,startedAt:run.startedAt||run.start,
       start,end,offset:aligned?clock.offset:null,uncertainty:aligned?clock.uncertainty:null,
-      notes:run.notes.map(n=>({origin:source,t:elapsed(n.time),text:n.text})),rows:[]}
-    const raw=new Set(run.samples.map(row=>row.metric))
+      // A note can be added days later. It says nothing about the time around this recording.
+      notes:run.notes.map(n=>({origin:source,t:elapsed(n.time),text:n.text})).filter(n=>Math.abs(n.t)<=longest),rows:[]}
+    const raw=new Set(run.samples.filter(row=>row.value!=null).map(row=>row.metric))
     for (const r of [...run.samples,...run.summaries.filter(r=>!raw.has(r.metric))]) {
       if (!metrics.some(([metric,unit])=>metric===r.metric && unit===r.unit)) continue
       const client=run.config.clients.find(c=>c.id===r.clientId)
@@ -83,17 +85,18 @@ const SpectrumLab=(()=>{
   }
   function validate(lab,source) {
     const text=(s,max)=>typeof s==='string' && s.length<=max
-    const time=t=>Number.isFinite(t) && Math.abs(t)<=172800
+    const time=t=>Number.isFinite(t) && Math.abs(t)<=longest
     requireLab(lab && [origin,'physical'].includes(source) && lab.origin===source
       && text(lab.runId,128) && /^[\w-]+$/.test(lab.runId) && ['2.4','5'].includes(lab.band)
       && text(lab.startedAt,40) && lab.startedAt.endsWith('Z') && Number.isFinite(Date.parse(lab.startedAt))
       && time(lab.start) && time(lab.end) && lab.start>=0 && lab.end>lab.start
       && ((lab.offset===null && lab.uncertainty===null)
         || (time(lab.offset) && time(lab.uncertainty) && lab.uncertainty>=0))
-      && Array.isArray(lab.notes) && lab.notes.length<=1000 && Array.isArray(lab.rows) && lab.rows.length<=50000)
+      // A recording's header is at most 1 MiB. Rows read from the workspace have no limit of their own.
+      && Array.isArray(lab.notes) && Array.isArray(lab.rows))
     if (lab.condition!==undefined) requireLab(source===origin && Number.isInteger(lab.condition)
       && !!fixtures[lab.condition] && typeof lab.retuned==='boolean' && (!lab.retuned || lab.condition===3))
-    for (const n of lab.notes) requireLab(n?.origin===source && time(n.t) && text(n.text,2000))
+    for (const n of lab.notes) requireLab(n?.origin===source && time(n.t) && typeof n.text==='string')
     for (const r of lab.rows) requireLab(r?.origin===source && text(r.clientId,128) && text(r.client,16)
       && time(r.start) && time(r.end) && r.start>=lab.start && r.start<=r.end && r.end<=lab.end
       && metrics.some(([metric,unit])=>metric===r.metric && unit===r.unit)
@@ -106,8 +109,12 @@ const SpectrumLab=(()=>{
     const seconds=t+lab.offset
     result.phase=seconds<0?'Before run':seconds<lab.start?'Warm-up':seconds<lab.end?'Measurement':'After run'
     result.note=lab.notes.findLast(n=>n.t<=seconds)
-    if (result.phase==='Measurement') result.rows=lab.rows.filter(r=>
-      r.start===r.end?Math.abs(seconds-r.start)<.0005:seconds>=r.start && seconds<r.end)
+    if (result.phase!=='Measurement') return result
+    // A single reading stays until the next one, as on the Lab timeline. The page shows its time.
+    const latest=new Map(), key=r=>r.clientId+' '+r.metric, point=r=>r.start===r.end
+    for (const r of lab.rows)
+      if (point(r) && r.start<=seconds+.0005 && !(latest.get(key(r))>=r.start)) latest.set(key(r),r.start)
+    result.rows=lab.rows.filter(r=>point(r)?r.start===latest.get(key(r)):seconds>=r.start && seconds<r.end)
     return result
   }
   function sidebar(lab,replay=false) {
@@ -124,7 +131,7 @@ const SpectrumLab=(()=>{
       ${lesson?`<p>Scripted WLAN-001 · Two groups, one wired server. AP A on ${a}, B ${['off','idle on '+a,'on '+a,'on '+b][lab.condition]}.
         Fixed 20 MHz view of ${lab.retuned?b:a} only.</p>`:''}
       <small>Run ${esc(lab.runId.slice(0,8))} · ${lab.offset===null?'Unaligned external or unknown clock':
-        (lab.origin===origin?'Virtual clock':'Same host')+' ± '+lab.uncertainty+' s'}</small>
+        (lab.origin===origin?'Virtual clock':'Same host')+' ± '+(+lab.uncertainty.toFixed(4))+' s'}</small>
       <div id="rf-cue"></div><div id="rf-metrics"></div>
       ${lesson?`<p>Compare 4–16 s with 16–28 s across shared and separate runs. What changed? Which measurement supports it?</p>
       <details><summary>How would you rule out a wired bottleneck?</summary><p>Check wired capacity under matched load. Hold A steady and move B to another channel. In this script light load changes little. With bulk traffic, shared-channel latency rises. Your lab may differ.</p></details>
@@ -144,7 +151,8 @@ const SpectrumLab=(()=>{
     for (const r of rows.slice(0,96)) {
       if (!summary.has(r.client)) summary.set(r.client,new Map())
       const values=summary.get(r.client)
-      const text=r.value===null?'Missing':r.value+' '+r.unit
+      const text=(r.value===null?'Missing':r.value+' '+r.unit)+
+        (r.start===r.end?' at '+(+(r.start-lab.offset).toFixed(2))+' s':'')
       values.set(r.metric,values.has(r.metric)?values.get(r.metric)+', '+text:text)
     }
     const lines=[...summary].map(([client,values])=>client+' · '+

@@ -17,6 +17,7 @@
 @media(prefers-reduced-motion:reduce){.rf *{transition:none!important;animation:none!important}}
 .rf-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,24%);gap:18px;align-items:start}
 .rf-lesson{padding:18px;overflow-wrap:anywhere}
+.rf-sides{display:grid;gap:18px;min-width:0}
 .rf-lesson label:first-child{margin-top:0}
 .rf-lesson select{width:100%;max-width:100%}
 .rf-lesson h3{line-height:1.45}

@@ -11,6 +11,7 @@ function context(canvas,log=[]) {
   return new Proxy(state,{get:(_,key)=>key in state?state[key]:(...args)=>{
     log.push({key,args,fill:state.fillStyle,stroke:state.strokeStyle,smooth:state.imageSmoothingEnabled,align:state.textAlign})
     if (key==='createLinearGradient') return {addColorStop() {}}
+    if (key==='measureText') return {width:String(args[0]).length*7}
     if (key==='getImageData') return {data:new Uint8ClampedArray(Uint32Array.from({length:256},(_,i)=>i+1).buffer)}
     if (key==='putImageData') {canvas.image=args[0];canvas.draws=(canvas.draws||0)+1}
   }})
@@ -80,6 +81,10 @@ function draw(source,elapsed=0,options={}) {
   // Seven pixels a character. A label that runs off the left edge loses its first digits.
   for (const {key,align,args:[label,x,,room=Infinity]} of log)
     if (key==='fillText' && align==='right') assert(Math.min(String(label).length*7,room)<=x,label)
+  // On the colour key, the unit, the lowest level and the colours must not touch.
+  const base=plot.clientHeight-13, [unit,lowest]=log.filter(({key,args})=>key==='fillText' && args[2]===base).map(({args})=>args)
+  const strip=log.find(({key,args})=>key==='fillRect' && args[1]===base-4 && args[3]===8).args
+  assert(unit[1]+unit[0].length*7<lowest[1]-String(lowest[0]).length*7 && lowest[1]<strip[0] && strip[2]>100,String([unit,lowest,strip]))
   return log.findLast(call=>call.key==='drawImage')
 }
 const mount=()=>Plot.mount((t,event)=>seen.push([t,event]),t=>{chosen.push(t);draw(shown,t,{floor:view.floor})})
@@ -310,13 +315,38 @@ assert(between>180 && holes>20 && full>60,[between,holes,full].join())
 // The Flow timeline draws the same waterfall sideways.
 for (const bins of [256,2048]) {
   const {records,config,duration}=recording(bins,100,20,[[12,12.5]],60), calls=[], target={}
-  const gaps=Plot.strip(context(target,calls),records,config,800,105,3,duration-2,-128)
+  const {missing}=Plot.strip(context(target,calls),records,config,800,105,3,duration-2,-128)
   const {args,smooth}=calls.find(call=>call.key==='drawImage')
   assert.equal(smooth,false)
   assert.deepEqual(args.slice(1),[-105/(2*bins),0,105,800])
   assert.deepEqual([args[0].width,args[0].height],[105,800])
   verify(records,3,duration-2,duration-2,-128,args,1)
   const inside=records.filter(e=>e.type==='gap').map(e=>Math.min(end(e),duration-2)-Math.max(e.t,3)).filter(seconds=>seconds>0)
-  assert(Math.abs(gaps.reduce((sum,g)=>sum+g.end-g.start,0)-inside.reduce((a,b)=>a+b))<1e-9)
+  assert(Math.abs(missing-inside.reduce((a,b)=>a+b))<1e-9)
+}
+// Its readout has to match what it draws, column by column, and only a column with no snapshot is a gap.
+{
+  const linked=recording(256,200,20,[[8,8.01],[12,12.5],[16.02,16.19]],60), frames=linked.records.filter(e=>e.type==='frame')
+  for (const [width,start,stop] of [[1000,0,20],[1000,-2,25],[701,11.9,12.7],[1600,4.2,5]]) {
+    const calls=[], target={}, name=[width,start,stop].join(' / ')
+    const {holes,partial}=Plot.strip(context(target,calls),linked.records,linked.config,width,105,start,stop,-128)
+    const {args}=calls.find(call=>call.key==='drawImage'), [picture]=args, step=(stop-start)/width
+    const cells=verify(linked.records,start,stop,stop,-128,args,1)
+    let shown=0
+    for (let i=0;i<width;i++) {
+      const level=Math.max(...cells.subarray(i*picture.width,(i+1)*picture.width)), from=start+i*step
+      const {event,bin,count}=Plot.column(linked.records,linked.config,width,start,stop,from+step/2)
+      const inside=frames.filter(e=>Math.min(end(e),from+step)-Math.max(e.t,from)>step*1e-6).length
+      assert.equal(event?event.values[bin]:-Infinity,level,name+' column '+i)
+      assert.equal(count,inside,name+' column '+i)
+      // Before and after the recording there is no evidence either way, so nothing is marked.
+      const covered=from+step>0 && from<linked.duration
+      if (covered) assert.equal(holes.some(({y,height})=>i>=y && i<y+height),!event,name+' column '+i)
+      shown+=!!event
+    }
+    assert(shown>20,name)
+    // Across the whole run only the outages of 0.5 and 0.17 s stand out. The gap after every snapshot gets a thin line.
+    if (stop-start>1) assert(shown>width*.7 && partial.size===shown && Math.abs(holes.reduce((sum,{height})=>sum+height,0)*step-.67)<4*step,name)
+  }
 }
 console.log('Whole recordings, live and Flow waterfalls keep every level and gap. Readings say what they cover, and clicks land on the exact snapshot.')

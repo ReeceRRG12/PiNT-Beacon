@@ -99,7 +99,7 @@ function flowControlPanel(e,run) {
       ${!state.active||s.lost?fcButton('Refresh',state.started||s.lost?'Reconcile group':'Refresh roster'):''}
       ${state.final?fcButton('Results','Review Flow evidence',true):''}
       ${state.active?'':fcButton('Close','Close controller')}</div>
-    ${state.active?`<label>Observer note<input id="fc-note" maxlength="2000"></label>${fcButton('Note','Add timestamped note')}`:''}
+    ${state.active?`<label>Observer note<input id="fc-note" maxlength="2000" value="${esc(s.note)}"></label>${fcButton('Note','Add timestamped note')}`:''}
     ${state.started||s.lost?'':fcSetup(s)}
     ${state.missing.length?'<p>To recover a missing result, re-invite the original endpoint, verify the same ID and approve it again. Recovery requests only this group.</p>':''}
     </section>`
@@ -141,6 +141,11 @@ function fcUpdate(s,state) {
   s.state=state
   s.lost=false
   clearTimeout(s.poll)
+  // Keep a note that was still being typed when the group finished.
+  if (prior.active && !state.active && s.note?.trim()) {
+    fcNote(s,s.note.trim())
+    s.note=''
+  }
   if (state.started && (state.group!==prior.group || state.cancelled!==prior.cancelled ||
       state.final!==prior.final || state.missing.length!==prior.missing.length)) {
     fcNote(s,state.group+' · '+state.state+(state.active&&state.cancelled?' · Cancellation requested':'')+
@@ -262,8 +267,15 @@ async function flowControlAction(cmd,arg,e,run) {
         setIntervalSeconds(0)
         try { fcUpdate(s,await request('start',data)) }
         catch (err) {
-          // The reply could have been lost after dispatch. Never resubmit.
-          try { fcUpdate(s,await request('status')) } catch { s.lost=true }
+          // The reply could have been lost after dispatch. Never resubmit, unless
+          // Beacon itself confirms that it refused before sending anything.
+          try {
+            fcUpdate(s,await request('status'))
+            if (!s.state.started) {
+              delete s.run.flow.managedStarted
+              await fcNote(s,'Start refused. Nothing was sent. '+err.message)
+            }
+          } catch { s.lost=true }
           draw()
           throw err
         }
@@ -273,7 +285,7 @@ async function flowControlAction(cmd,arg,e,run) {
         const field=$('#fc-note')
         if (!state.active || !field?.value.trim()) return
         await fcNote(s,field.value.trim())
-        field.value=''
+        field.value=s.note=''
         return
       }
       case 'flowControlCancel':
@@ -300,3 +312,6 @@ async function flowControlAction(cmd,arg,e,run) {
     draw()
   } finally { flowControlBusy=false }
 }
+document.addEventListener('input',event=>{
+  if (event.target.id==='fc-note' && flowSession) flowSession.note=event.target.value
+})

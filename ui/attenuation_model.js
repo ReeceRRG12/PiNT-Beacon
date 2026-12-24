@@ -5,6 +5,8 @@ const AttModel = (() => {
   const accepted = s => !s.reason && s.freshness !== 'cached' && validRSSI(s.rssi)
   const qualities = ['Good','Fair','Poor','Inconclusive','Invalid']
   const worse = (a,b) => qualities.indexOf(a) >= qualities.indexOf(b) ? a : b
+  // Binary arithmetic can leave an exact 3 dB a hair over 3, or no loss a hair under 0.
+  const over = (n,limit) => n > limit+1e-9
 
   // Linear interpolation between ordered observations, including the median.
   function quantile(sorted,p) {
@@ -132,7 +134,7 @@ const AttModel = (() => {
     else if (!reference.count || !obstructed.count)
       flag('Inconclusive','Both positions need observed signal readings. Check the AP and extend or repeat the capture.')
     else {
-      out.loss=reference.median-obstructed.median
+      out.loss=Math.round((reference.median-obstructed.median)*1e9)/1e9
       if (out.correction!=null) out.adjusted=out.loss-out.correction
       if (out.loss<0) out.reasons.push('The obstructed signal was stronger. Check reflections, geometry and changes in the surroundings.')
       const n=Math.min(reference.count,obstructed.count)
@@ -192,9 +194,9 @@ const AttModel = (() => {
         reasons.push(mixedSource?'Measurement sources differ. Check comparability.':'Radio settings or adapters differ. Check comparability.')
       }
       if (count===1) reasons.push('One pair only. Repeat to check agreement.')
-      else if (spread>3) {
-        quality=worse(quality,spread>6?'Poor':'Fair')
-        reasons.push('Results differ by more than '+(spread>6?6:3)+' dB. Check orientation, openings and transmit power.')
+      else if (over(spread,3)) {
+        quality=worse(quality,over(spread,6)?'Poor':'Fair')
+        reasons.push('Results differ by more than '+(over(spread,6)?6:3)+' dB. Check orientation, openings and transmit power.')
       } else reasons.push('Included pairs agree within 3 dB.')
     }
     return {median:quantile(values,.5),min,max,spread,count,excluded,quality,reasons}

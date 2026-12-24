@@ -56,12 +56,15 @@ def _rsn_security(rsn):
     return "RSN"
 
 
-def _vht(code, first, second):
+def _vht(code, first, second, ht_second):
     if code == 2:  # Original contiguous 160 MHz signalling
         return 160, first, None
     if code == 3:
         return 80, first, second
     if code == 1:
+        # An AP with fewer streams at 160 MHz sends that centre in HT Operation instead.
+        if not second and abs(first - ht_second) == 8:
+            second = ht_second
         if second and abs(first - second) == 8:
             return 160, second, None
         return 80, first, second or None
@@ -91,6 +94,7 @@ def parse_ies(data: bytes, primary: int | None, band: str | None) -> dict:
     """Read complete TLVs and keep the most specific channel operation."""
     info = dict(width=None, center=None, security=None, country=None)
     ht = vht = he = eht = None
+    ht_second, wpa = 0, False
     pos = 0
     while pos + 2 <= len(data):
         tag, length = data[pos:pos + 2]
@@ -106,16 +110,17 @@ def parse_ies(data: bytes, primary: int | None, band: str | None) -> dict:
             info["channel_utilisation"] = round(100 * field[2] / 255, 1)
         elif tag == 48:
             info["security"] = _rsn_security(field)
-        elif tag == 221 and field.startswith(b"\x00\x50\xf2\x01") and not info["security"]:
-            info["security"] = "WPA"
+        elif tag == 221 and field.startswith(b"\x00\x50\xf2\x01"):
+            wpa = True
         elif tag == 61 and length >= 22 and field[0] == primary and band != "6":
+            ht_second = int.from_bytes(field[2:4], "little") >> 5 & 0xff
             secondary = field[1] & 3
             if not secondary:
                 ht = (20, primary, None)
             elif secondary in (1, 3):
                 ht = (40, primary + (2 if secondary == 1 else -2), None)
         elif tag == 192 and length >= 5 and band == "5":
-            vht = _vht(*field[:3])
+            vht = _vht(*field[:3], ht_second)
         elif tag == 255 and length >= 7 and field[0] == 36:  # HE Operation
             flags = int.from_bytes(field[1:4], "little")
             if not field[4] & 0x80:
@@ -123,7 +128,7 @@ def parse_ies(data: bytes, primary: int | None, band: str | None) -> dict:
             offset = 7
             if flags & 0x4000:
                 if band == "5" and length >= offset + 3:
-                    he = _vht(*field[offset:offset + 3])
+                    he = _vht(*field[offset:offset + 3], ht_second)
                 offset += 3
             if flags & 0x8000:
                 offset += 1
@@ -142,5 +147,9 @@ def parse_ies(data: bytes, primary: int | None, band: str | None) -> dict:
                 eht = (20 << code, field[8] if code >= 3 else field[7], None)
                 if field[1] & 2 and length >= 11:
                     info["disabled_subchannel_bitmap"] = int.from_bytes(field[9:11], "little")
+    if wpa:
+        # The older element beside RSN means WPA is still allowed. Same names as the Mac helper.
+        rsn = (info["security"] or "").replace("RSN Enterprise", "WPA2 Enterprise")
+        info["security"] = "WPA/" + rsn if rsn else "WPA"
     _geometry(info, band, primary, eht or he or vht or ht)
     return info

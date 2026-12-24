@@ -81,6 +81,35 @@ class DesktopTests(unittest.TestCase):
             with self.subTest(changes=changes), patch.dict(target, changes), self.assertRaises(ValueError):
                 workspace.serialise(doc)
 
+    def test_open_recalculates_results_from_an_earlier_parser(self):
+        entry = iperf.read_result(FIXTURES / "tcp-reverse.json")
+        fresh = json.loads(json.dumps(entry["result"]))
+        profile = iperf.tool.validate(dict(PROFILE, warmup=1))
+        entry.update(id="local-1", source="live", clientId="local", profile=profile, exitCode=0,
+                     toolVersion="3.22.2", reviewedAt=entry["recordedAt"],
+                     routes={profile["address"]: {"kind": "Unknown", "warnings": []}})
+        entry["result"]["intervals"].insert(0, dict(entry["result"]["intervals"][0], start=0, end=.001))
+        entry["result"].update(receiverMbps=79, lossPercent=0)
+        summary = dict(attemptId=entry["id"], provider="iPerf3", target=profile["address"], download=79,
+                       upload=None, loss=0, latency=None, jitter=None)
+        pin = dict(id=1, room="Test", time=entry["recordedAt"], samples=[{}], tests=[summary], iperf=[entry])
+        doc = dict(version=1, name="Fixture", mode="live", limits=dict(rssi=-67, snr=25, secondary=-67),
+                   case={}, measurements=[pin], plans=[], scans=[])
+        path = self.root / "pin.beacon"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        opened = workspace.read(path)["measurements"][0]
+        self.assertEqual(opened["iperf"][0]["result"], fresh)
+        self.assertEqual((opened["tests"][0]["download"], opened["tests"][0]["loss"]), (80, None))
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), doc)  # Opening never writes.
+        # Saving stays strict, and evidence without its raw output is refused.
+        with self.assertRaises(ValueError):
+            workspace.serialise(doc)
+        for changes in (dict(raw="{}"), dict(raw=None)):
+            path.write_text(json.dumps(dict(doc, measurements=[dict(pin, iperf=[dict(entry, **changes)])])),
+                            encoding="utf-8")
+            with self.assertRaises(ValueError):
+                workspace.read(path)
+
     def test_review_consent_cancellation_and_close(self):
         with patch.object(iperf.tool, "inspect_tool") as inspect, patch.object(iperf, "Client") as factory:
             with self.assertRaises(ValueError):
@@ -160,6 +189,15 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(workspace.read(path), doc)
             inspect.assert_not_called()
             launch.assert_not_called()
+        # An earlier parser's figures are recalculated, with the total they gave.
+        old = json.loads(json.dumps(doc))
+        stale = old["lab"]["experiments"][0]["iperf"]["groups"][0]
+        for row in stale["entries"][1]["result"]["intervals"]:
+            row["receiverMbps"] -= 1
+        stale["common"] = iperf.results.common(stale["entries"])
+        self.assertEqual(stale["common"]["receiverMbps"], 174)
+        path.write_text(json.dumps(old), encoding="utf-8")
+        self.assertEqual(workspace.read(path), doc)
         for target, edits in [(matched, dict(receiverMbps=180)), (entries[0], dict(probe={})),
                               (entries[0], dict(clientId=entries[1]["clientId"])),
                               (entries[0]["result"], dict(receiverMbps=0)), (profile, dict(path="untrusted")),

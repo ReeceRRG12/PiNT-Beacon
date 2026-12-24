@@ -79,6 +79,29 @@ def route_key(address):
     return _path(address)[:3]
 
 
+def moved(before, after):
+    """Compare two route keys. A failed lookup has no interface, so it proves nothing."""
+    if before[0] is None or after[0] is None:
+        return before[1] != after[1]
+    return before != after
+
+
+def link_changed(before, after):
+    """True or False when both readings can answer, otherwise None."""
+    if "client" not in before or "client" not in after:
+        return None
+    keys = [tuple(r.get(k) for k in ("interface", "client", "gateway")) for r in (before, after)]
+    pairs = [(before.get(k), after.get(k)) for k in ("ssid", "bssid")]
+    if moved(*keys) or any(None not in pair and pair[0] != pair[1] for pair in pairs):
+        return True
+    if not all(key[0] for key in keys):
+        return None
+    if before.get("kind") == after.get("kind") in ("Ethernet", "Loopback"):
+        return False
+    # Without both BSSIDs, a move to another AP would go unseen.
+    return False if None not in pairs[1] else None
+
+
 def route(address, connection, expected_bssid=""):
     interface, client, gateway, kind = _path(address)
     warnings = []
@@ -104,7 +127,7 @@ def route(address, connection, expected_bssid=""):
                 warnings.append("Unverified route. The Wi-Fi address differs from the selected source.")
         elif sys.platform == "darwin" and re.fullmatch(r"en\d+", interface):
             try:
-                if re.search(r"media:.*\d+base", _mac("/sbin/ifconfig", interface), re.I):
+                if re.search(r"media:.*\d+G?base", _mac("/sbin/ifconfig", interface), re.I):
                     kind = "Ethernet"
             except (OSError, subprocess.SubprocessError):
                 pass

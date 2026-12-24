@@ -100,4 +100,32 @@ assert.equal(lab.at(lab.bind({...run,external:true},'physical',clock),3).phase,'
 assert.equal(lab.bind({...run,elapsed:119},'physical',clock).offset,null)
 assert.throws(()=>lab.bind({...run,status:'cancelled'},'physical',clock))
 assert.throws(()=>lab.bind(run,'simulated',clock))
+
+// A note added days after the run must not stop its recording opening.
+const base=Date.parse(run.startedAt), utc=seconds=>new Date(base+1000*seconds).toISOString()
+const noted={...clone(run),notes:[[12,'Door opened'],[49*3600,'Report sent'],[-60*3600,'Site booked']].map(([t,text])=>({time:utc(t),text}))}
+assert.equal(lab.bind(noted,'physical',clock).notes.map(n=>n.t+' '+n.text).join(),'12 Door opened')
+assert.equal(lab.at(lab.bind(noted,'physical',clock),6).note.text,'Door opened')
+const long={...clone(run),notes:[{time:utc(1),text:'x'.repeat(5000)}]}
+assert.equal(lab.bind(long,'physical',clock).notes.length,1) // Lab accepts it, so Spectrum has to.
+
+// Single readings, such as a ping log, show until the next one, with their own time.
+const [first,other]=e.clients, ping=(clientId,t,value)=>({clientId,metric:'latency',unit:'ms',value,time:utc(t),start:null,end:null,source:'ping'})
+const logged={...clone(run),samples:[...Array(10).keys()].map(i=>ping(first.id,20+10*i,5+i)).concat(ping(other.id,60,null))}
+logged.summaries.push({clientId:first.id,metric:'latency',unit:'ms',value:7,start:run.start,end:run.end,time:null})
+const timed=lab.bind(logged,'physical',clock)
+const reading=t=>{lab.update(timed,t,{type:'frame'});return fields['#rf-metrics'].innerHTML}
+assert.equal(lab.at(timed,12.9).rows.filter(r=>r.metric==='latency').length,0)
+assert.match(reading(13),/– \/ 5 ms at 13 s \/ 0 %/)
+assert.match(reading(22.99),/ 5 ms at 13 s /)
+assert.match(reading(23.02),/ 6 ms at 23 s /)
+assert.match(reading(60),/ 9 ms at 53 s .*B1 · – \/ Missing at 53 s/s)
+assert.match(reading(122.9),/ 14 ms at 103 s /)
+assert.match(reading(123.1),/No aligned client readings/)
+// Two imports can hold more readings than one, and an import with no values must not hide the typed one.
+const many={...clone(run),samples:Array.from({length:100000},(_,i)=>ping(first.id,10+i/1000,i))}
+assert.equal(lab.at(lab.bind(many,'physical',clock),53).rows.find(r=>r.metric==='latency').value,50000)
+const blankLog={...logged,samples:[ping(first.id,20,null)]}
+assert(lab.bind(blankLog,'physical',clock).rows.some(r=>r.metric==='latency' && r.value===7))
+assert.match(lab.sidebar(lab.bind(run,'physical',{offset:7,uncertainty:.005599999964237213})),/± 0\.0056 s/)
 console.log('WLAN-001, two bands, retuned control, gap cursor, OFDMA and Lab clock isolation passed.')

@@ -201,18 +201,15 @@ async function ipReview(e,manual,pin=null,serverOptIn=false) {
   const context=pin?{pin,index:0,clientId:'local'}:ipSetup(e), {group,clients,index}=context
   const p=ipProfile(), experimental=serverOptIn||$('#ip-experimental')?.checked||false
   if (prefs.platform==='win32' && (!experimental || (!manual && !prefs.iperfBundled))) throw Error('Opt in to experimental Windows live tests before review.')
-  if (!pin && (!e.hypothesis.trim() || !e.criteria.trim())) throw Error('Record the hypothesis and criteria under Plan first.')
+  if (!pin) labMethodReady(e)
   const ap=pin?pin.samples.at(-1):group.config.aps.find(a=>a.id===clients[index].apId)
   const assignment=pin?'Pin #'+pin.id+' · '+pin.room:group.code+' · '+ipName(group.config,clients[index])
   const endpoint=pathSelectedProfile(p.address,p.port)
   ipPending=null
-  let review
-  busy('Review client','Save your live workspace and check iPerf3 and the local route. No test traffic yet.',false)
-  try {
+  const review=await checking('Review client','Save your live workspace and check iPerf3 and the local route. No test traffic yet.',async()=>{
     if (!saved || dirty) await save()
-    if (!saved || dirty) return
-    review=await api().iperf_review({...p,port:p.port+index},manual,experimental,ap?.bssid||'')
-  } finally { endBusy() }
+    if (saved && !dirty) return api().iperf_review({...p,port:p.port+index},manual,experimental,ap?.bssid||'')
+  })
   if (!review) return
   const {evidence:r}=review
   ipPending={...context,review,profile:{...r.profile,port:p.port}}
@@ -327,6 +324,7 @@ async function ipStart(e) {
   }
 }
 async function ipImport(e) {
+  labMethodReady(e)
   const context=ipSetup(e)
   let entry
   busy('Import iPerf3','Choose one completed iPerf3 JSON or JSON lines file.',false)
@@ -366,6 +364,7 @@ async function ipAction(cmd,arg) {
     case 'ipCommands': {
       const {group,clients}=ipSetup(e,true)
       const settings=ipProfile()
+      labMethodReady(e)
       let preview
       busy('Checking commands','Validating the local profile.',false)
       try { preview=await api().iperf_commands(settings,clients.length) }
@@ -413,7 +412,7 @@ async function ipAction(cmd,arg) {
       const startUtc=labUTC($('#ip-start').value.trim()), field=$('#ip-error')
       const uncertaintyMs=field.value===''?null:field.valueAsNumber
       const clockSource=$('#ip-source').value.trim()
-      if (!field.reportValidity() || !!startUtc!==(uncertaintyMs!=null) || startUtc && !clockSource)
+      if (!field.reportValidity() || !!startUtc!==(uncertaintyMs!=null) || startUtc && !labSourceOk(clockSource))
         throw Error('Supply the measured start, uncertainty and timing source together.')
       Object.assign(group.entries[arg],{startUtc,uncertaintyMs,clockSource})
       busy('Checking overlap','Matching complete receiver intervals.',false)

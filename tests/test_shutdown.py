@@ -1,6 +1,7 @@
 """Closing the window stops every transfer. Fixtures only, with no radio or network."""
 import threading
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -52,6 +53,104 @@ class ShutdownTests(unittest.TestCase):
                 self.assertTrue(client.cancel.is_set())
                 self.assertTrue(desktop._cancel.is_set())
                 desktop._usb.shutdown.assert_called_once()
+
+    def test_stop_and_close_do_not_wait_for_a_save(self):
+        client, native = SimpleNamespace(cancel=threading.Event()), threading.Event()
+        self.app._active, self.app._native_cancel = ("ticket", client), native
+        self.app._flow, self.app._usb = Mock(), Mock()
+        self.app._usb.shutdown.side_effect = lambda: self.assertTrue(client.cancel.is_set() and native.is_set())
+        held, release = threading.Event(), threading.Event()
+
+        def write(path, data):
+            held.set()
+            release.wait(5)
+
+        self.app._path = "survey.beacon"
+        with patch.object(app.workspace, "atomic", write), patch.object(app.workspace, "serialise", return_value=b"x"):
+            saver = threading.Thread(target=self.app.save, args=({"mode": "live"},))
+            saver.start()
+            self.assertTrue(held.wait(3))
+            stoppers = [threading.Thread(target=self.app.iperf_stop, args=("ticket",)),
+                        threading.Thread(target=self.app.flow_native_stop)]
+            for thread, stopped in zip(stoppers, (client.cancel, native)):
+                thread.start()
+                self.assertTrue(stopped.wait(3))
+            closer = threading.Thread(target=self.app._shutdown)
+            closer.start()
+            closer.join(.3)
+            self.assertTrue(closer.is_alive())  # The save must finish before the process can end.
+            release.set()
+            for thread in (saver, *stoppers, closer):
+                thread.join(3)
+                self.assertFalse(thread.is_alive())
+            self.app._usb.cancel.assert_called_once()
+
+    def test_quitting_waits_for_every_kind_of_file(self):
+        def write(*args):
+            self.assertTrue(self.app._writing.locked())
+            return True
+
+        doc = {"mode": "live", "name": "Fixture"}
+        self.app._traces = Mock(save=Mock(side_effect=write))
+        with patch.object(app, "pick", return_value=Path("/fixture/file")), \
+                patch.object(app.workspace, "atomic", side_effect=write) as atomic, \
+                patch.object(app.workspace, "serialise", return_value=b"x"), \
+                patch.object(app.workspace, "validate"):
+            self.assertTrue(self.app.save(doc))
+            self.assertTrue(self.app.export(doc, "html", "x"))
+            self.assertTrue(self.app.lab_export("csv", "x", False))
+            self.assertTrue(self.app.trace_save("id", True))
+        self.assertEqual(atomic.call_count, 3)
+        self.app._traces.save.assert_called_once()
+
+    def test_cancel_counts_while_a_speed_test_waits_to_start(self):
+        cleared, clear = threading.Event(), self.app._clear_cancel
+
+        def clear_cancel():
+            clear()
+            cleared.set()
+
+        with patch.object(app.throughput, "measure") as measure, \
+                patch.object(self.app, "_clear_cancel", clear_cancel):
+            failures = []
+
+            def speed():
+                try:
+                    self.app.speed("http://192.0.2.1")
+                except InterruptedError as exc:
+                    failures.append(str(exc))
+
+            with self.app._files:
+                worker = threading.Thread(target=speed)
+                worker.start()
+                self.assertTrue(cleared.wait(3))
+                self.app.cancel()
+            worker.join(3)
+            self.assertEqual(failures, ["Cancelled"])
+            measure.assert_not_called()
+            self.app.speed("http://192.0.2.1")
+            measure.assert_called_once()
+
+    def test_save_only_writes_the_survey_that_owns_the_file(self):
+        doc = {"mode": "live", "name": "New"}
+        with patch.object(app, "pick", return_value=Path("/fixture/new.beacon")), \
+                patch.object(app.workspace, "read", return_value=doc), \
+                patch.object(app.workspace, "serialise", return_value=b"x"), \
+                patch.object(app.workspace, "atomic") as write:
+            self.app.open_file(2)
+            with self.assertRaisesRegex(ValueError, "not saved"):
+                self.app.save({"mode": "live", "name": "Old"}, False, 1)
+            write.assert_not_called()
+            self.assertTrue(self.app.save(doc, False, 2))
+            self.assertTrue(self.app.save({"mode": "live", "name": "Old"}, True, 1))
+            self.assertEqual(write.call_count, 2)
+
+    def test_dialogs_work_while_another_app_is_in_front(self):
+        window = Mock()
+        window.create_file_dialog.return_value = None
+        with patch.object(app.webview, "active_window", return_value=None), patch.object(app.webview, "windows", [window]):
+            self.assertIsNone(app.pick("Beacon survey", ["beacon"]))
+        window.create_file_dialog.assert_called_once()
 
     def test_nothing_starts_once_closing(self):
         # A worker can reach these after the window has gone, for example from

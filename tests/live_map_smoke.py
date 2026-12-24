@@ -28,7 +28,7 @@ class RadioFixture(Desktop):
     def scan(self):
         self._started.append(time.monotonic())
         one = self.connection()
-        two = dict(one, bssid="02:00:00:00:00:02", rssi=-80)
+        two = dict(one, bssid="02:00:00:00:00:02", rssi=-80, freshness="cached")
         three = dict(one, bssid="02:00:00:00:00:03", band="5", channel=36, frequency=5180)
         return {"time": "2026-12-18T12:00:00Z", "radios": [one, two, three]}
 
@@ -57,6 +57,17 @@ def exercise(window, backend, errors):
         gap = backend._started[1] - backend._started[0]
         assert 13 <= gap <= 20, gap
         check("$('#search').value==='fixture' && radios().length===2")
+        # Windows listed the second radio without hearing it in either scan.
+        check("[...$$('#beacons tbody tr')].map(r=>r.innerText.includes('older')).join()==='false,true'")
+        check("$$('#chart g[data-radio]').length===2 && $('#chart g[opacity]').textContent.includes('Not heard in this scan')")
+        js("perform('radio:1')")
+        check("dlg.open && dlg.innerText.includes('Windows returned an earlier reading')")
+        js("dlg.close(); perform('page:review')")
+        check("$('#page').innerText.includes('Unseen') && !$('#page').innerText.includes('-80')")
+        js("perform('review:compare')")
+        check("$$('#page tbody tr').length===2 && $('#page').innerText.includes('2 older entries not heard during the scans left out.')")
+        js("perform('page:map')")
+        check("page==='map' && !!$('#chart g[data-radio]')")
         js("document.querySelector('[data-action=settings]').click()")
         check("dlg.open && !mayRefresh()")
         for theme in ("dusk", "daylight", "midnight", "daylight"):
@@ -81,6 +92,11 @@ def exercise(window, backend, errors):
         check("interval===0 && !mayRefresh()")
         js("useWorkspace(example())")
         check("isDemo() && interval===0")
+        # One damaged reading must not stretch the map or hide the rest. Keep these values small:
+        # without the limit, a huge one never ends the grid and the page fills the computer's memory.
+        js("""scan().radios[0].rssi=-5000; scan().radios[1].rssi=5000;
+              page='map'; band=scan().radios[0].band; prefs.minRssi=null; search=''; draw()""")
+        check("$$('#chart .grid path').length<60 && /^[1-9] without a usable/.test($('.omitted').textContent)")
         js("useWorkspace(blank('Test'),false,true); addSnapshot({radios:[],room:'manual'},false);"
            "for(let i=0;i<66;i++) addSnapshot({radios:[],room:'auto'+i},true)")
         check("doc.scans.length===61 && doc.scans[0].room==='manual' && scan().room==='auto65'")

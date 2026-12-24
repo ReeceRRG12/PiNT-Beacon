@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const vm=require('node:vm')
-const ctx=vm.createContext({})
+const ctx=vm.createContext({clock:()=>stamp(0)})
 for (const file of ['radio','attenuation_model','attenuation_capture'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+file+'.js','utf8'),ctx)
 const {AttCapture:C,AttModel:M}=vm.runInContext('({AttCapture,AttModel})',ctx)
@@ -36,6 +36,12 @@ function harness({target=link,settle=0,limit=3,read=()=>current}={}) {
   }
   return {session,calls,frames,results,tick,finished}
 }
+
+// Separators after the last reading are harmless. Separators alone are not readings.
+const typed={...link,source:'manual',channel:null,interface:''}
+for (const text of ['-47, -46, -48,','-47;-46;-48;',' ,-47 -46\n-48\n'])
+  assert.deepEqual(Array.from(C.manual(typed,text).samples,s=>s.rssi),[-47,-46,-48])
+for (const text of ['',' , ;','-47,x','47']) assert.throws(()=>C.manual(typed,text),/negative readings/)
 
 async function check() {
   const timed=harness({settle:3})

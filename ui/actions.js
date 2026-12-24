@@ -3,6 +3,7 @@ function failure(e) {
   if (dlg.open) {
     dlg.querySelector('.failure')?.remove()
     dlg.querySelector('.body')?.insertAdjacentHTML('beforeend',`<div class="failure">${alertBox(message)}</div>`)
+    dlg.querySelector('.failure')?.scrollIntoView({block:'nearest'})
   } else toast(message)
 }
 function needApp() {
@@ -95,6 +96,7 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   doc=next
   labReset(opened)
   quickPending=null
+  RF.reset()
   if (opened) for (const m of doc.measurements) for (const test of m.iperf||[])
     if (test.status==='running') test.status='interrupted'
   saved=opened; dirty=false; revision=0; error=''; search=''
@@ -268,6 +270,7 @@ async function perform(action, event) {
     case 'radio': radioDetails(+arg);break
     case 'mapinfo': modal('Reading the map',`<p>Height shows received signal in dBm. Wider shapes use the advertised or reported channel width around the segment centre. The channel axis is in frequency order. A double slash skips the gap between channels 64 and 100.</p>
       <p>A dashed upright marker shows a known primary frequency when width or placement is uncertain. Rows with no frequency or signal stay in the list. The dashed horizontal line is your editable RSSI target.</p>
+      <p>On Windows, a faded beacon marked older was not heard in that scan. Its signal is from an earlier one, so Secondary coverage and Compare scans leave it out. The connected AP still appears in Compare scans, but without a signal change.</p>
       <p>Overlaps show shared frequency ranges. They cannot measure airtime, non-Wi-Fi interference or how busy an AP is. Click any beacon to inspect the reported fields.</p>`,btn('limits','Edit targets','sliders'));break
     case 'history': modal('Recorded scans',scanChoices().reverse().map(([i,name])=>btn('show:'+i,esc(name)+' · '+doc.scans[i].radios.length+' beacons','history','history')).join(''));break
     case 'show': scanIndex=+arg;page='map';search='';dlg.close();draw();break
@@ -282,7 +285,11 @@ async function perform(action, event) {
     }
     case 'demo': if (desktop) await api().reset_file('demo');useWorkspace(example());break
     case 'open': {
-      const found=await api().open_file()
+      // Nothing may save until the page holds the new survey.
+      busy('Opening survey','Choose a file. A large survey takes a moment to load.',false)
+      let found
+      try {found=await api().open_file(generation+1)}
+      finally {endBusy()}
       if (found) useWorkspace(found,true)
       break
     }
@@ -322,7 +329,9 @@ async function perform(action, event) {
     case 'link': connectionModal();break
     case 'refresh': await refresh();break
     case 'pin': if(event.shiftKey) prepareSample(m);else pinDetails(m);break
-    case 'repeat': prepareSample(m);break
+    case 'repeat':
+      if ($('#fieldnote').value!==m.note) {m.note=$('#fieldnote').value;changed()}
+      prepareSample(m);break
     case 'note': m.note=$('#fieldnote').value;changed();dlg.close();break
     case 'speed': {
       if (isDemo()) return modal('Live survey required','<p>Speed tests send real traffic to a server. Start a live survey and capture a measurement to attach the results.</p>',btn('live','New live survey','plus','primary'))
@@ -333,6 +342,8 @@ async function perform(action, event) {
     case 'import': modal('Import floor plan',`<label>Floor name<input id="planname" placeholder="Use filename" maxlength="100"></label><label>PDF page<input type="number" id="pdfpage" min="1" value="1"></label><p>Choose a PDF, PNG or JPEG. A rendered copy of this page stays with the survey.</p>`,btn('choose','Choose file','folder','primary'));break
     case 'choose': return importPlan()
     case 'minus': case 'plus': case 'fit': zoom=cmd==='fit'?1:Math.min(5,Math.max(.5,zoom+(cmd==='plus' ? .25 : -.25)));$('.viewport').fit();break
+    case 'dropPlan': if (plan()) removePlanDialog();break
+    case 'dropPlanNow': removePlan();break
     case 'review': reviewTab=arg;draw();break
     case 'diff': modal('Beacon comparison',raw(compare(doc.scans[fromIndex],doc.scans[toIndex])[arg],'Both readings'));dlg.querySelector('details').open=true;break
     case 'limits': modal('Survey targets',`<p>Set the minimums for this client and application. These are editable starting points.</p>
@@ -351,7 +362,9 @@ document.addEventListener('click',event=>{
   if (action) perform(action,event).catch(failure)
   else if (event.target.matches('#drawing img')) {
     const rect=event.target.getBoundingClientRect()
-    prepareSample({plan_id:planId,x:(event.clientX-rect.left)/rect.width,y:(event.clientY-rect.top)/rect.height})
+    // A click on the outermost pixel can land just outside the image.
+    const at=(from,size)=>Math.min(1,Math.max(0,from/size))
+    prepareSample({plan_id:planId,x:at(event.clientX-rect.left,rect.width),y:at(event.clientY-rect.top,rect.height)})
   }
 })
 document.addEventListener('input',e=>{
@@ -394,9 +407,16 @@ document.addEventListener('keydown',e=>{
   }
   if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise') && !$('#quick-authorise')) dlg.querySelector('footer .primary')?.click()
 })
-dlg.addEventListener('cancel',e=>{if (working || labActive?.pin) e.preventDefault()})
+// A page can refuse only the first Esc on a dialog, so stop the key itself. If the
+// dialog closes in another way, bring back the only view with progress and Stop.
+const heldDialog=()=>working || labActive?.pin
+document.addEventListener('keydown',e=>{if (e.key==='Escape' && dlg.open && heldDialog()) e.preventDefault()},true)
+dlg.addEventListener('cancel',e=>{if (heldDialog()) e.preventDefault()})
+dlg.addEventListener('close',()=>{if (heldDialog() && !dlg.open) dlg.showModal()})
 window.addEventListener('resize',()=>{if ($('#chart')) plot(radios());$('.viewport')?.fit()})
 async function start() {
+  // A screen reader can miss a message in a box that only just appeared, so show it empty and invisible.
+  $('#toast').showPopover()
   prefs={...defaults,...(desktop?await api().preferences():{})}
   document.documentElement.dataset.theme=prefs.theme
   if (desktop && prefs.training) {
@@ -418,7 +438,7 @@ async function start() {
   if (prefs.updates && page!=='spectrum' && !prefs.lab && !isDemo()) {
     try {
       const release=await api().check_updates()
-      if (release && page!=='spectrum' && !working && !dlg.open) releaseDialog(release)
+      if (release && page!=='spectrum' && !working && !dlg.open && !labActive && !AttUI.running()) releaseDialog(release)
     } catch {}
   }
 }

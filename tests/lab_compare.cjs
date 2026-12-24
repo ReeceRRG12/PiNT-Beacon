@@ -51,6 +51,27 @@ const alone=labCopy(shared)
 alone.config.scenario=e.scenarios[3] // B idle
 assert.equal(labResults(alone).total,80)
 
+// An idle AP has no test traffic. Its other readings get rows of their own.
+const [idleClient]=alone.config.clients.filter(c=>c.apId===alone.config.aps[1].id)
+const reading=(metric,unit,value)=>({...b,clientId:idleClient.id,metric,unit,value})
+alone.summaries.push(reading('utilisation','%',55),reading('latency','ms',4.2))
+alone.samples=[{...a,metric:'latency',unit:'ms',value:2}]
+const mixed=labResults(alone)
+assert.equal([mixed.total,mixed.latency,mixed.idle.length,mixed.idle[0].total,mixed.idle[0].latency,mixed.idle[0].utilisation].join(),'80,2,1,,4.2,55')
+assert.equal(mixed.clients.length,1)
+// An idle AP's imported samples say nothing about where the loaded client's figure came from.
+assert.equal([mixed.raw.has('receiver'),mixed.raw.has('latency')].join(),'false,true')
+const byHand=labCopy(alone)
+byHand.samples=[{...a,clientId:idleClient.id}]
+assert.equal([labResults(byHand).total,labResults(byHand).raw.has('receiver')].join(),'80,false')
+const quiet=labCopy(alone)
+Object.assign(quiet.config.scenario,{loadA:'idle',loadB:'idle'})
+assert.equal([labResults(quiet).total,labResults(quiet).count,labResults(quiet).latency].join(),',0,2')
+assert.equal(labResults(shared).idle.length,0)
+const both=labCopy(e)
+both.runs=[alone]
+assert.match(labCompare(both),/B · not loaded<\/td><td>Total<\/td><td>Unavailable<\/td><td>0<\/td><td>4\.2 ms/)
+
 // A repetition has a single vote. Cancellation and exclusions remove no other evidence.
 empty.summaries=more
 assert.equal(labAnalysis(e).series[0].median,180)
@@ -76,7 +97,7 @@ assert.equal(labAnalysis(e).pairs.length,1)
 assert.match(labCompare(e),/Plan changed/)
 assert.match(labCompare(e),/Observer BSSID changed/)
 assert.match(labCompare(e),/Private &lt;script&gt;/)
-assert.doesNotMatch(labCompare(e,true),/Private|<script>/)
+assert.doesNotMatch(labCompare(e,(type,id)=>type+' x'),/Private|<script>/)
 separate.summaries.forEach(r=>r.value=0)
 assert.equal(labAnalysis(e).pairs[0].penalty,null)
 assert.match(labCompare(e),/\+170 Mbps · Unavailable/)
@@ -116,4 +137,14 @@ for (const [bssid,differs] of [['02:aa:00:00:01:0b',false],['02-AA-00-00-01-0B',
   planned.bssid=bssid
   assert.equal(lab.labChanges(observedRun).includes('Client BSSID differs from plan'),differs,bssid)
 }
+
+// Retyping an address in another style is not a change of access point.
+const styled=labExample()
+styled.aps[0].bssid='02:AA:00:00:01:0B'
+styled.runs[0].config.aps[0].bssid='02-aa-00-00-01-0b'
+styled.runs[1].config.aps[0].bssid='02:aa:00:00:01:0b'
+assert.ok(labAnalysis(styled).series.every(group=>group.changed===(group.rows[0].index===2)))
+assert.ok(Math.abs(labAnalysis(styled).pairs[0].penalty-15)<1e-9)
+styled.runs[1].config.aps[0].bssid='02:aa:00:00:01:0c'
+assert.equal(labAnalysis(styled).pairs.length,0)
 console.log('Lab comparisons passed.')

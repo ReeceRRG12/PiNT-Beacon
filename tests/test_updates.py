@@ -115,6 +115,9 @@ class UpdateTests(unittest.TestCase):
             request = self.fetch.call_args.args[0]
             self.assertEqual(request.full_url, updates.API + "?per_page=100")
             self.assertFalse(request.has_header("Authorization"))
+            self.cancel.set()
+            with self.assertRaises(InterruptedError):
+                updates.check(self.cancel)
             self.fetch.return_value = response(b"x" * (4 * 1024 * 1024 + 1))
             with self.assertRaisesRegex(ValueError, "size"):
                 updates.check()
@@ -178,7 +181,7 @@ class UpdateTests(unittest.TestCase):
             self.assertTrue(stopped.wait(3))
             return b""
 
-        proc.stdout.read.side_effect = waiting_read
+        proc.stdout.read1.side_effect = waiting_read
         with patch.object(updates, "mark"), patch.object(updates.shutil, "which", return_value=__file__):
             with self.assertRaises(InterruptedError):
                 self.download()
@@ -191,14 +194,14 @@ class UpdateTests(unittest.TestCase):
                 patch.object(updates.ssl, "create_default_context") as create:
             context = create.return_value
             context.get_ca_certs.return_value = []
-            self.assertIs(updates._https_context(), context)
+            self.assertIs(updates.https_context(), context)
             context.load_verify_locations.assert_called_once_with(cafile="/etc/ssl/cert.pem")
             context.load_verify_locations.reset_mock()
             for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
                 with patch.dict(updates.os.environ, {name: "custom"}):
-                    updates._https_context()
+                    updates.https_context()
             context.get_ca_certs.return_value = [{}]
-            updates._https_context()
+            updates.https_context()
             context.load_verify_locations.assert_not_called()
 
     def test_mac_quarantine_must_round_trip(self):

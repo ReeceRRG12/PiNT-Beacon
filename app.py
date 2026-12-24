@@ -45,10 +45,15 @@ def collector():
     raise RuntimeError("Live radio readings require macOS or Windows.")
 
 
+def host():
+    """The window for native dialogs. None is active while another app is in front."""
+    return webview.active_window() or webview.windows[0]
+
+
 def pick(title, extensions, name=None):
     mode = webview.FileDialog.SAVE if name else webview.FileDialog.OPEN
     patterns = ";".join("*." + ext for ext in extensions)
-    selected = webview.active_window().create_file_dialog(
+    selected = host().create_file_dialog(
         mode, file_types=(f"{title} ({patterns})",), save_filename=name or "")
     if not selected:
         return None
@@ -79,7 +84,10 @@ class Desktop:
         self._speeding = False
         self._smoke = smoke
         self._path = None
+        # The page's number for the survey that belongs to _path.
+        self._generation = None
         self._files = threading.RLock()
+        self._writing = threading.Lock()
         self._radio = threading.Lock()
         self._cancel = threading.Event()
         self._release = None
@@ -109,7 +117,8 @@ class Desktop:
 
     def check_updates(self):
         self._require_live()
-        self._release = updates.check()
+        self._clear_cancel()
+        self._release = updates.check(self._cancel)
         return self._release
 
     def _clear_cancel(self):
@@ -122,7 +131,7 @@ class Desktop:
         self._require_live()
         if not self._release:
             raise ValueError("Check for updates first.")
-        folder = webview.active_window().create_file_dialog(webview.FileDialog.FOLDER)
+        folder = host().create_file_dialog(webview.FileDialog.FOLDER)
         if not folder:
             return None
         self._fraction = 0
@@ -166,10 +175,13 @@ class Desktop:
 
     def speed(self, target):
         self._require_live()
+        # Clear before the lock. A save can hold it, and Cancel must still count.
+        if not self._speeding:
+            self._clear_cancel()
         with self._files:
             if self._native_cancel or self._speeding:
                 raise ValueError("Finish the current test first.")
-            self._clear_cancel()
+            throughput.check(self._cancel)
             self._speeding = True
         try:
             return throughput.measure(target, self.connection, self._cancel)
@@ -216,7 +228,7 @@ class Desktop:
             selected = None
             if manual:
                 options = {"directory": str(self._iperf_folder)} if self._iperf_folder else {}
-                files = webview.active_window().create_file_dialog(webview.FileDialog.OPEN, **options)
+                files = host().create_file_dialog(webview.FileDialog.OPEN, **options)
                 if not files:
                     return None
                 selected = Path(files if isinstance(files, str) else files[0])
@@ -236,8 +248,9 @@ class Desktop:
                     or self._native_cancel or self._closing):
                 raise ValueError("Review and authorise this client again.")
             _, client, path = self._review
-            self._review = None
+            # Stop looks at both without the lock, so never leave a gap.
             self._active = ticket, client
+            self._review = None
         try:
             return client.run(path)
         finally:
@@ -250,8 +263,8 @@ class Desktop:
             return active[1].progress(checkpoint)
 
     def iperf_stop(self, ticket):
-        with self._files:
-            current = self._active or self._review
+        # Don't take the file lock. A save can hold it while traffic runs on.
+        for current in (self._review, self._active):
             if current and ticket == current[0]:
                 current[1].cancel.set()
 
@@ -260,14 +273,21 @@ class Desktop:
         # below, which can wait or raise.
         self._closing = True
         self._cancel.set()
-        active = self._active
+        active, native = self._active, self._native_cancel
         if active:
             active[1].cancel.set()
-        self.flow_native_stop()
+        if native:
+            native.set()
+        self._usb.cancel()
         try:
             self._flow.shutdown()
         finally:
-            self._usb.shutdown()
+            try:
+                self._usb.shutdown()
+            finally:
+                # Quitting can end the process as soon as this returns.
+                if self._writing.acquire(timeout=30):
+                    self._writing.release()
 
     def usb_ports(self):
         self._require_live()
@@ -310,13 +330,23 @@ class Desktop:
         with self._files:
             name = ("SIMULATED - " if simulated else "") + "Spectrum.spectrum"
             path = pick("Spectrum recording", ["spectrum"], name)
-            return self._traces.save(identifier, path) if path else False
+            if not path:
+                return False
+            with self._writing:
+                return self._traces.save(identifier, path)
 
     def _native_ready(self):
         if self._training or self._smoke or self._demo or self._closing or flow_native.offline():
             raise ValueError("Native Flow needs a live Lab window.")
         if self._active or self._native_cancel or self._speeding or self._flow.running:
             raise ValueError("Finish the current test first.")
+
+    def _native_begin(self):
+        self._native_cancel = cancel = threading.Event()
+        # _shutdown sets this before it looks for a test to cancel.
+        if self._closing:
+            cancel.set()
+        return cancel
 
     def flow_native_sources(self):
         with self._files:
@@ -336,7 +366,7 @@ class Desktop:
             current = {row["address"]: row["interface"] for row in flow_native.sources()}
             if current.get(source) != self._native_sources[source]:
                 raise ValueError("The local interface changed. Refresh the list.")
-            self._native_cancel = cancel = threading.Event()
+            cancel = self._native_begin()
         try:
             return flow_discovery.browse(source, current.keys(), cancel)
         finally:
@@ -351,7 +381,7 @@ class Desktop:
             if not review:
                 raise ValueError("Refresh the available source addresses first.")
             self._review = None
-            self._native_cancel = cancel = threading.Event()
+            cancel = self._native_begin()
         try:
             return flow_native.run(review, source, host, port, rate, authorised, experimental, cancel)
         finally:
@@ -359,6 +389,9 @@ class Desktop:
                 self._native_cancel = None
 
     def flow_native_stop(self):
+        cancel = self._native_cancel
+        if cancel:  # Before the lock, which a save can hold.
+            cancel.set()
         with self._files:
             self._native_sources = {}
             if self._native_cancel:
@@ -372,7 +405,7 @@ class Desktop:
 
     def flow_import(self):
         with self._files:
-            files = webview.active_window().create_file_dialog(
+            files = host().create_file_dialog(
                 webview.FileDialog.OPEN, allow_multiple=True,
                 file_types=("Flow evidence (*.json;*.jsonl;*.csv;*.beacon)",))
             if not files:
@@ -420,7 +453,8 @@ class Desktop:
             path = pick(title, [suffix], name)
             if not path:
                 return False
-            workspace.atomic(path, contents.encode("utf-8"))
+            with self._writing:
+                workspace.atomic(path, contents.encode("utf-8"))
             return True
 
     def import_plan(self, page):
@@ -437,7 +471,7 @@ class Desktop:
             self._review = None
             self._live_file = False
 
-    def open_file(self):
+    def open_file(self, generation=None):
         with self._files:
             path = pick("Beacon survey", ["beacon"])
             if path:
@@ -448,24 +482,28 @@ class Desktop:
                 self._demo = doc["mode"] != "live"
                 self._review = None
                 self._live_file = doc["mode"] == "live"
-                self._path = path
+                self._path, self._generation = path, generation
                 return doc
 
-    def save(self, doc, save_as=False):
+    def save(self, doc, save_as=False, generation=None):
         with self._files:
-            data = workspace.serialise(doc)
-            path = self._path
+            data, path = None, self._path
             if not path or save_as:
+                data = workspace.serialise(doc)
                 path = pick("Beacon survey", ["beacon"], self._filename(doc) + ".beacon")
-            if path:
-                workspace.atomic(path, data)
-                self._demo = doc["mode"] != "live"
-                if self._demo:
-                    self.flow_native_stop()
-                self._live_file = doc["mode"] == "live"
-                self._path = path
-                return True
-            return False
+                if not path:
+                    return False
+            elif generation != self._generation:
+                # This file now belongs to a survey the page hasn't loaded yet.
+                raise ValueError("Another survey was opened first. This one was not saved.")
+            with self._writing:
+                workspace.atomic(path, data or workspace.serialise(doc))
+            self._demo = doc["mode"] != "live"
+            if self._demo:
+                self.flow_native_stop()
+            self._live_file = doc["mode"] == "live"
+            self._path, self._generation = path, generation
+            return True
 
     def _filename(self, doc):
         name = re.sub(r"[^\w .-]", "_", doc["name"])[:70].strip(" .") or "Survey"
@@ -482,8 +520,17 @@ class Desktop:
                 data = handover.encode("utf-8")
             else:
                 data = (reports.xlsx_report if kind == "xlsx" else reports.csv_report)(doc)
-            workspace.atomic(path, data)
+            with self._writing:
+                workspace.atomic(path, data)
             return True
+
+
+def watch_quit(backend):
+    """Cmd+Q ends a Mac process inside AppKit, so webview.start() never returns."""
+    if sys.platform == "darwin":
+        from Foundation import NSNotificationCenter
+        NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+            "NSApplicationWillTerminateNotification", None, None, lambda _: backend._shutdown())
 
 
 def main():
@@ -518,6 +565,7 @@ def main():
                                    localization={"global.quitConfirmation": "Close PiNT Beacon? Any unsaved changes will be lost."})
     result = []
     window.events.closed += backend._shutdown
+    watch_quit(backend)
     def smoke():
         try:
             if not window.events.loaded.wait(90):

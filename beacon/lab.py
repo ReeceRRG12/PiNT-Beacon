@@ -1,4 +1,5 @@
 """Validation for the optional, independently versioned Lab workspace section."""
+from contextlib import suppress
 from datetime import datetime
 import math
 import re
@@ -87,7 +88,8 @@ def _measurements(run, clients):
             subject = clients[row["clientId"]]["apId"] if row["metric"] == "utilisation" else row["clientId"]
             identity = (subject, row["metric"])
             if not run["config"]["simulated"]:
-                _require(not re.match(r"SIMULATED\b", row["source"].strip(), re.I))
+                # Match the page, which only ignores the case of A to Z.
+                _require(not re.match(r"SIMULATED\b", row["source"].strip(), re.I | re.A))
 
             start, end, time = row["start"], row["end"], row["time"]
             if key == "samples":
@@ -151,7 +153,11 @@ def _run(run, e, schedule):
             _require(test["provider"] == "OpenSpeedTest")
             _route(test["route"])
             for key in ("download", "upload", "latency"):
-                _require(_number(test[key]) and test[key] >= 0)
+                if key == "upload" and test[key] is None:
+                    _texts(test, "error")
+                    _require(test["error"].strip())
+                else:
+                    _require(_number(test[key]) and test[key] >= 0)
     _measurements(run, clients)
 
 
@@ -211,6 +217,46 @@ def _iperf_entry(entry, wired):
         _texts(entry, "clockSource")
         _require(entry["clockSource"].strip())
     return result
+
+
+def refresh(doc):
+    """Recalculate saved iPerf3 figures from their raw output as a file opens.
+
+    A newer parser can read the same output differently, and the figures are
+    only summaries. validate() still checks the whole document afterwards.
+    Return the number of results that changed.
+    """
+    count = 0
+
+    def renew(entry):
+        nonlocal count
+        if entry["status"] != "completed":
+            return False
+        result = iperf_results.parse(entry["raw"])
+        if result == entry["result"]:
+            return False
+        entry["result"] = result
+        count += 1
+        return True
+
+    # Leave anything malformed for validate() to refuse.
+    with suppress(KeyError, TypeError, AttributeError, ValueError):
+        for pin in doc["measurements"]:
+            for entry in pin.get("iperf", []):
+                if renew(entry):
+                    result = entry["result"]
+                    summary = next((t for t in pin["tests"] if t.get("attemptId") == entry["id"]), None)
+                    summary.update(loss=result["lossPercent"], jitter=result["jitterMs"],
+                                   **{d: result["receiverMbps"] if result["direction"] == d else None
+                                      for d in ("upload", "download")})
+    with suppress(KeyError, TypeError, AttributeError, ValueError):
+        for e in doc.get("lab", {}).get("experiments", []):
+            for group in e.get("iperf", {}).get("groups", []):
+                done = [x for x in group["entries"] if x["status"] == "completed"]
+                total = group.get("common") is not None and iperf_results.common(done) == group["common"]
+                if any([renew(x) for x in done]) and total:
+                    group["common"] = iperf_results.common(done)
+    return count
 
 
 def pin_iperf(measurement):

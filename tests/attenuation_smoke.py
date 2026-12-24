@@ -114,6 +114,15 @@ def exercise(window, backend, path, args, errors):
                 check("$('#page').innerText.includes('BSSID changed')")
             if i == 7:
                 check("$('#page').innerText.includes('no longer observed')")
+        # Excluding a pair in an example is practice too.
+        click("attExclude:0")
+        field("reason", "Practice")
+        click("attReason:0")
+        check("$('#page').innerText.includes('Excluded · Practice') && !doc.attenuation && $('#lab-saved').textContent==='Example only'")
+        js("header()")
+        check("$('#lab-saved').textContent==='Example only'")
+        click("attExclude:0")
+        check("!$('#page').innerText.includes('Excluded · Practice') && !doc.attenuation")
         click("attFinish")
         click("attReview")
         click("attHome")
@@ -147,6 +156,10 @@ def exercise(window, backend, path, args, errors):
             field("planA", "level-1")
             field("pinA", "3")
             field("planB", "level-2")
+            # Looking at another page before marking the point keeps the plan.
+            click("page:map")
+            click("page:lab")
+            check("$('#at-planB').value==='level-2' && $('#at-planB').closest('details').open && $('#at-pinA').value==='3'")
             check("$('#at-drawB').complete")
             js("""$('#at-drawB').closest('details').open=true;
                   const bounds=$('#at-drawB').getBoundingClientRect();
@@ -163,6 +176,18 @@ def exercise(window, backend, path, args, errors):
             assert second["pointB"]["planId"] == "level-2"
             assert abs(second["pointB"]["x"] - .5) < .02
             workspace.serialise(js("doc"))
+            # A repeat starts from the last pair's positions, but not from a plan removed since.
+            js("doc.plans.pop()")
+            click("attFinish")
+            click("attRepeat")
+            check("$('#at-planA').value==='level-1' && $('#at-planB').value===''")
+            click("attReady")
+            for _ in range(2):
+                click("attStart")
+                started()
+                click("attAccept")
+            third = js("doc.attenuation.profiles[1].pairs[1]")
+            assert (third["pointA"], third["pointB"]) == (second["pointA"], None), third
             print("Offline preview, nine cases, timed practice, pin links and two-floor placements passed.")
             return
 
@@ -182,6 +207,14 @@ def exercise(window, backend, path, args, errors):
         check("$('#at-distances').open && !AttUI.running()")
         field("dA", 2)
         field("dB", 4)
+        # A look at another page must not lose anything typed, blurred or not.
+        js("""$('#at-notes').value='Hatch shut';$('#at-notes').dispatchEvent(new Event('input',{bubbles:true}))""")
+        form = "JSON.stringify([...$$('#at-config input,#at-config select,#at-config textarea')].map(el=>el.id+'='+(el.type==='checkbox'?el.checked:el.value)))"
+        typed = js(form)
+        click("page:map")
+        click("page:lab")
+        assert js(form) == typed and "Hatch shut" in typed and "at-method=levels" in typed and "at-compensate=true" in typed, typed
+        check("!$('#at-levels').hidden && $('#at-distances').open")
         snap("configure")
         click("attReady")
         snap("reference")
@@ -189,6 +222,7 @@ def exercise(window, backend, path, args, errors):
         started()
         click("page:map")
         check("page==='lab' && $('#at-phase').innerText.includes('Settling')")
+        click("attExtend")
         click("attExtend")
         js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}))")
         assert not path.exists()
@@ -198,7 +232,17 @@ def exercise(window, backend, path, args, errors):
         click("attCancel")
         done()
         check("!doc.attenuation && $('#page').innerText.includes('cancelled')")
-        click("attRetry")
+        # 3 s, extended twice, is 33 s. The next, longer window has to be longer than that.
+        click("attLonger")
+        check("$('#page').innerText.includes('hold still for 48 s')")
+        click("attStart")
+        started()
+        click("attCancel")
+        done()
+        # Back to the planned 3 s.
+        click("attBack")
+        click("attBack")
+        click("attReady")
         field_name = "doc.attenuation.profiles[0].pairs"
         for value in (-47, -65):
             backend.strength = value
@@ -257,7 +301,14 @@ def exercise(window, backend, path, args, errors):
         field("position", "Starboard")
         field("dA", 3)
         field("dB", 3)
+        click("page:map")
+        click("page:lab")
+        check("$('#at-position').value==='Starboard' && $('#at-dA').value==='3' && $('#at-dB').value==='3'")
         click("attReady")
+        js("""$('#at-readings').value='-42, -42';$('#at-readings').dispatchEvent(new Event('input',{bubbles:true}))""")
+        click("page:map")
+        click("page:lab")
+        check("$('#at-readings').value==='-42, -42'")
         readings(-42)
         readings(-67)
         saved()
@@ -282,6 +333,11 @@ def exercise(window, backend, path, args, errors):
         snap("radios")
         click("attPick:1")
         field("material", "Partition")
+        # A bad value left in fields that only Between levels shows must not block another method, or be saved.
+        field("method", "levels")
+        field("floorA", "Bridge")
+        field("vertical", -3)
+        field("method", "sides")
         field("duration", 7)
         field("settle", 5)
         click("attReady")
@@ -291,6 +347,7 @@ def exercise(window, backend, path, args, errors):
         click("attAccept")
         saved()
         check("doc.attenuation.profiles[1].pairs[0].summary.quality==='Invalid'")
+        assert js("(({floorA,vertical})=>[floorA,vertical])(doc.attenuation.profiles[1].pairs[0])") == ["", None]
         assert backend.scans == 3
         window.resize(510, 730)
         check("innerWidth<610")

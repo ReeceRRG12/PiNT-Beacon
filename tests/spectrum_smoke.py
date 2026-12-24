@@ -192,7 +192,7 @@ def exercise(window, backend, failures):
             click('page:spectrum')
             check("page==='spectrum' && !!$('#rf-summary')?.textContent")
 
-            def start(enumerations):
+            def connect(enumerations):
                 click('rf:usb')
                 check("!!$('[data-action*=usbList]') && !SpectrumFiles.locked")
                 assert backend.enumerations == enumerations
@@ -201,7 +201,101 @@ def exercise(window, backend, failures):
                 js("$('#usb-port').selectedIndex=1")
                 click('rf:usbConnect')
                 check("!!$('#usb-gain') && !SpectrumFiles.locked")
+
+            def start(enumerations):
+                connect(enumerations)
                 click('rf:usbStart')
+
+            def linked_run():
+                """Time a Lab run with the receiver, leave part way through a question, then use its recording."""
+                click('page:lab')
+                click('labNew')
+                click('labCreate')
+                check("!dlg.open && labExperiment()?.schedule.length>0")
+                click('save')
+                check('saved && !dirty && !working && !dlg.open')
+                js("Object.assign(labExperiment(),{warmup:0,duration:2});changed()")
+                check('!dirty')
+                click('page:spectrum')
+                backend.fixture = PacedCable('paced')
+                backend.fixture.replies['SPEC 0 1 1 0 2 256'] = 'SPEC 256 20000000 256 5180'
+                connect(backend.enumerations)
+                # Looking at History or pressing Save keeps the receiver and what was typed.
+                damaged = backend._traces.root / (str(uuid.uuid4()) + '.spectrum')
+                damaged.write_bytes(b'')
+                js("$('#usb-location').value='Roof plant room'")
+                js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}))")
+                check("$('#toast').textContent.includes('Use History') && !SpectrumFiles.locked")
+                click('rf:history')
+                check('dlg.open && !SpectrumFiles.locked')
+                text = js("[...$$('.lab-item')].find(row=>row.innerText.includes('Unavailable')).innerText")
+                assert 'corrupt' in text and damaged.stem in text and 'GHz' not in text and '0.00 s' not in text, text
+                click('close')
+                assert js("[SpectrumUSB.connected,$('#usb-location').value]") == [True, 'Roof plant room']
+                assert not backend.fixture.closed
+                field('#usb-channel', 36)
+                field('#usb-slot', 0)
+                click('rf:usbStart')
+                check('SpectrumUSB.active && RF.player?.source.duration>.3', 30)
+                text = js("$('.rf-sides').innerText")
+                for part in ('USB receiver', 'Uncalibrated', '0 invalid records', 'Lab timeline', 'Same host'):
+                    assert part in text, text
+                snapshot(window, 'linked')
+                # Leaving asks first. The capture has to carry on for as long as the question is open.
+                for answer in ("$('[data-action=\"rf:stay\"]').click()", 'dlg.close()'):
+                    click('page:lab')
+                    check("dlg.open && dlg.innerText.includes('stops the recording')")
+                    shown = js('RF.player.source.duration')
+                    check(f'RF.player.source.duration>{shown}+1')
+                    js(answer)
+                    check("!dlg.open && page==='spectrum' && SpectrumUSB.active && SpectrumFiles.active()")
+                click('page:lab')
+                check('dlg.open')
+                click('rf:go')
+                check("page==='lab' && !dlg.open && !SpectrumUSB.active && !SpectrumFiles.active() && !dirty")
+                assert backend.fixture.closed
+                recorded = backend._traces.history()[0]
+                assert recorded['status'] == 'stopped' and recorded['duration'] > 2.3, recorded
+                # The run's own timeline reads the same levels the strip shows.
+                click('labTab:runs')
+                check("labExperiment().runs[0].status==='completed' && !!$('.ft-spectrum button')")
+                js("$('.ft-spectrum button').click()")
+                check("$('.ft-spectrum button')?.innerText.includes('Show linked waterfall')")
+                js("$('.ft-spectrum button').click()")
+                check("!!$('.ft-rf')")
+                js("""window.sweep=()=>{const canvas=$('.ft-rf'),track=canvas.closest('.ft-track'),box=canvas.getBoundingClientRect()
+                  canvas.setPointerCapture=()=>{}
+                  return Array.from({length:canvas.width},(_,i)=>{
+                    for (const type of ['pointerdown','pointerup']) canvas['on'+type]({button:0,pointerId:1,clientX:box.left+(i+.5)*box.width/canvas.width})
+                    return track.querySelector('.ft-values').textContent})}""")
+                readings = js('sweep()')
+                blank = [text for text in readings if text == 'No RF sample']
+                assert len(blank) < len(readings) * .03, (len(blank), len(readings), readings[:3])
+                peaks = [re.fullmatch(r'Peak (-[\d.]+) dB relative at ([\d.]+) MHz( · highest of (\d+) snapshots)?', text)
+                         for text in readings if text != 'No RF sample']
+                assert all(peaks) and '-22.5' in {match[1] for match in peaks}, readings[:3]
+                assert max(int(match[4] or 1) for match in peaks) > 3, readings[:3]
+                snapshot(window, 'linked-timeline')
+                # Timed readings show beside the recording, and a note made days later doesn't stop it opening.
+                js("""(()=>{const run=labExperiment().runs[0],at=s=>new Date(Date.parse(run.startedAt)+s*1000).toISOString()
+                  run.samples=[.5,1,1.5].map((t,i)=>({clientId:run.config.clients[0].id,metric:'latency',unit:'ms',value:5+i,
+                    time:at(t),start:null,end:null,source:'ping'}))
+                  run.notes.push({time:at(49*3600),text:'Report sent'});changed()})()""")
+                check('!dirty && !working')
+                click('page:spectrum')
+                click('rf:history')
+                check('dlg.open && !SpectrumFiles.locked')
+                click('rf:read0')
+                check("RF.player.source.meta?.origin==='physical' && !dlg.open && !SpectrumFiles.locked")
+                text = js("$('.rf-sides').textContent")
+                for part in ('Recorded · stopped', 'User stopped capture · 0 invalid records', 'Roof plant room', 'Lab timeline'):
+                    assert part in text, text
+                seek(1.25)
+                text = js("$('#rf-metrics').innerText")
+                assert re.search(r'– / 6 ms at (0\.9\d|1) s / –', text), text
+                snapshot(window, 'linked-replay')
+                click('rf:reference')
+                check("RF.player.source.origin==='simulated'")
 
             assert not backend.enumerations
             start(0)
@@ -300,6 +394,7 @@ def exercise(window, backend, failures):
             check('!dlg.open && !SpectrumFiles.locked')
             report = target.with_suffix('.html').read_text(encoding='utf-8')
             assert 'grouped by second' in report and report.count('<tr><td>') == 20
+            linked_run()
             # Windows runs a minimised page's timers about once a second, so reading must not wait for one.
             backend.fixture = PacedCable('paced')
             reads, read = [], backend._usb.read
@@ -351,6 +446,18 @@ def exercise(window, backend, failures):
             click('rf:reference')
             check("RF.player.source.origin==='simulated' && !$('#rf-loop').checked")
             check("$('#rf-mean').textContent==='Average · 4' && $('#rf-average').value==='4'")
+            # Another workspace starts afresh. This recording belongs to the last one.
+            click('rf:history')
+            check('dlg.open && !SpectrumFiles.locked')
+            click('rf:read0')
+            check("RF.player.source.meta?.origin==='physical' && !SpectrumFiles.locked", 30)
+            click('page:map')
+            check("page==='map' && !dirty")
+            click('project')
+            click('demo')
+            check("isDemo() && page==='map'")
+            click('page:spectrum')
+            check("RF.player?.source.origin==='simulated' && !$('.rf-sides').innerText.includes('Lab timeline')")
             assert not backend.calls
             print('Normal Lab launch and USB fixture workflow passed.', f"Recorded {row['duration']:.1f} s in a hidden window.")
             return
@@ -496,8 +603,12 @@ def exercise(window, backend, failures):
         check("document.activeElement.dataset.action==='rf:play'")
         click('rf:record')
         check('SpectrumFiles.active() && RF.player.playing')
+        # A recording that ends by itself takes the question about stopping it away.
+        click('page:map')
+        check("dlg.open && dlg.innerText.includes('stops the recording')")
         js('RF.player.advance(30);RF.paint()')
         check('!SpectrumFiles.active() && !SpectrumFiles.locked', 75)
+        check("!dlg.open && page==='spectrum' && $('#toast').textContent.includes('saved in local History')")
         click('rf:save')
         check('!SpectrumFiles.locked')
         click('rf:history')

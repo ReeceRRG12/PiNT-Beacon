@@ -13,7 +13,7 @@ From the [Beacon source environment](../README.md#run-from-source), run `python 
 3. Choose **Practise** to run both timed captures. Try **Extend +15 s**, **Cancel**, **Retry** and **Accept capture**. A practice run uses scripted observations. Changing the construction text does not calculate a new RF prediction.
 4. The [offline preview](../README.md#build-and-verify) also works. Open **Lab** first. In a demo survey select **Attenuation Profiler**, choose a simulated radio and try the existing floor plan and pins.
 
-Viewing a teaching case leaves the workspace unchanged. Accepted practice captures and explicitly kept examples are marked **SIMULATED** in the workspace, on screen and in profile exports. They cannot be linked to field materials. Use a normal field workspace for manual readings and the material library.
+Viewing a teaching case, or excluding one of its pairs, leaves the workspace unchanged. Accepted practice captures and explicitly kept examples are marked **SIMULATED** in the workspace, on screen and in profile exports. They cannot be linked to field materials. Use a normal field workspace for manual readings and the material library.
 
 ## Select the radio and source
 
@@ -74,7 +74,7 @@ Take A on the AP side and B on the opposite level as nearly aligned vertically a
 
 ## Field procedure
 
-1. Choose the source and radio. Give the measurement a name and record the location, obstruction category, material, thickness in millimetres and method. Describe the construction, AP position, distance and any assumptions. Use a separate profile for a materially different construction.
+1. Choose the source and radio. Give the measurement a name and record the location, obstruction category, material, thickness in millimetres and method. Describe the construction, AP position, distance and any assumptions. Use a separate profile for a materially different construction. What you type stays while you look at other pages. It joins the workspace when you accept the first capture.
 2. Name the position, for example **Centre panel**. If Survey has drawings, expand **Link positions to survey plans and pins**. Select a plan for A and B, then click the drawing or choose an existing pin for each. The results join points on one drawing or show the two plans alongside one another. Coordinates are snapshots. Survey pins are unchanged. Plans are optional.
 3. Start with 3 seconds to settle and 15 seconds per side. Choose 10, 15, 30 or 60 seconds, or enter 1 to 600 seconds. The settling time can be 0 to 60 seconds. Plan 1 to 50 pairs on this band. Each new pair needs an explicit start so you can move safely between positions.
 4. Choose **Prepare reference**. At A, choose **Start capture** or press Space with focus outside controls. Hold still. Settling and movement between positions are excluded. A monotonic timer measures each window. Use **Extend +15 s** while stationary, up to 900 seconds in total. Elapsed time alone guarantees no particular sample count.

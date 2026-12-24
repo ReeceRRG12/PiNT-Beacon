@@ -18,7 +18,7 @@ function checks() {
     empty('Capture a sample on Survey to check its signal and SNR.')}
     </section>
     <section class="panel content"><h2>Secondary coverage</h2>
-    <p>Strongest other BSSID on the associated SSID and band at each scan. Target ≥ ${limits.secondary} dBm. A matching name alone cannot confirm a usable roaming candidate or a different physical AP.</p>
+    <p>Strongest other BSSID heard on the associated SSID and band during each scan. Target ≥ ${limits.secondary} dBm. A matching name alone cannot confirm a usable roaming candidate or a different physical AP.</p>
     ${doc.scans.length?`<div class="scroll"><table><thead><tr><th>Scan</th><th>SSID</th><th>Band</th><th>Other BSSID</th><th>Signal</th><th>Result</th></tr></thead>
     <tbody>${doc.scans.map((s,i)=>{
       const result=secondary(s,limits)
@@ -42,12 +42,14 @@ function scanChoices() {
 }
 function comparison() {
   if (doc.scans.length<2) return `<section class="panel content">${empty('Two scans are needed. Repeat a scan after a change, or in a second room.',btn('page:map','Frequency map','map'))}</section>`
-  const list=compare(doc.scans[fromIndex],doc.scans[toIndex])
+  const chosen=[fromIndex,toIndex].map(i=>doc.scans[i])
+  const list=compare(...chosen)
+  const older=chosen.reduce((n,s)=>n+s.radios.length-present(s).length,0)
   const channel = r=>r?fmt(r.band,' GHz')+' · '+fmt(r.channel)+' / '+fmt(widthText(r),' MHz'):'–'
   const options=scanChoices()
   return `<section class="panel content"><div class="row"><label>Baseline${select('from',options,fromIndex,'Baseline')}</label>
     <label>Compare with${select('to',options,toIndex,'Comparison')}</label></div>
-    <p>Matched by BSSID. Missing identities are excluded. Changed covers SSID, channel, width, centre, band or security. Signal change is shown separately.</p>
+    <p>Matched by BSSID. Missing identities are excluded. Changed covers SSID, channel, width, centre, band or security, where both scans reported it. Signal change is shown separately.${older?' '+older+(older===1?' older entry':' older entries')+' not heard during the scans left out.':''}</p>
     ${fromIndex===toIndex?alertBox('Choose two different scans.'):`<div class="scroll"><table><thead><tr><th>Network</th><th>BSSID</th><th>Baseline</th><th>Comparison</th><th>RSSI change</th><th>Observation</th></tr></thead>
     <tbody>${list.map(({first,last,delta,change},i)=>`<tr data-action="diff:${i}"><td><button class="cell">${esc(label(last||first))}</button></td><td class="mono">${esc((first||last).bssid)}</td>
       <td>${channel(first)}</td><td>${channel(last)}</td><td>${delta>0?'+':''}${fmt(delta,' dB')}</td><td>${change}</td></tr>`).join('')}</tbody></table></div>`}
@@ -62,6 +64,10 @@ function handoverForm() {
     ${alertBox('The offline HTML summary includes room names and notes. Send the .beacon file separately for raw traces, identifiers and embedded plans. Review sensitive information before sharing.')}
     </section>`
 }
+// What a stored speed test could not measure or confirm, as plain text.
+function testNotes(t) {
+  return (t.changed?' · Link changed':t.changed===null?' · Link change not checked':'')+(t.error?' · '+t.error:'')
+}
 function handover() {
   const limits=doc.limits
   return `<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -74,7 +80,7 @@ function handover() {
       return `<article><h3>#${m.id} · ${esc(m.room)} · ${s.status}</h3>
       <small>${esc(m.time)} · ${m.samples.length} samples · ${fmt(s.changes)} AP changes</small>
       <p>RSSI ${fmt(s.rssi,' dBm')} · SNR ${fmt(s.snr,' dB')} · Tx PHY ${fmt(mean(m.samples,'tx_rate'),' Mbps')}</p>
-      <p>${esc(m.note)}</p>${m.tests.map(t=>`<p>${esc(t.end)} · ${esc(t.provider)} · Down ${fmt(t.download,' Mbps')} · Up ${fmt(t.upload,' Mbps')} · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')} ${t.changed?' · Link changed':''}</p>`).join('')}
+      <p>${esc(m.note)}</p>${m.tests.map(t=>`<p>${esc(t.end)} · ${esc(t.provider)} · Down ${fmt(t.download,' Mbps')} · Up ${fmt(t.upload,' Mbps')} · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')}${esc(testNotes(t))}</p>`).join('')}
       <p>${advice(s)}</p></article>`
     }).join('')||'No samples captured.'}
     <h2>Scan evidence</h2>${doc.scans.map(s=>{

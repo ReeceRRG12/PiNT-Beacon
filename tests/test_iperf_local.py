@@ -38,6 +38,32 @@ class Route(unittest.TestCase):
         self.assertEqual(local.route_key(TARGET), ("utun5", CLIENT, None))
         self.assertIn("VPN", local.route(TARGET, self.read)["warnings"][0])
 
+    def test_only_a_known_difference_is_a_change(self):
+        wifi = dict(kind="Wi-Fi", interface="en0", client=CLIENT, gateway=None, bssid=BSSID, ssid="Lab")
+        missed = dict(wifi, kind="Unknown", bssid=None)
+        missed.pop("ssid")
+        lookup = dict(missed, interface=None)
+        failed = {"kind": "Unknown", "warnings": []}
+        wired = dict(kind="Ethernet", interface="en3", client=CLIENT, gateway=None, bssid=None)
+        for before, after, expected in [
+                (wifi, wifi, False), (wired, wired, False), (wifi, dict(wifi, bssid="02:00:00:00:00:ac"), True),
+                (wifi, wired, True), (wifi, dict(wifi, gateway="192.0.2.1"), True), (wifi, dict(wifi, client=None), True),
+                (wifi, missed, None), (missed, missed, None), (wifi, lookup, None), (wifi, failed, None),
+                (failed, failed, None)]:
+            with self.subTest(before=before, after=after):
+                self.assertIs(local.link_changed(before, after), expected)
+        key = ("en0", CLIENT, "192.0.2.1")
+        self.assertFalse(local.moved(key, (None, CLIENT, None)))
+        self.assertTrue(local.moved(key, (None, None, None)))
+        self.assertTrue(local.moved(key, ("utun1", CLIENT, None)))
+
+    def test_ten_gigabit_ethernet(self):
+        for media in ("100baseTX", "1000baseT", "2500Base-T", "10Gbase-T", "10GBase-T"):
+            local._mac.side_effect = ["interface: en3\n", f"media: autoselect ({media} <full-duplex>)"]
+            self.assertEqual(local.route(TARGET, self.read)["kind"], "Ethernet", media)
+        local._mac.side_effect = ["interface: en3\n", "media: autoselect"]
+        self.assertEqual(local.route(TARGET, self.read)["kind"], "Unknown")
+
     def test_ethernet_never_inherits_observer_bssid(self):
         local._mac.side_effect = ["interface: en3\ngateway: link#8\n",
                                   "media: autoselect (1000baseT <full-duplex>)"]

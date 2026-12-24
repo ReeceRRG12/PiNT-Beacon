@@ -6,7 +6,7 @@ function surveyPage() {
     <section class="panel plan">
       <div class="split listhead"><h2>Floor plan</h2><div class="row">
       ${plan()?select('floor',options,planId,'Select floor')+btn('minus','','minus','square','aria-label="Zoom out"')+
-        btn('fit','Fit')+btn('plus','','plus','square','aria-label="Zoom in"'):''}
+        btn('fit','Fit')+btn('plus','','plus','square','aria-label="Zoom in"')+btn('dropPlan','Remove plan'):''}
       ${btn('import','Import plan','image')}</div></div>
       ${plan()?`<div class="viewport"><div id="drawing" style="width:${zoom*100}%">
         <img draggable="false" src="${esc(plan().image)}" alt="${esc(plan().name)}">
@@ -27,16 +27,25 @@ function surveyPage() {
       }).join('')}</tbody></table></div>`:empty('Your first completed sample will appear here.')}
     </section>`
 }
+// Redrawing the page rebuilds the plan, so remember where it was scrolled to.
+let planView={}
 function enablePan() {
   const viewport=$('.viewport')
   if (!viewport) return
+  const kept=planView
+  let shown=false
   const image=$('#drawing img')
+  const remember=()=>{planView={id:planId,zoom,left:viewport.scrollLeft,top:viewport.scrollTop}}
   const fit=()=>{
     if (!image.naturalWidth || !image.naturalHeight || !image.isConnected) return
     // Fit both very tall and very wide plans before applying the zoom factor.
     const width=Math.min(viewport.clientWidth, window.innerHeight*.48*image.naturalWidth/image.naturalHeight)
     image.parentElement.style.width=width*zoom+'px'
+    if (!shown && kept.id===planId) viewport.scrollTo(kept.left*zoom/kept.zoom,kept.top*zoom/kept.zoom)
+    shown=true
+    remember()
   }
+  viewport.onscroll=()=>{if (shown) remember()}
   image.onload=fit
   viewport.fit=fit
   if (image.complete) fit()
@@ -91,15 +100,26 @@ async function refresh() {
     const latest=await readLink()
     if (current!==generation || working) return
     link=latest
-    if ($('#link')) $('#link').innerHTML=connectionDetails()
+    const section=$('#link')
+    if (section) {
+      // This runs every two seconds, so put keyboard focus back on the same button.
+      const focus=section.contains(document.activeElement)?document.activeElement.dataset.action:''
+      section.innerHTML=connectionDetails()
+      if (focus) section.querySelector(`[data-action="${focus}"]`)?.focus({preventScroll:true})
+    }
   } finally {polling=false}
 }
 async function capture(point) {
   const room=$('#room').value.trim(),note=$('#note').value.trim()
   if (!room) {$('#room').focus();return}
-  const samples=[], time=clock()
+  const samples=[]
   busy('Capturing '+room,'Hold position while Beacon reads the associated radio.')
-  const start=performance.now(), span=duration*1000
+  // A scan or reading already under way holds the radio. Start the clock once it's free.
+  while ((refreshing || polling) && !cancelled) {
+    $('#message').textContent='Waiting for the current radio reading to finish…'
+    await wait(50)
+  }
+  const start=performance.now(), span=duration*1000, time=clock()
   const tick=setInterval(()=>{
     const elapsed=performance.now()-start
     $('progress').value=Math.min(elapsed/span,1)
@@ -125,7 +145,7 @@ async function capture(point) {
 function pinDetails(m) {
   const stats=assess(m,doc.limits)
   const samples=m.samples, last=samples.at(-1)
-  const rates=m.tests.map((t,i)=>`<p>${i+1}. ${esc(t.provider)} · ${dateTime(t.end,true)} · ${fmt(t.download)} ↓ / ${fmt(t.upload)} ↑ Mbps · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')}${t.changed?' · Link changed':''}</p>`).join('')
+  const rates=m.tests.map((t,i)=>`<p>${i+1}. ${esc(t.provider)} · ${dateTime(t.end,true)} · ${fmt(t.download)} ↓ / ${fmt(t.upload)} ↑ Mbps · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')}${esc(testNotes(t))}</p>`).join('')
   const {iperf,...sample}=m
   modal('#'+m.id+' · '+m.room,`<p>${dateTime(m.time,true)} · ${fmt(m.duration,' s')} · ${samples.length} samples · ${fmt(last.ssid)} · ${fmt(last.bssid)}</p>`+
     facts([['Avg RSSI',fmt(stats.rssi,' dBm')],['Avg SNR',fmt(stats.snr,' dB')],['Avg Tx PHY',fmt(mean(samples,'tx_rate'),' Mbps')],
@@ -155,10 +175,7 @@ async function speedReview(m,run=null) {
   const target=$('#target').value.trim()
   if (!target) return $('#target').focus()
   const expected=m?.samples.at(-1).bssid||''
-  busy('Reviewing local route','No HTTP requests yet.',false)
-  let route
-  try { route=await api().speed_review(target,expected) }
-  finally { endBusy() }
+  const route=await checking('Reviewing local route','No HTTP requests yet.',()=>api().speed_review(target,expected))
   quickPending={target,m,run,route,generation}
   modal('Review OpenSpeedTest',`<p>Beacon · This laptop · ${m?'Pin #'+m.id+' · '+esc(m.room):'Lab attempt '+esc(run.id)}</p>
     <p>Single HTTP stream. Six latency checks then download and upload at full load, up to 128 MiB or about 5 s per direction. No omitted warm-up.</p>
@@ -188,6 +205,29 @@ async function speed() {
     if (m) pinDetails(m)
   }
 }
+// Leave room for readings under the 96 MiB file limit. Every save writes the whole survey.
+const planLimit=88*1024*1024
+function planPins(id) {
+  return doc.measurements.filter(m=>m.plan_id===id)
+}
+function removePlanDialog() {
+  const pins=planPins(planId).length
+  const pairs=(doc.attenuation?.profiles||[]).flatMap(p=>p.pairs).filter(x=>[x.pointA,x.pointB].some(p=>p?.planId===planId)).length
+  modal('Remove '+plan().name,`<p>${pins?`${pins} ${pins===1?'measurement keeps its':'measurements keep their'} readings and room name but ${pins===1?'loses its':'lose their'} place on this plan.`:
+    pairs?'':'No measurements are placed on this plan.'}
+    ${pairs?`${pairs} attenuation ${pairs===1?'pair keeps its':'pairs keep their'} readings but can no longer show this plan.`:''}
+    You can import the drawing again, but Beacon won't put the pins back.</p>`,
+    btn('close','Cancel')+btn('dropPlanNow','Remove plan','','primary'))
+}
+function removePlan() {
+  for (const m of planPins(planId)) m.plan_id=m.x=m.y=null
+  doc.plans=doc.plans.filter(p=>p.id!==planId)
+  planId=doc.plans[0]?.id
+  zoom=1
+  dlg.close()
+  changed()
+  draw()
+}
 async function importPlan() {
   const pageNo=Number($('#pdfpage').value)
   const name=$('#planname').value.trim()
@@ -195,8 +235,11 @@ async function importPlan() {
   try {
     const image=await api().import_plan(pageNo)
     if (!image) return
-    planId=String(Date.now())
-    doc.plans.push({...image,id:planId,name:name||image.name})
+    const added={...image,id:String(Date.now()),name:name||image.name}
+    if (new Blob([JSON.stringify(doc),JSON.stringify(added)]).size>planLimit)
+      throw Error('This plan would leave no room for more readings in the survey file. Remove another plan, or start a new survey for this one.')
+    planId=added.id
+    doc.plans.push(added)
     zoom=1
     changed()
   } finally {endBusy();draw()}

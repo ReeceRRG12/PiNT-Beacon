@@ -8,7 +8,7 @@ const RF=(()=>{
   const analyser=()=>new Spectrum.Analyser(view.average,physical())
   const files=SpectrumFiles
   const usb=SpectrumUSB
-  let lab=null, replay=false, hardware=false
+  let lab=null, replay=false, hardware=false, answer
   const live=()=>hardware && !replay
   const blind=()=>!hardware && !lab && !replay && Training.hidden()
   const label=()=>source.origin==='simulated'?Spectrum.training+(replay?' · Recorded':''):(replay?'Recorded · Physical USB':'Physical USB · Experimental')
@@ -34,6 +34,13 @@ const RF=(()=>{
     timer=null
     player?.pause()
   }
+  // Another workspace must not inherit this one's recording, readings or links.
+  function reset() {
+    pause()
+    SpectrumPlot.dispose()
+    player=source=model=lab=null
+    replay=hardware=false
+  }
   function wlan(band,condition,retuned) {
     const data=SpectrumLab.create(band,condition,retuned)
     selectSource(new Spectrum.Simulator({scene:data.scene}),data.lab)
@@ -44,16 +51,30 @@ const RF=(()=>{
     files.locked=true
     try {await fn()} finally {files.locked=false}
   }
+  // The question below is out of date once the recording has ended.
+  function ended() {
+    if (dlg.querySelector('[data-action="rf:stay"]')) dlg.close()
+    render()
+  }
   async function stopRecording(status) {
     pause()
-    try {await files.finish(status)} finally {render()}
+    try {await files.finish(status)} finally {ended()}
+  }
+  // confirm() would stop the page reading the receiver, whose queue holds about 5 s.
+  function askToStop() {
+    modal('Recording in progress','<p>Leaving Spectrum stops the recording and saves it in History.</p>',
+      button('stay','Keep recording')+button('go','Stop and leave','primary'))
+    return new Promise(done=>{
+      answer=done
+      dlg.addEventListener('close',()=>done(false),{once:true})
+    })
   }
   async function leave() {
     if (files.locked) return false
     if (files.active()) {
-      if (!confirm('Stop and save the recording in History? Cancel keeps the capture running.')) return false
-      if (live()) await exclusive(stopUSB)
-      else await exclusive(()=>stopRecording('stopped'))
+      if (!await askToStop()) return false
+      while (files.locked) await wait(50) // It can end by itself while the question is open.
+      if (files.active()) await exclusive(live()?stopUSB:()=>stopRecording('stopped'))
     }
     if (usb.connected) await usb.disconnect()
     if (hardware) {hardware=false;player=null;source=null}
@@ -79,7 +100,7 @@ const RF=(()=>{
   }
   async function stopUSB() {
     if (!usb.active) return
-    try {await usb.stop()} finally {render()}
+    try {await usb.stop()} finally {ended()}
   }
   async function hardwareAction(key) {
     return exclusive(async()=>{
@@ -140,12 +161,13 @@ const RF=(()=>{
     $('#rf-origin').textContent=label()
     const title=live()?'USB snapshots':replay?'Recorded spectrum':blind()?'Blind challenge':source.scene.name
     const menu=live()||replay||lab?button('reference','Training'):Training.menu()+button('reference',blind()?'Developer test':'Reference signal')
-    const side=lab?SpectrumLab.sidebar(lab,replay):live()?usb.sidebar(source):replay?files.replaySide(source):Training.sidebar(player)
+    const side=(live()?usb.sidebar(source):replay?files.replaySide(source):lab?'':Training.sidebar(player))+
+      (lab?SpectrumLab.sidebar(lab,replay):'')
     $('#page').innerHTML=`<div class="rf${whole()?' rf-whole':live()?' rf-live':''}">
       ${heading('Spectrum',live()?'Experimental · ESP32-C5':replay?'Recorded · '+esc(source.receiver):'Training · Simulated receiver · No equipment required',menu+button('wlan','WLAN-001')+(liveTools()?button('usb','USB receiver'):''))}
       <div class="rf-grid"><section class="panel"><div class="rf-head split"><h2>${esc(title)}</h2>
       <span id="rf-tuning" title="dBFS measures power relative to digital full scale. It is uncalibrated."></span></div>
-      ${controls()}${SpectrumPlot.html()}${live() && !usb.active?'<div class="row rf-files">'+button('recent','Replay last')+button('save','Save copy')+button('history','History')+'</div>':files.toolbar(source,replay,blind())}${settings()}</section>${side}</div></div>`
+      ${controls()}${SpectrumPlot.html()}${live() && !usb.active?'<div class="row rf-files">'+button('recent','Replay last')+button('save','Save copy')+button('history','History')+'</div>':files.toolbar(source,replay,blind())}${settings()}</section><div class="rf-sides">${side}</div></div></div>`
     if (files.active()) {
       for (const el of $$('.rf .heading button,#rf-seek,#rf-lesson,#rf-loop,#rf-band,#rf-condition,#rf-retuned,[data-action="rf:restart"],[data-action="rf:reset"],[data-action="rf:second"],#rf-limit,#rf-retain')) el.disabled=true
     }
@@ -182,15 +204,21 @@ const RF=(()=>{
     player.seek(t)
     paint()
   }
+  // Saving a copy or reading History leaves a connected receiver and its typed details alone.
+  async function release() {
+    if (!hardware || !usb.connected || usb.active) return
+    try {await usb.disconnect()} finally {usb.setup()}
+  }
   async function action(key) {
+    if (key==='stay' || key==='go') {
+      answer?.(key==='go')
+      return dlg.close()
+    }
     if (files.locked) return
     if (files.active() && !['stop','play','step','clear','display','fault'].includes(key))
       return toast('Stop recording first. The session will stay in History.')
     if (key.startsWith('usb')) return liveTools()?hardwareAction(key):undefined
-    if (hardware && usb.connected && !usb.active) {
-      await usb.disconnect()
-      usb.setup()
-    }
+    if (key==='reference') await release()
     switch(key) {
       case 'wlan': return wlan()
       case 'flow':
@@ -235,7 +263,10 @@ const RF=(()=>{
         paint()
         return exclusive(async()=>{
           const next=await files.action(key,source)
-          if (next) {selectSource(next);render()}
+          if (!next) return
+          await release()
+          selectSource(next)
+          render()
         })
     }
     paint()
@@ -259,5 +290,5 @@ const RF=(()=>{
     if (key==='average') model.setWindow(view.average)
     paint()
   })
-  return {enter,leave,render,action,paint,get player(){return player}}
+  return {enter,leave,reset,render,action,paint,get player(){return player}}
 })()

@@ -197,6 +197,18 @@ async function usb() {
     assert(a.includes('Physical USB') && a.length>1000)
   }
 
+  // The real CSV writer quotes text a spreadsheet could take for a formula, which used to spoil the first level.
+  const csvLine=vm.createContext({})
+  vm.runInContext(fs.readFileSync(__dirname+'/../ui/lab_io.js','utf8'),csvLine)
+  const plain=page.labCSVLine
+  page.labCSVLine=csvLine.labCSVLine
+  const exported=output(text,'csv',true).trim().split('\r\n').slice(1), frames=before.filter(e=>e.type==='frame')
+  const levels=exported.map(row=>row.match(/\[([^\]]*)\]"?$/)?.[1]).filter(Boolean)
+  assert.deepEqual(levels.map(row=>row.split(' ').map(Number)),frames.map(e=>e.values))
+  assert(frames.length && exported.length===before.length)
+  page.labCSVLine=plain
+  assert.match(output(text,'html',true),/Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"/)
+
   // A printed report has a row a second. A gap that runs into the next second counts in both.
   const table=html=>[...html.matchAll(/<tr><td>(.*?)<\/tr>/gs)].map(([,row])=>row.split(/<\/td>\s*(?:<td>)?/).slice(0,-1))
   const stalled=without(usbEvents(512,3.5),1.7,2.2), third=n=>String(+n.toFixed(3))
@@ -274,6 +286,16 @@ async function usb() {
   assert.equal(short.writer.status,'limit')
   assert(short.text.length<1048576)
   assert.equal(new T.Replay(short.text).result,'limit')
+  // Damaged records leave no row, so the end of a USB recording gives their number, however it ended.
+  for (const [status,reason,expected] of [['limit','','3 invalid records'],['stopped','User stopped capture','User stopped capture · 3 invalid records'],
+    ['interrupted','x'.repeat(200),'x'.repeat(140)+' · 3 invalid records'],['interrupted','x'.repeat(200),'x'.repeat(160)]]) {
+    let written=''
+    const w=new T.Writer(T.header(frame,randomUUID(),utc),1,text=>{written+=text})
+    if (expected.endsWith('records')) w.note=()=>'3 invalid records'
+    for (const e of events.slice(0,2)) w.write(e)
+    await w.finish(status,reason)
+    assert.equal(new T.Replay(w.head+written).reason,expected)
+  }
   console.log('Compact USB rows, 0.7.2 recordings, exports, reports and recording lengths passed.')
 }
 run().then(slowSaves).then(usb).catch(e=>{console.error(e);process.exitCode=1})

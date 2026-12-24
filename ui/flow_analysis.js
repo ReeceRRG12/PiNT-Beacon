@@ -38,6 +38,13 @@ function flowAssociationChanged(run,entry) {
     record.warnings?.some(w=>/BSSID changed|route changed|differs from the predicted route/i.test(w))
 }
 
+// A shorter receiver window is partial. A longer one includes data still in
+// transit, which Flow accepts for up to a second.
+const flowOver='The receiver window ran over a second past the plan.'
+function flowCovers(seconds,planned,tolerance) {
+  return seconds>=planned-tolerance && seconds<=planned+1+tolerance
+}
+
 // Profile revisions may legitimately differ by assigned port, bind or local probe.
 function flowWorkload(c) {
   return [c.host,c.protocol,c.direction,c.duration,c.rate,c.streams,c.payload,c.interval,
@@ -132,7 +139,7 @@ function flowAnalysis(run) {
       else {
         result.mbps=result.clients[0].mbps=summary.mbps
         result.seconds=summary.seconds
-        result.partial=Math.abs(summary.seconds-config.duration)>.025
+        result.partial=!flowCovers(summary.seconds,config.duration,.025)
         if (protocol==='UDP' && summary.packets>0 && summary.lost_packets!=null)
           result.lossPercent=100*summary.lost_packets/summary.packets
       }
@@ -143,9 +150,12 @@ function flowAnalysis(run) {
       result.aps=loaded.map(a=>({apId:a.id,mbps:result.clients.filter(c=>c.apId===a.id)
         .reduce((sum,c)=>sum+c.mbps,0)}))
       if (changed) result.reason='Association or route changed. Check AP assignments.'
-      else if (group && (source?.partial!==false || source.excluded?.length))
+      // The controller always calls a lone client partial, as it has nothing to match.
+      // It can only leave one out for clock timing, which a single client doesn't need.
+      else if (group && entries.length>1 && (source?.excluded?.length || source?.partial!==false))
         result.reason='Controller coverage is partial or unverified.'
-      else if (result.partial) result.reason='Only a partial receiver window qualifies.'
+      else if (result.partial) result.reason||=result.seconds>config.duration?flowOver:
+        'Only a partial receiver window qualifies.'
       if (result.reason) result.partial=true
     }
     return result
@@ -231,25 +241,32 @@ function flowMatch(out,entries,stations,toleranceMs) {
   out.seconds=covered/stations.length/1e6
   let packets=0n,lost=0n,counts=out.protocol==='UDP',totalBytes=0n
   out.partial=false
+  let over=false
   for (const [i,station] of stations.entries()) {
-    let bytes=0n,duration=0
+    let bytes=0n
     for (const rows of best) {
       const {row}=rows[i]
       bytes+=BigInt(row.bytes)
-      duration+=(rows[i].b-rows[i].a)/1e6
       if (row.packets==null || row.lost_packets==null || row.packets<=0) counts=false
       else {packets+=BigInt(row.packets);lost+=BigInt(row.lost_packets)}
     }
-    const summary=station.summaries[0]
-    if (best.length!==station.rows.length || !summary ||
-        Math.abs(duration-entries[i].record.config.duration)>toleranceMs/1000 ||
-        Math.abs(duration-summary.seconds)>toleranceMs/1000) out.partial=true
+    // Clock and timing errors always put the outermost intervals outside the
+    // guaranteed overlap, so a complete result can lack one at each end.
+    // Exact simulated clocks have no such error, so nothing may be missing.
+    const summary=station.summaries[0], {duration,interval}=entries[i].record.config
+    const bins=[...station.bins.values()], tolerance=toleranceMs/1000
+    const measured=bins.reduce((us,r)=>us+(r.b-r.a),0)/1e6
+    const unmatched=Math.max(best[0][i].a-bins[0].a,bins.at(-1).b-best.at(-1)[i].b)/1e6
+    const spare=bins.some(bin=>bin.edge)?interval:0
+    if (!summary || unmatched>spare+tolerance || !flowCovers(measured,duration,tolerance) ||
+        Math.abs(measured-summary.seconds)>tolerance) out.partial=true
+    over||=measured>duration+1+tolerance
     out.clients[i].mbps=Number(bytes)*8/out.seconds/1e6
     totalBytes+=bytes
   }
   if (counts && packets) out.lossPercent=100*Number(lost)/Number(packets)
   out.mbps=Number(totalBytes)*8/out.seconds/1e6
-  return ''
+  return over?flowOver:''
 }
 
 // Each repetition contributes at most once. Group IDs never identify a
@@ -305,13 +322,11 @@ function flowSeries(e) {
   return {rows,series,pairs}
 }
 
-function flowCompare(e,redact=false) {
+// A redacted report passes the function that names everything else in it.
+function flowCompare(e,redact=null) {
   const {rows,series,pairs}=flowSeries(e)
   if (!rows.length) return ''
-  const label=(list,id,fallback)=>{
-    const i=list.findIndex(item=>item.id===id)
-    return (!redact && list[i]?.name) || (i<0?fallback:fallback+' '+(i+1))
-  }
+  const label=(list,id,type)=>redact?redact(type,id):list.find(item=>item.id===id)?.name||type
   const name=r=>label(e.scenarios,r.scenarioId,'Scenario')
   const value=(x,unit=' Mbps')=>Number.isFinite(x)?Number(x.toFixed(3))+unit:'Unavailable'
   const table=(title,headers,body)=>`<h3>${esc(title)}</h3><div class="lab-scroll" tabindex="0" role="region" aria-label="${esc(title)}">
@@ -352,6 +367,7 @@ function flowCompare(e,redact=false) {
     ${table('Flow attempts',['Run · direction · repetition','Scenario','Beacon','Receiver window (UTC)','UDP loss','Flow source','Use','OFDMA setting · observed'],details)}
     <p>Flow source is the supplied group value only. Beacon uses the longest contiguous set of complete matching receiver intervals,
       within 1% of the shortest interval and the Flow clock and engine budget of up to 25 ms.
+      Clock uncertainty can leave out one interval at each end of a live test.
       A shorter window or different participants can change the result. Partial coverage stays outside medians.
       Single-station controls use their own receiver summary.</p>
     ${table('AP assignment and station results',['Run','Planned AP','Station','Beacon','Individual receiver summary'],people)}

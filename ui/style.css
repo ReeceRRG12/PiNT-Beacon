@@ -168,7 +168,7 @@ progress{width:100%;accent-color:var(--mint);margin:10px 0}
 summary{cursor:pointer;color:var(--mint);font-size:13px;font-weight:520}
 details{margin-top:20px}
 pre{background:var(--inset);line-height:1.7;border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}
-#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);max-width:85%;box-shadow:0 8px 30px #0005;padding:13px 20px;background:var(--raised);border:1px solid var(--hover-edge);opacity:0;pointer-events:none;transition:opacity .2s;border-radius:10px;overflow-wrap:anywhere}
+#toast{position:fixed;inset:auto auto 25px 50%;margin:0;color:inherit;transform:translateX(-50%);max-width:85%;box-shadow:0 8px 30px #0005;padding:13px 20px;background:var(--raised);border:1px solid var(--hover-edge);opacity:0;pointer-events:none;transition:opacity .2s;border-radius:10px;overflow-wrap:anywhere}
 #toast.show{opacity:1}
 .facts,.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 10px;margin-top:22px}
 .facts strong,.metrics strong{display:block;overflow-wrap:anywhere;margin-top:5px;font-weight:570}
@@ -179,6 +179,8 @@ pre{background:var(--inset);line-height:1.7;border-radius:8px;padding:12px;white
 .content .scroll{margin:16px -24px -22px}
 .viewport{overflow:auto;max-height:48vh;background:var(--inset);padding:0}
 #drawing{cursor:crosshair;position:relative;margin:auto}
+/* Plans saved by 0.8.0 and earlier can be transparent, with black lines. */
+#drawing img,.at-map img{background:#fff}
 #drawing img{display:block;width:100%;max-height:none}
 .pin{background:var(--marker);color:white;font-size:13px;font-weight:700;border-radius:50%;width:30px;min-height:30px;padding:0;position:absolute;transform:translate(-50%,-50%);border:2px solid white;box-shadow:0 1px 8px #20344370}
 .pin.warn{background:#a34d00}

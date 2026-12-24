@@ -81,15 +81,44 @@ const SpectrumPlot = (()=>{
     target.drawImage(picture.canvas,L-W/(2*bins),top,W,H)
   }
 
-  // The Lab time axis goes left to right. Draw the same waterfall sideways.
+  // The highest level between two bins in some rows, how many snapshots they hold and where it is.
+  function highest(records,cells,row,past,low,high,now=Infinity) {
+    const rows=i=>covers(records[i].t,records[i].t+records[i].dt,cells)
+    const found={count:0,event:null,bin:low,row}
+    let level=-Infinity, i=0
+    for (let end=records.length;i<end;) {
+      const middle=(i+end)>>1, {t,dt}=records[middle]
+      if (t+dt<=cells.start || rows(middle)[1]<=row) i=middle+1
+      else end=middle
+    }
+    for (;i<records.length && rows(i)[0]<past && records[i].t<now && records[i].t<=cells.end;i++) {
+      if (records[i].type==='gap') continue
+      const {values}=records[i]
+      found.count++
+      for (let j=low;j<=high;j++) if (values[j]>level) {
+        level=values[j]
+        found.event=records[i]
+        found.bin=j
+        found.row=Math.max(row,rows(i)[0])
+      }
+    }
+    return found
+  }
+
+  // The Lab time axis goes left to right. Draw the same waterfall sideways, and return what it could not show.
   function strip(context,frames,config,width,height,start,end,floor) {
-    const picture={canvas:document.createElement('canvas')}
-    const gaps=waterfall(frames,fit(config,height,width,1,start,end),end,picture,{scale:palette(),floor,range:-floor})
+    const picture={canvas:document.createElement('canvas')}, cells=fit(config,height,width,1,start,end)
+    const gaps=waterfall(frames,cells,end,picture,{scale:palette(),floor,range:-floor})
     context.save()
     context.transform(0,-1,1,0,0,height)
     place(context,picture,config.bins,0,height,0,width)
     context.restore()
-    return gaps
+    return coverage(gaps,cells,width)
+  }
+  // The highest level in the column of that strip at a time.
+  function column(frames,config,width,start,end,t) {
+    const cells=fit(config,1,width,1,start,end)
+    return highest(frames,cells,...covers(t,t,cells),0,config.bins-1)
   }
 
   // Hatch only rows with no snapshot at all, so it cannot hide a level. Other gaps mark the left
@@ -228,11 +257,12 @@ const SpectrumPlot = (()=>{
       ctx.beginPath();ctx.moveTo(R+2,Y);ctx.lineTo(R+11,Y-5);ctx.lineTo(R+11,Y+5)
       ctx.fillStyle=colour('mint');ctx.fill()
     } else if (last>start && last<end) line(L,timeY(last),R,timeY(last),colour('mint'))
-    const gradient=ctx.createLinearGradient(L+40,0,R-40,0)
-    stops.forEach((s,i)=>gradient.addColorStop(i/(stops.length-1),s))
     text(c.units,4,h-13,ink,'left',true)
-    text(floor,L+32,h-13,muted,'right');text(floor+range,R-32,h-13,muted,'left')
-    ctx.fillStyle=gradient;ctx.fillRect(L+40,h-17,W-80,8)
+    const width=s=>ctx.measureText(s).width, from=Math.max(L+40,20+width(c.units)+width(floor))
+    const gradient=ctx.createLinearGradient(from,0,R-40,0)
+    stops.forEach((s,i)=>gradient.addColorStop(i/(stops.length-1),s))
+    text(floor,from-8,h-13,muted,'right');text(floor+range,R-32,h-13,muted,'left')
+    ctx.fillStyle=gradient;ctx.fillRect(from,h-17,R-40-from,8)
 
     if (cursor && (cursor.t<start || cursor.t>last || cursor.bin>=c.bins)) cursor=null
     const bin=cursor?.bin??Math.floor(c.bins/2), at=cursor?.historic?cursor.t:(newest?.t??0), near=cursor?.near
@@ -270,29 +300,13 @@ const SpectrumPlot = (()=>{
   // under the pointer is nearly always in the gap after one.
   function look(row,past,low,high) {
     const {cells}=layout, records=view.whole?.records||model.history
-    const rows=i=>covers(records[i].t,records[i].t+records[i].dt,cells)
     // In a capture the last row is still filling, more arrives between repaints and the oldest snapshots are not kept.
     const now=view.whole?Infinity:view.elapsed, oldest=records[0]?.t||0
-    const near={from:timeAt(row,cells),to:Math.min(timeAt(past,cells),now),count:0,event:null}
+    const near={from:timeAt(row,cells),to:Math.min(timeAt(past,cells),now)}
     near.gone=oldest>near.from && oldest>=near.to
     if (!near.gone) near.from=Math.max(near.from,oldest)
-    let bin=low, highest=-Infinity, i=0
-    for (let end=records.length;i<end;) {
-      const middle=(i+end)>>1
-      if (rows(middle)[1]<=row) i=middle+1
-      else end=middle
-    }
-    for (;i<records.length && rows(i)[0]<past && records[i].t<now;i++) {
-      if (records[i].type==='gap') continue
-      const {values}=records[i]
-      near.count++
-      for (let j=low;j<=high;j++) if (values[j]>highest) {
-        highest=values[j]
-        near.event=records[i]
-        bin=j;row=Math.max(row,rows(i)[0])
-      }
-    }
-    show({bin,t:Math.min(timeAt(row+.5,cells),now),historic:true,near})
+    const {bin,row:at,...found}=highest(records,cells,row,past,low,high,now)
+    show({bin,t:Math.min(timeAt(at+.5,cells),now),historic:true,near:Object.assign(near,found)})
   }
   function position(bin,t,historic) {
     const {start,bins}=layout.cells
@@ -382,5 +396,5 @@ const SpectrumPlot = (()=>{
     model=analyser;view={...options}
     paint()
   }
-  return {html,mount,draw,dispose,strip}
+  return {html,mount,draw,dispose,strip,column}
 })()

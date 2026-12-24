@@ -29,6 +29,7 @@ TEST = {
     "Provider": "provider", "Target": "target", "Started (UTC)": "start", "Ended (UTC)": "end",
     "Download (Mbps)": "download", "Upload (Mbps)": "upload", "Latency (ms)": "latency",
     "Jitter (ms)": "jitter", "Loss (%)": "loss", "Link changed": "changed",
+    "Problem": "error",
 }
 BEACON = {
     "Layout": "channel_layout", "Segment centres (MHz)": "segment_centers",
@@ -41,7 +42,8 @@ BEACON = {
 
 def _json(value):
     if value is not None:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        # Escaped, a semicolon in the data can't split a CSV cell. It reads back unchanged.
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace(";", "\\u003b")
 
 
 def _fields(mapping, data):
@@ -106,11 +108,17 @@ def _beacons(workspace):
             }
 
 
+# Some spreadsheets split on semicolons instead of commas, and then on new lines inside quotes.
+# A dash after a new line is left alone, because notes use it for lists.
+_CELL_START = re.compile(r";(?=[\s\ufeff]*[-=+@－＝＋＠])|[\r\n](?=[ \t\ufeff]*[=+@＝＋＠])")
+
+
 def _csv_value(value):
+    if not isinstance(value, str):
+        return value
     # Spreadsheet clients can evaluate text from the air as formulas, even inside quotes.
-    if isinstance(value, str) and value.lstrip().lstrip("\ufeff").lstrip().startswith(
-        ("=", "+", "-", "@", "＝", "＋", "－", "＠")
-    ):
+    value = _CELL_START.sub(r"\g<0>'", value)
+    if value.lstrip().lstrip("\ufeff").lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")):
         return "'" + value
     return value
 
@@ -123,7 +131,8 @@ def csv_report(workspace: dict) -> bytes:
         "Scan", *BEACON, "Associated BSSID", "Radio JSON",
     ])
     output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=list(columns))
+    # Quoted text stays in one cell when a spreadsheet splits on commas, semicolons and tabs.
+    writer = csv.DictWriter(output, fieldnames=list(columns), restval=None, quoting=csv.QUOTE_STRINGS)
     writer.writeheader()
 
     def write(kind, row):
@@ -210,7 +219,7 @@ def _value(cell, key, val, row):
             date = datetime.fromisoformat(val.replace("Z", "+00:00"))
             if date.tzinfo:
                 val = date.astimezone(timezone.utc).replace(tzinfo=None)
-        except ValueError:
+        except (ValueError, OverflowError):  # Keep the text of a time that UTC can't hold.
             pass
         cell.number_format = "dd mmm yyyy hh:mm:ss"
     elif key == "MCS available":

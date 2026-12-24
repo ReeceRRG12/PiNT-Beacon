@@ -162,10 +162,9 @@ function labStartDialog(e,slot,external) {
   if (e.mode==='ofdma' && e.aps.some(a=>e.clients.filter(c=>c.apId===a.id).length<2))
     warnings.push('Use multiple capable active clients per AP for OFDMA comparisons.')
   if (!e.headroom || !e.wiredMbps) warnings.push('Wired headroom check incomplete.')
-  if (e.aps[0].ssid===e.aps[1].ssid && (!e.aps.every(a=>a.bssid) || e.aps[0].bssid===e.aps[1].bssid))
+  if (e.aps[0].ssid===e.aps[1].ssid && (!e.aps.every(a=>a.bssid) || bssidKey(e.aps[0].bssid)===bssidKey(e.aps[1].bssid)))
     warnings.push('Verify distinct BSSID pinning or configure distinct SSIDs.')
-  if (!e.hypothesis.trim()) throw Error('Record a hypothesis under Edit method before testing.')
-  if (!e.criteria.trim()) throw Error('Record success criteria under Edit method before testing.')
+  labMethodReady(e)
   modal(external?'Enter measured window':'Ready to time',`
     ${labBadge(e)}<h3>${esc(s.name)} · Round ${slot.round}</h3>
     <p>A · Ch ${s.channelA} · ${esc(s.loadA)}<br>B · Ch ${s.channelB} · ${esc(s.loadB)}<br>
@@ -225,7 +224,7 @@ function labSaveSummaries(r,clientId) {
     if (!input.reportValidity()) return
     if (!input.value) continue
     const source=$('#s-'+metric).value.trim()
-    if (!source || !r.config.simulated && /^SIMULATED\b/i.test(source)) {
+    if (!labSourceOk(source) || !r.config.simulated && /^SIMULATED\b/i.test(source)) {
       $('#s-'+metric).focus()
       throw Error('Supply the measurement source ID for '+metric+'.')
     }

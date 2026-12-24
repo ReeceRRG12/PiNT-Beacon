@@ -26,8 +26,13 @@ def _flag(value):
 
 
 def _object(pairs):
-    obj = dict(pairs)
-    _require(len(obj) == len(pairs), "Ambiguous JSON with duplicate fields.")
+    obj = {}
+    for key, value in pairs:
+        # iPerf3 repeats target_bitrate in server output. A refused test can
+        # hold two errors, and the first is the reason.
+        same = key not in obj or type(obj[key]) is type(value) and obj[key] == value
+        _require(same or key == "error", "Ambiguous JSON with duplicate fields.")
+        obj.setdefault(key, value)
     return obj
 
 
@@ -76,7 +81,24 @@ def _rate(row):
     return None
 
 
-def _metrics(protocol, sent, received):
+def _loss(data, final):
+    """iPerf3 counts gaps between arrivals, so it knows nothing if none arrived."""
+    packets, lost, percent = (data.get(k) for k in ("packets", "lost_packets", "lost_percent"))
+    if packets == 0:
+        return None
+    if percent in (None, -1):
+        if not packets or lost in (None, -1):
+            return None
+        percent = lost * 100 / packets
+    _require(type(percent) in (int, float) and math.isfinite(percent) and percent <= 100)
+    # A late datagram is counted as lost, then credited back. That can take the
+    # next figure below zero. One interval can't say which it belongs to.
+    if percent < 0:
+        return 0 if final else None
+    return percent
+
+
+def _metrics(protocol, sent, received, final=False):
     row = dict(senderMbps=_rate(sent), receiverMbps=_rate(received),
                retransmits=None, lossPercent=None, jitterMs=None)
     if protocol == "TCP":
@@ -85,17 +107,22 @@ def _metrics(protocol, sent, received):
             _require(count == int(count))
             row["retransmits"] = int(count)
     else:
-        if received.get("lost_percent") not in (None, -1):
-            row["lossPercent"] = _number(received["lost_percent"])
-            _require(row["lossPercent"] <= 100)
-        elif received.get("packets") and received.get("lost_packets") not in (None, -1):
-            packets = _number(received["packets"])
-            lost = _number(received["lost_packets"])
-            _require(lost <= packets)
-            row["lossPercent"] = lost * 100 / packets
-        if received.get("jitter_ms") is not None:
+        row["lossPercent"] = _loss(received, final)
+        if received.get("jitter_ms") is not None and received.get("packets") != 0:
             row["jitterMs"] = _number(received["jitter_ms"])
     return row
+
+
+def _undelivered(sent, received):
+    """Datagrams sent after the last one to arrive. No later arrival shows the gap.
+
+    Sequence numbers give both counts. Allow half a second in flight at the end.
+    """
+    planned, reached = sent.get("packets"), received.get("packets")
+    if type(planned) is not int or type(reached) is not int or not sent.get("seconds"):
+        return 0
+    missing = planned - reached
+    return missing if missing > max(2, planned / _number(sent["seconds"]) / 2) else 0
 
 
 def _intervals(items, protocol, sender, streams):
@@ -112,6 +139,11 @@ def _intervals(items, protocol, sender, streams):
         if any(_flag(r.get("omitted", False)) for r in [total, *parts]):
             continue
         start, end = _number(total["start"]), _number(total["end"])
+        # The end of -O can restart the clock inside an interval. Its times then
+        # disagree with its length, and part of it is warm-up.
+        seconds = total.get("seconds")
+        if seconds is not None and abs(end - start - _number(seconds)) > .1 * seconds:
+            continue
         _require(start < end and (not rows or start >= rows[-1]["end"]))
         sending = _flag(total.get("sender", sender))
         _require(sending == sender, "Inconsistent iPerf3 interval sender and direction.")
@@ -126,7 +158,8 @@ def _parse(doc):
         raise ValueError("iPerf3 reported an error. " + str(doc["error"])[:300])
     start, end = doc["start"], doc["end"]
     version = start["version"]
-    _require(re.match(r"^iperf3?\s+3\.\d+", version, re.I), "Use iPerf3 JSON. iPerf2 is incompatible.")
+    release = re.match(r"^iperf3?\s+3\.(\d+)", version, re.I)
+    _require(release, "Use iPerf3 JSON. iPerf2 is incompatible.")
     test = start["test_start"]
     protocol = test["protocol"]
     _require(protocol in ("TCP", "UDP") and not _flag(test.get("bidir", 0)),
@@ -150,9 +183,27 @@ def _parse(doc):
         legacy = end["sum"]
         received = {k: legacy[k] for k in ("lost_percent", "jitter_ms", "lost_packets", "packets")
                     if k in legacy}
-    metrics = _metrics(protocol, sent, received)
-    _require(metrics["receiverMbps"] is not None or
-             protocol == "UDP" and (metrics["lossPercent"] is not None or metrics["jitterMs"] is not None),
+    undelivered = _undelivered(sent, received) if protocol == "UDP" else 0
+    unknown = undelivered > 0
+    if protocol == "UDP" and not server and not reverse:
+        # Before 3.14, servers didn't separate warm-up losses. A newer client
+        # handles that in its text output, but its JSON gives a wrong figure.
+        lost = received.get("lost_packets") or 0
+        if omit:
+            # It includes the warm-up, with one too many losses in each affected
+            # stream. That can pass 100%.
+            streamed = sum(s["udp"].get("lost_packets") or 0 for s in end.get("streams", []) if "udp" in s)
+            unknown |= lost > 0 and (streamed > lost or int(release[1]) < 14)
+        elif not lost and test.get("blksize") and received.get("bytes") is not None:
+            # It is always zero. The bytes show how many datagrams arrived.
+            arrived = _number(received["bytes"]) / _number(test["blksize"])
+            unknown |= (received.get("packets") or 0) - arrived > 2
+    if unknown:
+        received = {k: v for k, v in received.items() if k not in ("lost_packets", "lost_percent")}
+    metrics = _metrics(protocol, sent, received, True)
+    _require(metrics["receiverMbps"] is not None or protocol == "UDP" and (
+                 received.get("packets") is not None or metrics["lossPercent"] is not None
+                 or metrics["jitterMs"] is not None),
              "Missing final iPerf3 receiver summary. Check for an interrupted run.")
     seconds = received.get("seconds", received.get("end"))
     if seconds is not None:
@@ -184,19 +235,24 @@ def _parse(doc):
     for key in ("target_bitrate", "blksize"):
         if key in test:
             _number(test[key])
-    return dict(version=version, protocol=protocol, direction="download" if reverse else "upload",
-                streams=streams, duration=duration, omit=omit, measuredSeconds=seconds,
-                timestamp=timestamp, host=host, port=port, cookie=cookie,
-                targetBps=test.get("target_bitrate"), blockSize=test.get("blksize"),
-                intervals=rows, **metrics)
+    result = dict(version=version, protocol=protocol, direction="download" if reverse else "upload",
+                  streams=streams, duration=duration, omit=omit, measuredSeconds=seconds,
+                  timestamp=timestamp, host=host, port=port, cookie=cookie,
+                  targetBps=test.get("target_bitrate"), blockSize=test.get("blksize"),
+                  intervals=rows, **metrics)
+    if undelivered:
+        result.update(undelivered=undelivered, sentPackets=sent["packets"])
+    return result
 
 
 def parse(raw):
     """Decode complete JSON. Callers retain raw output on any failure."""
     try:
-        return _parse(_decode(raw))
+        result = _parse(_decode(raw))
+        json.dumps(result, ensure_ascii=False).encode()  # Half a character could never be saved.
+        return result
     except (json.JSONDecodeError, RecursionError, KeyError, AttributeError, TypeError,
-            OverflowError, ZeroDivisionError) as exc:
+            OverflowError, ZeroDivisionError, UnicodeEncodeError) as exc:
         raise ValueError("Malformed or truncated iPerf3 JSON. Check the file and tool version.") from exc
 
 

@@ -32,36 +32,46 @@ function labReceiver(clients) {
 function labResults(run) {
   const {aps,scenario}=run.config
   const loaded=aps.filter((ap,i)=>(i===0?scenario.loadA:scenario.loadB)==='loaded')
-  const clients=run.config.clients.filter(c=>loaded.some(ap=>ap.id===c.apId))
   const metrics={receiver:'Mbps',latency:'ms',p95:'ms',loss:'%',retry:'%',utilisation:'%'}
+  const raw=new Set()
   // Keep manual and imported series distinct. Never patch gaps in a series
   // with manual readings or treat a missing value as zero.
-  const byClient=new Map(clients.map(c=>[c.id,{...c}]))
-  const raw=new Set()
-  for (const [metric,unit] of Object.entries(metrics)) {
-    const usable=row=>row.metric===metric && row.unit===unit && byClient.has(row.clientId) &&
-      Number.isFinite(row.value) && row.value>=0 && (unit!=='%' || row.value<=100)
-    const samples=run.samples.filter(usable)
-    if (samples.length) raw.add(metric)
-    for (const c of byClient.values()) c[metric]=[]
-    for (const row of samples.length?samples:run.summaries.filter(usable))
-      byClient.get(row.clientId)[metric].push(row)
+  function readings(clients,raw=new Set()) {
+    const byClient=new Map(clients.map(c=>[c.id,{...c}]))
+    for (const [metric,unit] of Object.entries(metrics)) {
+      const usable=row=>row.metric===metric && row.unit===unit && byClient.has(row.clientId) &&
+        Number.isFinite(row.value) && row.value>=0 && (unit!=='%' || row.value<=100)
+      const samples=run.samples.filter(usable)
+      if (samples.length) raw.add(metric)
+      for (const c of byClient.values()) c[metric]=[]
+      for (const row of samples.length?samples:run.summaries.filter(usable))
+        byClient.get(row.clientId)[metric].push(row)
+    }
+    return [...byClient.values()]
   }
-  const observed=[...byClient.values()]
+  const isLoaded=c=>loaded.some(ap=>ap.id===c.apId)
+  const observed=readings(run.config.clients.filter(isLoaded),raw)
+  // An idle AP carries no test traffic, but its latency, utilisation and other
+  // readings still count. Keep them out of the loaded clients' figures.
+  const quiet=readings(run.config.clients.filter(c=>!isLoaded(c)))
+    .filter(c=>Object.keys(metrics).some(metric=>metric!=='receiver' && c[metric].length))
+  for (const c of quiet) c.receiver=[]
   function result(group,subject) {
-    const totals=labReceiver(group)
+    const totals=group.length?labReceiver(group):[]
     const row={subject,total:labMedian(totals),count:totals.length}
     for (const metric of ['latency','p95','loss','retry','utilisation'])
       row[metric]=labMedian(group.map(c=>labMedian(c[metric].map(r=>r.value))))
     return row
   }
   const accessPoints=loaded.map(ap=>result(observed.filter(c=>c.apId===ap.id),ap))
-  const combined=result(observed)
+  const combined=result(loaded.length?observed:quiet)
   if (accessPoints.some(ap=>ap.total===null)) {
     combined.total=null
     combined.count=0
   }
-  return {...combined,aps:accessPoints,clients:observed.map(c=>result([c],c)),raw}
+  const idle=aps.map(ap=>quiet.filter(c=>c.apId===ap.id)).filter(group=>group.length).map(group=>({
+    ...result(group,aps.find(ap=>ap.id===group[0].apId)),clients:group.map(c=>result([c],c))}))
+  return {...combined,aps:accessPoints,clients:observed.map(c=>result([c],c)),idle,raw}
 }
 
 function labConditions(config, omitChannelB=false, omitOfdma=false) {
@@ -69,7 +79,7 @@ function labConditions(config, omitChannelB=false, omitOfdma=false) {
   return JSON.stringify([
     config.band,config.layout,config.background,config.wiredMbps,config.headroom,
     config.warmup,config.duration,config.mode,
-    config.aps.map(a=>[a.id,a.model,a.firmware,a.ssid,a.bssid,a.position,a.power,a.width]),
+    config.aps.map(a=>[a.id,a.model,a.firmware,a.ssid,bssidKey(a.bssid),a.position,a.power,a.width]),
     config.clients.map(c=>[c.id,c.apId,c.model,c.os,c.position]),
     s.loadA,s.loadB,s.channelA,omitChannelB?null:s.channelB,
     omitOfdma?null:s.ofdma,s.wifiMode,s.profile,s.offered,s.direction
@@ -178,16 +188,13 @@ function labAnalysis(e) {
   return {series,baseline,pairs,differences,omitted}
 }
 
-function labCompare(e,redact=false) {
+// A redacted report passes the function that names everything else in it.
+function labCompare(e,redact=null) {
   const {series,baseline,pairs,differences,omitted}=labAnalysis(e)
   const show=(x,unit='')=>Number.isFinite(x)?Number(x.toFixed(2))+unit:'Unavailable'
   const signed=(x,unit)=> (x>0?'+':'')+show(x,unit)
-  function label(obj,list,type) {
-    if (!redact && obj?.name) return obj.name
-    const index=list.findIndex(x=>x.id===obj?.id)
-    return index<0 ? type : type+' '+(index+1)
-  }
-  const scenario=g=>label(g.config.scenario,e.scenarios,'Scenario')+(g.changed?' · earlier settings #'+g.number:'')+
+  const label=(obj,type)=>redact?redact(type,obj?.id):obj?.name||type
+  const scenario=g=>label(g.config.scenario,'Scenario')+(g.changed?' · earlier settings #'+g.number:'')+
     (g.measured!==g.config.duration?' · '+show(g.measured,' s'):'')
   const table=(title,headers,rows)=>`<div class="lab-scroll" tabindex="0" role="region" aria-label="${esc(title)}">
     <table><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
@@ -205,7 +212,7 @@ function labCompare(e,redact=false) {
       g.count+' / '+g.rows.length,change,show(g.latency,' ms'),show(g.loss,'%')]
   })
   let html=panel('Receiver goodput'+(e.simulated?' · SIMULATED':''),
-    summary.length ? `<p>Baseline · ${esc(label(e.scenarios.find(s=>s.id===e.baselineId),e.scenarios,'Scenario'))}.
+    summary.length ? `<p>Baseline · ${esc(label(e.scenarios.find(s=>s.id===e.baselineId),'Scenario'))}.
       Medians across repetitions. Each repetition uses its latest completed, included run.
       Changes in plan or measured duration (nearest second) create separate rows. “Other settings differ” flags changes beyond AP B’s channel compared with the baseline.</p>`+
       table('Scenario medians',['Scenario','Combined','Range (Mbps)','Used / runs','Change','Latency','Loss'],summary) :
@@ -234,11 +241,11 @@ function labCompare(e,redact=false) {
         if (group.changed) changes.unshift('Plan changed')
         if (run.scanPause>0) changes.push('Auto scans paused')
         runs.push([id,scenario(group),...metrics(result),result.raw.has('receiver')?'CSV':result.clients.some(c=>c.count)?'Manual':'Unavailable',changes.join(' · ')||''])
-        for (const ap of result.aps) {
-          const name=label(ap.subject,e.aps,'AP')
+        for (const ap of [...result.aps,...result.idle]) {
+          const name=label(ap.subject,'AP')+(ap.clients?' · not loaded':'')
           receivers.push([id,name,'Total',...metrics(ap),show(ap.utilisation,'%')])
-          for (const c of result.clients.filter(c=>c.subject.apId===ap.subject.id))
-            receivers.push([id,name,label(c.subject,e.clients,'Client'),...metrics(c),''])
+          for (const c of ap.clients||result.clients.filter(c=>c.subject.apId===ap.subject.id))
+            receivers.push([id,name,label(c.subject,'Client'),...metrics(c),''])
         }
       }
     }
@@ -251,7 +258,7 @@ function labCompare(e,redact=false) {
       The receiver column shows the median across matching windows. For a single client it shows the median across readings. The count n refers to those windows or readings.</p>`)
     html+=panel('AP and client results',
       table('AP and client results',['Run','AP','Client',...headers,'AP utilisation'],receivers)+
-      '<p>Other metrics show medians by client, then across clients. P95 summarises reported 95th percentiles. AP totals can cover different windows and should not be added.</p>')
+      '<p>Other metrics show medians by client, then across clients. P95 summarises reported 95th percentiles. AP totals can cover different windows and should not be added. Readings from an AP with no test load have their own rows and stay out of the other tables, unless neither AP is loaded.</p>')
   }
   if (omitted.length) html+=panel('Outside comparison',
     table('Outside comparison',['Run','Reason'],omitted.map(({index,run,reason})=>{

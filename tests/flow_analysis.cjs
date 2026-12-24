@@ -58,7 +58,7 @@ const malicious=labCopy(e)
 malicious.runs[0].config.clients[0].name='Private <script>'
 malicious.runs[0].evidence='Private <script>'
 assert.match(flowCompare(malicious),/Private &lt;script&gt;/)
-assert.doesNotMatch(flowCompare(malicious,true),/Private|<script>/)
+assert.doesNotMatch(flowCompare(malicious,(type,id)=>type+' x'),/Private|<script>/)
 for (const change of [
   (run,a,b)=>{a.intervals=[]},
   (run,a,b)=>{a.intervals[1].start_utc=null},
@@ -150,12 +150,83 @@ for (const {record:r} of measured.flow.records)
 const interior=analyse(measured)
 assert.equal(interior.mbps,170)
 assert.equal(interior.count,2)
-assert.equal(interior.partial,true)
+assert.equal(interior.partial,false) // only the edge interval at each end is uncertain
 assert.equal(interior.startUtc,'2026-01-01T00:00:01.000Z')
 assert.equal(interior.endUtc,'2026-01-01T00:00:03.000Z')
 for (const {record:r} of measured.flow.records)
   for (const item of r.intervals) item.timing_source='client-start'
 assert.equal(analyse(measured).mbps,null) // upload receiver may never borrow client start
+
+// Live clocks are never exact, so the outermost intervals can't be guaranteed.
+// Nothing else may be missing from a complete result.
+function liveRun(index,rates,{duration=10,tail=0,late=0,skip=null,exact=false}={}) {
+  const run=make(index), group=labId()
+  run.config.simulated=exact
+  for (const [i,{record:r}] of run.flow.records.entries()) {
+    const origin=Date.parse('2026-01-01T00:00:00Z')+(i?late*1000:0)
+    const utc=t=>new Date(origin+(i?3:-2)+1000*t).toISOString()
+    Object.assign(r,{source:'live',id:labId(),group_id:group,started:utc(0),ended:utc(duration+tail)})
+    Object.assign(r.clock,{method:'synthetic clock test',offset_ms:i?3:-2,uncertainty_ms:.2})
+    Object.assign(r.config,{duration,interval:1})
+    const edges=[...Array(duration+1).keys()]
+    if (tail) edges.push(duration+tail)
+    const mbps=rates[i], bytes=seconds=>Math.round(mbps*125000*seconds)
+    r.intervals=edges.slice(1).map((end,j)=>({...r.intervals[0],start:edges[j],end,seconds:end-edges[j],
+      start_utc:utc(edges[j]),end_utc:utc(end),mbps,bytes:bytes(end-edges[j]),
+      timing_source:'receiver-window',timing_uncertainty_ms:.3})).filter((_,j)=>j!==skip)
+    Object.assign(r.summaries[0],{seconds:duration+tail,mbps,bytes:bytes(duration+tail)})
+    if (!exact) continue
+    // Simulated clocks have no error, so every interval can be matched.
+    Object.assign(r,{source:'simulated',clock:{...r.clock,method:'simulated',uncertainty_ms:0}})
+    for (const row of r.intervals) Object.assign(row,{timing_source:null,timing_uncertainty_ms:null})
+  }
+  return run
+}
+const liveTest={...labCopy(e),simulated:false,duration:10,runs:[liveRun(4,[80,90]),liveRun(5,[100,100])]}
+assert.equal(analyse(liveTest.runs[0]).count,8)
+assert.equal(flowSeries(liveTest).series.map(s=>s.median).join(),'170,200')
+assert.ok(Math.abs(flowSeries(liveTest).pairs[0].penalty-15)<1e-9)
+const tailed=analyse(liveRun(4,[80,90],{tail:.125}))
+assert.equal([tailed.count,tailed.partial,tailed.mbps].join(),'9,false,170')
+for (const options of [{late:2},{skip:0},{skip:4},{skip:9},{tail:1.2}])
+  assert.equal(analyse(liveRun(4,[80,90],options)).partial,true,JSON.stringify(options))
+assert.match(analyse(liveRun(4,[80,90],{tail:1.2})).reason,/over a second past/)
+assert.match(analyse(liveRun(4,[80,90],{skip:4})).reason,/partial receiver window/)
+for (const [late,count,partial] of [[0,10,false],[1,9,true]]) {
+  const row=analyse(liveRun(4,[80,90],{exact:true,late}))
+  assert.equal([row.count,row.partial].join(),[count,partial].join())
+}
+// The controller's own exclusions count for a group, as the total needs every client.
+for (const [report,ok] of [[{partial:false,excluded:[]},true],[{partial:false,excluded:['x']},false],[{partial:true,excluded:[]},false]]) {
+  const run=liveRun(4,[80,90]), records=run.flow.records.map(x=>x.record)
+  run.flow.group={source:'live',expected:records.map(r=>r.endpoint_id),missing:[],experiment_id:records[0].experiment_id,
+    group_id:records[0].group_id,clients:Object.fromEntries(records.map(r=>[r.endpoint_id,{run_id:r.id}])),settings:{},
+    directions:{upload:{mbps:170,...report}}}
+  assert.equal(analyse(run).reason,ok?'':'Controller coverage is partial or unverified.')
+}
+
+// A lone station uses its own summary. The window can include late data, and
+// Flow's controller always calls one client partial. It lists the client as
+// excluded if its clock timing is too loose to match with others.
+function single(seconds,report) {
+  const run=make(0), record=run.flow.records[0].record
+  run.flow.records.length=1
+  run.config.simulated=false
+  Object.assign(record,{source:'live'})
+  Object.assign(record.config,{duration:10})
+  Object.assign(record.summaries[0],{seconds,mbps:80,bytes:Math.round(1e7*seconds)})
+  if (report) run.flow.group={source:'live',expected:[record.endpoint_id],missing:[],experiment_id:record.experiment_id,
+    group_id:record.group_id,clients:{[record.endpoint_id]:{run_id:record.id}},settings:{},
+    directions:{upload:{mbps:null,partial:true,excluded:[],...report}}}
+  return analyse(run)
+}
+for (const [seconds,partial] of [[9.97,true],[9.98,false],[10,false],[10.04,false],[10.125,false],[11,false],[11.1,true]])
+  assert.equal(single(seconds).partial,partial,seconds)
+assert.match(single(9.5).reason,/partial receiver window/)
+assert.match(single(12).reason,/over a second past/)
+assert.equal(single(10,{}).reason,'')
+assert.equal(single(10,{}).mbps,80)
+assert.equal(single(10,{excluded:['client']}).reason,'')
 const gap=make()
 for (const {record:r} of gap.flow.records) {
   r.config.duration=r.summaries[0].seconds=5

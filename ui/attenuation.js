@@ -13,6 +13,8 @@ const AttUI=(()=>{
   let stage='',profile,pair,trial,session,snapshot,connected,seen,manualText='',limit
   let filter='',network='',frequency='',message=''
   let lastScan=-Infinity, reading=false
+  // The plan chosen for each position. The pair holds it only once the point is marked.
+  let floors={}
   function show(next) {
     stage=next
     dlg.close()
@@ -37,6 +39,7 @@ const AttUI=(()=>{
     pair=profile.pairs.at(-1)
     show('review')
   }
+  const saveState=()=>simulated() && !profiles().includes(profile)?'Example only':labSaveStatus()
   function render() {
     if (stage==='library') return `<div class="lab at">${AttLibrary.render()}</div>`
     const n=steps.indexOf(stage)
@@ -45,8 +48,7 @@ const AttUI=(()=>{
     const controls=session?'':btn('labHome','Lab','lab')+
       (stage==='target'&&!profile?'':btn('attHome','New profile','plus'))+
       (!isDemo()&&!simulated()?btn('attLibrary','Material library','folder'):'')
-    const saveState=simulated() && !profiles().includes(profile)?'Example only':labSaveStatus()
-    const title=heading('Attenuation Profiler',simulatedBadge+`<span id="lab-saved">${saveState}</span>`,controls)
+    const title=heading('Attenuation Profiler',simulatedBadge+`<span id="lab-saved">${saveState()}</span>`,controls)
     const body=stage==='target'?targets():stage==='configure'?configure():stage==='review'||stage==='finish'?reviewPage():capturePage()
     return `<div class="lab at">${title}<ol class="at-progress">${progress}</ol>${body}</div>`
   }
@@ -248,9 +250,9 @@ const AttUI=(()=>{
         <div class="lab-grid">${field('dA','Reference distance (m)',metres)}${field('dB','Obstructed distance (m)',metres)}</div>
         <label class="check"><input id="at-compensate" type="checkbox" ${x.compensate?'checked':''}>Also show a distance-adjusted estimate</label>
         <p>Use actual three-dimensional distances. Subtracting 20 × log₁₀(dB / dA) approximates free-space loss only. Indoor multipath, antenna patterns and diffraction remain. The observed loss is preserved.</p></details>
-      ${doc.plans.length && (!p.simulated||isDemo())?`<details ${x.pointA||x.pointB?'open':''}><summary>Link positions to survey plans and pins</summary>
+      ${doc.plans.length && (!p.simulated||isDemo())?`<details ${floorOf('A')||floorOf('B')?'open':''}><summary>Link positions to survey plans and pins</summary>
         <p>Choose a plan for each position, then click the drawing or choose an existing pin. No survey pins will move.</p>
-        <div class="at-columns">${['A','B'].map(k=>`<div><label>${k==='A'?'A · Reference':'B · Obstructed'}${select('at-plan'+k,[['','No plan'],...doc.plans.map(q=>[q.id,q.name])],x['point'+k]?.planId,'Floor or deck '+k)}</label><div id="at-point${k}">${planView(k,x['point'+k]?.planId)}</div></div>`).join('')}</div></details>`:''}`)}
+        <div class="at-columns">${['A','B'].map(k=>`<div><label>${k==='A'?'A · Reference':'B · Obstructed'}${select('at-plan'+k,[['','No plan'],...doc.plans.map(q=>[q.id,q.name])],floorOf(k),'Floor or deck '+k)}</label><div id="at-point${k}">${planView(k,floorOf(k))}</div></div>`).join('')}</div></details>`:''}`)}
       <div class="row">${btn('attReady','Prepare reference','right','primary at-big')}</div></div>`
   }
   function sourceNote(t) {
@@ -258,6 +260,9 @@ const AttUI=(()=>{
       scan:'Each active scan takes time and may disrupt traffic. Allow longer captures. Repeated cached readings are rejected. With no timestamps, distinct scan levels have uncertain freshness.',
       manual:'Use genuine dBm readings from the same instrument and radio. Timing and freshness cannot be inferred from typed values.',
       demo:'SIMULATED · Scripted readings from a fictional radio. No Wi-Fi access.'}[t.source]
+  }
+  function floorOf(k) {
+    return pair['point'+k]?.planId || (floors.pair===pair.id && floors[k]) || ''
   }
   function planView(k,id) {
     const floor=doc.plans.find(f=>f.id===id)
@@ -270,11 +275,25 @@ const AttUI=(()=>{
   }
   function mark(k,coords=null) {
     const planId=text('plan'+k)
+    floors={...floors.pair===pair.id?floors:{pair:pair.id},[k]:planId}
     pair['point'+k]=coords?{planId,...coords}:null
     $('#at-point'+k).innerHTML=planView(k,planId)
   }
+  // Any redraw builds this page from the draft, so the draft has to hold whatever has been typed.
+  function keep() {
+    if (stage!=='configure' || !$('#at-config')) return
+    if (!profile.pairs.length) {
+      for (const key of ['name','location','material','category','construction','method','notes']) profile[key]=text(key)
+      profile.thickness=number('thickness')
+    }
+    for (const key of ['duration','settle','power','height','offset','vertical','repetitions','dA','dB'])
+      if ($('#at-'+key)) pair[key]=number(key)
+    for (const key of ['position','mount','floorA','floorB','geometry','colocated']) pair[key]=text(key)
+    pair.compensate=$('#at-compensate').checked
+  }
   function ready() {
     for (const el of $$('#at-config input')) {
+      if (el.closest('#at-levels[hidden]')) continue
       if (!el.checkValidity() || (el.required && !el.value.trim())) {
         if (el.closest('details')) el.closest('details').open=true
         el.focus()
@@ -282,22 +301,19 @@ const AttUI=(()=>{
         return
       }
     }
-    const compensate=$('#at-compensate').checked
-    if (compensate || ['dA','dB'].some(k=>number(k)!=null && number(k)<=0)) {
+    if ($('#at-compensate').checked || ['dA','dB'].some(k=>number(k)!=null && number(k)<=0)) {
       $('#at-distances').open=true
       M.distance(number('dA'),number('dB'))
     }
-    if (!profile.pairs.length) {
-      if (number('thickness')===0) throw Error('Enter a positive thickness or leave it blank.')
-      for (const key of ['name','location','material','category','construction','method','notes']) profile[key]=text(key)
-      profile.thickness=number('thickness')
+    if (!profile.pairs.length && number('thickness')===0) throw Error('Enter a positive thickness or leave it blank.')
+    for (const k of ['A','B']) {
+      const chosen=$('#at-plan'+k)?.value
+      if (chosen && !pair['point'+k]) throw Error('Choose a pin or mark position '+k+' on its plan.')
+      if (!chosen) pair['point'+k]=null // Its plan may have been removed since.
     }
-    for (const k of ['A','B']) if ($('#at-plan'+k)?.value && !pair['point'+k])
-      throw Error('Choose a pin or mark position '+k+' on its plan.')
-    for (const key of ['duration','settle','power','height','offset','vertical','repetitions','dA','dB'])
-      if ($('#at-'+key)) pair[key]=number(key)
-    for (const key of ['position','mount','floorA','floorB','geometry','colocated']) pair[key]=text(key)
-    pair.compensate=compensate
+    keep()
+    // Hidden for the other methods, so they must not reach the evidence.
+    if (profile.method!=='levels') Object.assign(pair,{floorA:'',floorB:'',vertical:null,offset:null})
     prepare('reference')
   }
   function prepare(side) {
@@ -334,7 +350,7 @@ const AttUI=(()=>{
         <b>${s.count} valid · ${s.missing} missing or rejected</b><p>${s.fresh} verified fresh · SD ${V.db(s.sd)} · interval ${V.num(s.cadence,' s')}</p></div>
         ${V.plot(b?x.reference:trial,b?trial:null)}</div>
         ${advice?alertBox(advice):''}${prior?alertBox('Accepting moves the previous capture into the evidence history.'):''}
-        <div class="row">${btn('attRetry','Retry','sync')}${!manual && limit<900?btn('attLonger','Retry +15 s','plus'):''}
+        <div class="row">${btn('attRetry','Retry','sync')}${!manual && trial.timeLimit<900?btn('attLonger','Retry +15 s','plus'):''}
         ${btn('attAccept',ok?'Accept capture':'Keep as unusable','check',ok?'primary at-big':'')}${btn('attBack','Discard trial')}</div>${raw(trial,'Inspect trial readings')}`)
     }
     return V.card(progress+V.placement(profile.method,stage)+
@@ -446,7 +462,12 @@ const AttUI=(()=>{
       btn('close','Cancel')+btn('attReason:'+i,'Exclude','check','primary'))
   }
   async function markExcluded(i,reason) {
-    await commit({...profile.pairs[i],exclusion:reason})
+    const next={...profile.pairs[i],exclusion:reason}
+    if (profiles().includes(profile)) await commit(next)
+    else { // An example stays out of the workspace until it is kept.
+      profile={...profile,pairs:profile.pairs.map((p,n)=>n===i?next:p)}
+      pair=next
+    }
     show('review')
   }
   function back() {
@@ -484,7 +505,8 @@ const AttUI=(()=>{
       case 'attExtend': return session?.extend()
       case 'attAccept': return accept()
       case 'attRetry': case 'attLonger':
-        if (cmd==='attLonger') limit=Math.min(limit+15,900)
+        // The trial may already have been extended.
+        if (cmd==='attLonger') limit=Math.min(trial.timeLimit+15,900)
         trial=null
         return show(stage)
       case 'attReview': return show('review')
@@ -511,6 +533,8 @@ const AttUI=(()=>{
     const {id,value}=event.target
     if (id==='at-search') { filter=value; $('#at-rows').innerHTML=radioTable() }
     if (id==='at-duration') $('#at-preset').value='custom'
+    if (id==='at-readings') manualText=value
+    keep()
   })
   document.addEventListener('change',event=>{
     const {id,value}=event.target
@@ -536,6 +560,8 @@ const AttUI=(()=>{
       const pin=value?measure(value):null
       mark(id.at(-1),pin?{x:pin.x,y:pin.y,pinId:pin.id}:null)
     }
+    if (id==='at-readings') manualText=value
+    keep()
   })
   document.addEventListener('keydown',event=>{
     if (page!=='lab' || dlg.open || working || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
@@ -548,5 +574,5 @@ const AttUI=(()=>{
   })
   document.addEventListener('visibilitychange',()=>{if (document.hidden) session?.interrupt()})
   window.addEventListener('pagehide',()=>session?.interrupt())
-  return {active,running,simulated,reset,leave,render,home,library,store,review,action}
+  return {active,running,simulated,saveState,reset,leave,render,home,library,store,review,action}
 })()

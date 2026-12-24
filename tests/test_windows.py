@@ -42,6 +42,15 @@ class Elements(unittest.TestCase):
                                          (2, 50, 0, 160, 5250), (1, 106, 0, None, None)):
             info = parse_ies(ie(192, bytes((code, a, b, 0, 0))), 36, "5")
             self.assertEqual((info["width"], info["center"]), (width, centre))
+        # The same 160 MHz, with its centre in the second segment of HT Operation.
+        def ht(second):
+            return ie(61, bytes((36, 5)) + (second << 5).to_bytes(2, "little") + bytes(18))
+
+        vht_in_he = ie(255, bytes((36, 0, 0x40, 0, 0, 0, 0, 1, 42, 0)))
+        for data in (ie(192, bytes((1, 42, 0, 0, 0))), vht_in_he):
+            for second, width, centre in ((50, 160, 5250), (0, 80, 5210), (51, 80, 5210)):
+                info = parse_ies(ht(second) + data, 36, "5")
+                self.assertEqual((info["width"], info["center"]), (width, centre))
         info = parse_ies(ie(192, bytes((1, 42, 106, 0, 0))), 36, "5")
         self.assertEqual(info["segment_centers"], [5210, 5530])
         self.assertIsNone(info["width"])
@@ -64,6 +73,13 @@ class Elements(unittest.TestCase):
         self.assertEqual((info["station_count"], info["channel_utilisation"]), (259, 20.0))
         self.assertIsNone(info["width"])
         self.assertEqual(parse_ies(ie(48, rsn[:-1]), None, None)["security"], "RSN")
+        # Both elements mean both generations are allowed, in either order.
+        wpa = ie(221, bytes.fromhex("0050f201 0100 0050f202 0100 0050f202 0100 0050f202"))
+        self.assertEqual(parse_ies(wpa, None, None)["security"], "WPA")
+        for akm, name in ((2, "WPA/WPA2 Personal"), (1, "WPA/WPA2 Enterprise")):
+            both = ie(48, bytes.fromhex("0100 000fac02 0100 000fac04 0100 000fac") + bytes((akm,)))
+            self.assertEqual(parse_ies(both + wpa, None, None)["security"], name)
+            self.assertEqual(parse_ies(wpa + both, None, None)["security"], name)
 
 
 def _sample(kind):
@@ -280,6 +296,32 @@ class Windows(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "complete"):
             win.scan()
         self.assertEqual(self.native.closed, 2)
+
+    def test_a_slow_scan_is_kept(self):
+        """Some adapters need longer than the usual 4 s to report completion."""
+        def adapter(seconds):
+            return SimpleNamespace(Event=lambda: SimpleNamespace(set=lambda: None, wait=lambda limit: seconds <= limit))
+
+        with patch.object(win, "threading", adapter(6)):
+            self.assertEqual(win.scan()[0]["channel"], 36)
+        with patch.object(win, "threading", adapter(60)), self.assertRaisesRegex(OSError, "timed out"):
+            win.scan()
+
+    def test_large_error_codes_stay_ordinary_errors(self):
+        def describe(code):  # CPython reads the code as a signed C int.
+            if not -2**31 <= code < 2**31:
+                raise OverflowError("signed integer is greater than maximum")
+            return "Adapter removed."
+
+        with patch.object(C, "FormatError", create=True, side_effect=describe):
+            for code in (170, 0x80340018, 0x80342001):
+                with self.subTest(code=code):
+                    self.native.status = code
+                    info = win.connection()
+                    self.assertEqual(info["status"], "unavailable")
+                    self.assertIn("Adapter removed.", info["message"])
+                    with self.assertRaisesRegex(OSError, "Adapter removed."):
+                        win.scan()
 
     def test_host_receive_time_distinguishes_cache_from_identical_rssi(self):
         start = 1704067200 * 10**9

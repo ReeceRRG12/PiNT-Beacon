@@ -73,6 +73,8 @@ function pathWarnings(entry) {
   const warnings=[...(entry.routes?.[entry.profile?.address]?.warnings||[]),
     ...(entry.before?.warnings||[]),...(entry.after?.warnings||[])]
   if (entry.changed) warnings.push('Local link or route changed during this test.')
+  else if (entry.changed===null) warnings.push('Beacon could not check whether the link changed during this test.')
+  if (entry.result?.undelivered) warnings.push(undeliveredNote(entry.result)+' iPerf3 cannot count them as lost, so Beacon leaves the loss blank.')
   return warnings.length?alertBox([...new Set(warnings)].join(' ')):''
 }
 
@@ -113,7 +115,7 @@ function pathRunTests(e,run) {
   const groups=(e.iperf?.groups||[]).filter(group=>group.runId===run.id)
   return `<div class="lab-item">${btn('pathRun:'+run.id,'Test path','scan')}
     ${groups.map(g=>btn('pathGroup:'+g.id,'iPerf3 · '+esc(g.code)+' · '+g.entries.length+' entries','history')).join('')}
-    ${(run.quick||[]).map(t=>`<p>OpenSpeedTest · This laptop · ${dateTime(t.end,true)} · ${fmt(t.download,' Mbps')} ↓ / ${fmt(t.upload,' Mbps')} ↑ · HTTP ${fmt(t.latency,' ms')}${t.changed?' · Link changed':''}</p>`).join('')}
+    ${(run.quick||[]).map(t=>`<p>OpenSpeedTest · This laptop · ${dateTime(t.end,true)} · ${fmt(t.download,' Mbps')} ↓ / ${fmt(t.upload,' Mbps')} ↑ · HTTP ${fmt(t.latency,' ms')}${esc(testNotes(t))}</p>`).join('')}
     ${run.quick?.length?raw(run.quick,'Quick tests · separate windows'):''}</div>`
 }
 function pathPinFlow(pin) {
@@ -129,10 +131,12 @@ function pathPinFlow(pin) {
   e.clients[0].name='Survey laptop'
   e.clients[0].position=pin.room
   e.aps[0].ssid=observed.ssid||''
-  e.aps[0].bssid=observed.bssid||''
   const scenario=e.scenarios[0]
-  if (band===observed.band && Number.isInteger(observed.channel) && observed.channel>=1 && observed.channel<=233)
-    scenario.channelA=observed.channel
+  // A BSSID and channel belong to one radio. Another band needs its own.
+  if (band===observed.band) {
+    e.aps[0].bssid=observed.bssid||''
+    if (Number.isInteger(observed.channel) && observed.channel>=1 && observed.channel<=233) scenario.channelA=observed.channel
+  }
   page='lab'
   labAdd(e,'flow')
   flowPrepare(e,e.schedule.find(slot=>slot.scenarioId===scenario.id),pin.id)

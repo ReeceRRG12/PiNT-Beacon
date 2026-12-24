@@ -174,6 +174,18 @@ class NativeBridgeTests(unittest.TestCase):
         self.native.run_ip.assert_not_called()
         self.network.native_path.assert_not_called()
 
+    def test_closing_while_the_adapters_are_read_stops_the_browse(self):
+        self.fake_runtime()
+        rows = self.desktop.flow_native_sources()
+
+        def closing():
+            self.desktop._shutdown()
+            return rows
+
+        with patch.object(flow_native, "sources", side_effect=closing), \
+                patch("app.flow_discovery.browse", side_effect=lambda source, addresses, cancel: cancel.is_set()):
+            self.assertTrue(self.desktop.flow_native_discover(SOURCE))
+
     def test_one_review_one_run_and_portable_result(self):
         self.fake_runtime()
         self.assertEqual(self.desktop.flow_native_sources(), [dict(address=SOURCE, interface="en7")])

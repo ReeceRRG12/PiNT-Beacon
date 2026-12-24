@@ -79,7 +79,7 @@ def _check_cancel(cancelled):
         raise InterruptedError("Download cancelled.")
 
 
-def _https_context():
+def https_context():
     context = ssl.create_default_context()
     # A frozen Mac app may still point to the build machine's OpenSSL prefix.
     # Keep certificate and hostname validation enabled, and respect local overrides.
@@ -98,7 +98,7 @@ def _receive(path, accept, private, consume, limit, cancelled):
         size = 0
         while True:
             _check_cancel(cancelled)
-            chunk = stream.read(128 * 1024)
+            chunk = stream.read1(128 * 1024)  # Return what has arrived, so Cancel is prompt.
             _check_cancel(cancelled)
             if not chunk:
                 return size
@@ -110,7 +110,7 @@ def _receive(path, accept, private, consume, limit, cancelled):
 
     if not private:
         request = Request(API + path, headers={"Accept": accept, "User-Agent": "PiNT-Beacon/" + VERSION})
-        with urlopen(request, timeout=20, context=_https_context()) as response:
+        with urlopen(request, timeout=20, context=https_context()) as response:
             if not response.url.startswith("https://"):
                 raise ValueError("An HTTPS download is required.")
             return copy(response)
@@ -147,12 +147,12 @@ def _receive(path, accept, private, consume, limit, cancelled):
                 proc.kill()
 
 
-def check():
+def check(cancelled=None):
     for private in (False, True):
         data = bytearray()
         try:
             _receive("?per_page=100", "application/vnd.github+json", private,
-                     data.extend, 4 * 1024**2, None)
+                     data.extend, 4 * 1024**2, cancelled)
         except HTTPError as exc:
             exc.close()
             if exc.code == 404 and not private:

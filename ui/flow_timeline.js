@@ -23,6 +23,8 @@ function flowTraces(run,iperf=[]) {
   function add(g,name,units,station,start,end,value,kind='point',note='') {
     if (![start,end].every(Number.isFinite) || end<start || Math.max(Math.abs(start),Math.abs(end))>172800 ||
         !(Number.isFinite(value) || (kind==='event' && typeof value==='string' && value))) return
+    // One track holds points or windows, never both. The cursor reads them differently.
+    if (g.tracks.has(name) && g.tracks.get(name).kind!==kind) name+=kind==='interval'?' · windows':' · points'
     if (!g.tracks.has(name)) g.tracks.set(name,{name,units,kind,series:new Map(),min:Infinity,max:-Infinity})
     const track=g.tracks.get(name)
     if (!track.series.has(station)) track.series.set(station,[])
@@ -348,13 +350,10 @@ function flowPlot(host,g) {
         if (p) values.push(track.name+' '+id+' '+text)
       }
       if (track.kind==='rf') {
-        const t=time-rf.offset
-        const frame=rf.frames.findLast(f=>f.t<=t)
-        let text='No RF sample'
-        if (frame && t<frame.t+frame.dt && frame.type==='frame') {
-          const max=Math.max(...frame.values)
-          text='Peak '+show(max)+' '+config.units+' at '+show(config.first+frame.values.indexOf(max)*config.spacing)+' MHz'
-        }
+        // USB snapshots are far shorter than a pixel, so read the whole column under the cursor.
+        const {event,bin,count}=SpectrumPlot.column(rf.frames,config,canvases[i].width||1,left-rf.offset,right-rf.offset,time-rf.offset)
+        const text=!event?'No RF sample':'Peak '+show(event.values[bin])+' '+config.units+' at '+
+          show(config.first+bin*config.spacing)+' MHz'+(count>1?' · highest of '+count+' snapshots':'')
         all.push(esc(text))
         values.push(text)
       }
@@ -372,9 +371,13 @@ function flowPlot(host,g) {
       const ctx=canvas.getContext('2d')
       const x=t=>(t-left)*w/(right-left)
       if (track.kind==='rf') {
-        const gaps=SpectrumPlot.strip(ctx,rf.frames,config,w,h,left-rf.offset,right-rf.offset,config.units==='dBFS'?-100:-128)
+        // Shade only columns with no snapshot at all. USB always leaves short gaps, which get a thin line.
+        const {holes,partial}=SpectrumPlot.strip(ctx,rf.frames,config,w,h,left-rf.offset,right-rf.offset,config.units==='dBFS'?-100:-128)
+        ctx.fillStyle=px('warning-bg')
+        for (const {y,height} of holes) ctx.fillRect(y,0,height,h)
         ctx.fillStyle=px('amber')
-        for (const gap of gaps) ctx.fillRect(x(gap.start+rf.offset),h-3,Math.max(1,x(gap.end)-x(gap.start)),3)
+        for (const {y,height} of holes) ctx.fillRect(y,h-4,height,4)
+        for (const y of partial.keys()) ctx.fillRect(y,h-1,1,1)
         return
       }
       const y=value=>track.max===track.min?h/2:4+(track.max-value)*(h-8)/(track.max-track.min)
@@ -460,7 +463,13 @@ function flowPlot(host,g) {
     // Decimal keyboard steps must land on the selected edge, e.g. 15 + 10 × 0.1.
     cursor(+keys[e.key].toFixed(10))
   }
-  const observer=new ResizeObserver(()=>{if (host.isConnected) draw();else observer.disconnect()})
-  observer.observe(area)
+  const repaint=()=>{
+    if (host.isConnected) draw()
+    else for (const watcher of watchers) watcher.disconnect()
+  }
+  // The labels follow a theme change on their own. The canvases need drawing again.
+  const watchers=[new ResizeObserver(repaint),new MutationObserver(repaint)]
+  watchers[0].observe(area)
+  watchers[1].observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
   zoom(left,right)
 }

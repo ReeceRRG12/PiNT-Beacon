@@ -18,6 +18,38 @@ assert.equal(secondary(first,limits).status,'Review')
 assert.equal(secondary(second,limits).best.bssid,'DD')
 assert.equal(secondary({link:r,radios:[r]},limits).status,'Unseen')
 assert.equal(secondary({},limits).status,'Unknown')
+// Averages are judged unrounded, and shown with enough decimals to agree with the result.
+const window=(key,usual,last)=>assess({samples:[...Array(29).fill(r),{...r,[key]:last}].map(s=>({...s,[key]:s[key]??usual}))},limits)
+for (const [key,last,status,shown] of [['rssi',-68,'Review',-67.03],['rssi',-66,'Pass',-67],['snr',24,'Review',24.97],['snr',26,'Pass',25]]) {
+  const checked=window(key,r[key],last)
+  assert.equal(checked.status,status)
+  assert.equal(checked[key],shown)
+}
+// A radio seen without a signal is not the same as no radio.
+assert.equal(secondary({link:r,radios:[r,{...r,bssid:'BB',rssi:null}]},limits).status,'Unknown')
+// Windows can list radios it did not hear in the scan. They neither cover the spot nor stay in place.
+const old={link:r,radios:[r,{...r,bssid:'BB',rssi:-58,freshness:'cached'}]}
+const seen=(a,b)=>compare(a,b).map(x=>x.change).join()
+assert.equal(secondary(old,limits).status,'Unseen')
+assert.equal(secondary({link:r,radios:[...old.radios,{...r,bssid:'DD',rssi:-70,freshness:'fresh'}]},limits).status,'Review')
+assert.equal(seen(first,old),'Stable,No longer seen,No longer seen')
+assert.equal(seen(old,first),'Stable,Appeared,Appeared')
+assert.equal(seen(old,old),'Stable')
+// The associated AP was there whatever the age of its entry, but that signal is from another time.
+const linked={link:r,radios:[{...r,rssi:-80,freshness:'cached'},{...r,bssid:null,freshness:'cached'}]}
+for (const pair of [[linked,{link:r,radios:[r]}],[{link:r,radios:[r]},linked]])
+  assert.equal(JSON.stringify(compare(...pair).map(x=>[x.change,x.delta])),'[["Stable",null]]')
+assert.equal(seen({...linked,link:{}},linked),'Appeared')
+// A detail missing from one scan is not a change.
+const alone=changes=>({link:r,radios:[{...r,security:'WPA3 Personal',...changes}]})
+for (const [a,b,expected] of [
+  [{},{},'Stable'],[{},{width:null,center:null},'Stable where known'],[{ssid:null},{},'Stable where known'],
+  [{security:null},{width:20,center:5180},'Changed'],[{security:null},{security:undefined},'Stable']
+]) assert.equal(seen(alone(a),alone(b)),expected)
+const split=centers=>alone({width:null,center:null,channel_layout:'80+80',segment_centers:centers})
+assert.equal(seen(split([5210,5775]),split([5210,5775])),'Stable')
+assert.equal(seen(split([5210,5775]),split([5210,5690])),'Changed')
+assert.equal(seen(split([5210,5775]),alone({})),'Changed')
 const diff=compare(first,second)
 assert.equal(diff.length,4)
 assert.equal(diff[0].delta,5)

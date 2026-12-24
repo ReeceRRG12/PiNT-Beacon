@@ -13,6 +13,29 @@ def row(sheet, number=5):
     return dict(zip((c.value for c in sheet[4]), (c.value for c in sheet[number])))
 
 
+def cells(text, separators):
+    """Split as lenient spreadsheets do, where quotes count only at the start of a cell."""
+    found, cell, quoted, start = [], "", False, True
+    letters = iter(enumerate(text))
+    for i, letter in letters:
+        if quoted and letter == '"':
+            if text[i + 1:i + 2] == '"':
+                cell += letter
+                next(letters)
+            else:
+                quoted = False
+        elif not quoted and letter in separators + "\r\n":
+            found.append(cell)
+            cell, start = "", True
+            continue
+        elif start and letter == '"':
+            quoted = True
+        else:
+            cell += letter
+        start = False
+    return found + [cell]
+
+
 def as_csv(workspace):
     return list(csv.DictReader(StringIO(csv_report(workspace).decode("utf-8-sig"))))
 
@@ -62,6 +85,35 @@ class ReportTests(TestCase):
         self.assertEqual(beacon["RSSI (dBm)"], "-42")
         self.assertEqual(json.loads(beacon["Radio JSON"])["extra"], [123])
         self.assertEqual(empty["Record"], "Empty scan")
+
+    def test_csv_text_stays_inert_for_every_separator(self):
+        names = ["x;=1+1;", "x; @SUM(1)", "x;\t-1+1;", "x\n=1+1;", "a\t+1"]
+        for name in names:
+            with self.subTest(name=name):
+                self.pin.update(room=name, note=name)
+                self.samples[-1]["ssid"] = name
+                self.workspace["scans"][0]["radios"][0]["ssid"] = name
+                text = csv_report(self.workspace).decode("utf-8-sig")
+                for separators in (",", ";", ",;\t"):
+                    for cell in cells(text, separators):
+                        if cell.strip()[:1] in tuple("=+@-"):
+                            float(cell)  # Only a negative reading may start that way.
+                first, _, beacon, _ = as_csv(self.workspace)
+                self.assertEqual(first["Room"].replace("'", ""), name)
+                self.assertEqual(json.loads(first["Samples JSON"]), self.samples)
+                self.assertEqual(json.loads(beacon["Radio JSON"])["ssid"], name)
+                self.assertEqual(beacon["RSSI (dBm)"], "-42")
+        # Lists in a note keep their dashes, and missing readings stay blank.
+        self.pin["note"] = "Checked:\n- hatch shut\n- radio on"
+        first, second, *_ = as_csv(self.workspace)
+        self.assertEqual(first["Note"], self.pin["note"])
+        self.assertEqual(second["Avg Tx (Mbps)"], "")
+
+    def test_excel_keeps_a_time_it_cannot_convert(self):
+        for stamp in ("9999-12-31T23:59:59-10:00", "0001-01-01T00:00:00+10:00"):
+            self.workspace["scans"][0]["time"] = stamp
+            workbook = load_workbook(BytesIO(xlsx_report(self.workspace)))
+            self.assertEqual(row(workbook["Beacons"])["Time (UTC)"], stamp)
 
     def test_excel_links_statistics_and_history(self):
         workbook = load_workbook(BytesIO(xlsx_report(self.workspace)))

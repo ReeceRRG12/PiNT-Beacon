@@ -156,14 +156,15 @@ def validate(record):
         with _lock:
             if digest in _checked:
                 return record
-        _tree(record)
-        if record.get("schema") == "network.group/1":
-            _group(record)
-            return record
+        # Name the right menu first. These files can hold long or unexpected text.
         if "start" in record and ("end" in record or "intervals" in record) or "event" in record:
             raise ValueError("Use iPerf3 → Import JSON for raw engine output.")
         if "measurements" in record and "version" in record:
             raise ValueError("Use Open workspace for a .beacon document.")
+        _tree(record)
+        if record.get("schema") == "network.group/1":
+            _group(record)
+            return record
         _check(record.get("schema") == "network.run/1", "unsupported version. Export network.run/1.")
         error = next(_validator().iter_errors(record), None)
         if error:

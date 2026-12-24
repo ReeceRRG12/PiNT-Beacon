@@ -4,6 +4,8 @@ const labColumns=['mode','run_id','client_id','start','end','time','metric','uni
 const labMetricUnits=new Map([
   ['receiver','Mbps'],['latency','ms'],['p95','ms'],['loss','%'],['retry','%'],['utilisation','%']
 ])
+// Python counts U+0085 as a space and JavaScript doesn't, so refuse every control character.
+function labSourceOk(text) { return !!text && text.length<=256 && !/[\x00-\x1f\x7f-\x9f]/.test(text) }
 function labCSVLine(fields) {
   return fields.map(value=>{
     let text=String(value??'')
@@ -105,7 +107,7 @@ function labParse(text,e) {
         const run=runs.get(runId)
         if (run?.status!=='completed' || run.config.simulated!==e.simulated) throw Error('Choose a completed run in this experiment.')
         if (!run.config.clients.some(c=>c.id===clientId)) throw Error('Unknown client for this run.')
-        if (!source || source.length>256 || /[\x00-\x1f]/.test(source)) throw Error('Supply a source ID of 1 to 256 characters on one line.')
+        if (!labSourceOk(source)) throw Error('Supply a source ID of 1 to 256 characters on one line.')
         if (!labMetricUnits.has(metric)) throw Error('Unknown metric. Use '+[...labMetricUnits.keys()].join(', ')+'.')
         if (unit!==labMetricUnits.get(metric)) throw Error(`Use ${labMetricUnits.get(metric)} for ${metric}.`)
         const value=data.value===''?null:Number(data.value)
@@ -139,6 +141,9 @@ function labPreview({rows,errors,columns,heading}) {
     </tbody></table></div>${rows.length>10?'<small>Showing the first ten valid samples.</small>':''}`:''}`
 }
 
+function undeliveredNote(r) {
+  return `The last ${r.undelivered} of ${r.sentPackets} datagrams did not arrive before the test ended.`
+}
 // Project an explicit set of fields into both exports. Free text can contain
 // names or addresses anywhere. Replace whole fields, never just known strings.
 function labExport(e,kind,redact=false) {
@@ -179,7 +184,9 @@ function labExport(e,kind,redact=false) {
   write('Experiment',title)
   write('Method',method)
   write('Limitations',limitations)
-  for (const s of e.scenarios) id('Scenario',s)
+  // Number everything once, in plan order. Every table and line then agrees.
+  for (const [type,items] of [['Scenario',e.scenarios],['AP',e.aps],['Client',e.clients],['Run',e.runs]])
+    for (const item of items) id(type,item)
   function describe(s) {
     const state=v=>choice(v,['loaded','idle','off'])
     return [label('Scenario',s),`A ${state(s.loadA)} on ${number(s.channelA)}, B ${state(s.loadB)} on ${number(s.channelB)}`,
@@ -223,7 +230,8 @@ function labExport(e,kind,redact=false) {
     const route=test.route||test.routes?.[test.profile?.address]
     const warnings=[...(route?.warnings||[]),...(test.before?.warnings||[]),...(test.after?.warnings||[])]
     return [route && 'Route '+choice(route.kind,['Wi-Fi','Ethernet','Loopback','VPN','Unknown']),
-      (test.changed||test.routeChange) && 'Route or association changed',
+      (test.changed||test.routeChange)?'Route or association changed':test.changed===null && 'Link change not checked',
+      test.result?.undelivered && undeliveredNote(test.result),
       warnings.length && 'Path warnings · '+free([...new Set(warnings)].join(' '))].filter(Boolean).join(' · ')
   }
   for (const g of e.iperf?.groups||[]) {
@@ -268,10 +276,10 @@ function labExport(e,kind,redact=false) {
       {...group,start:c.startUtc,end:c.endUtc,metric:'Receiver',value:c.receiverMbps,unit:'Mbps'})
   }
   if (e.runs.some(r=>r.flow)) {
-    if (kind==='html') html.push(flowCompare(e,redact))
+    if (kind==='html') html.push(flowCompare(e,redact&&alias))
     flowExport(e,{kind,redact,alias,free,write})
   }
-  if (kind==='html') html.push(labCompare(e,redact),'<h2>Run log and notes</h2>')
+  if (kind==='html') html.push(labCompare(e,redact&&alias),'<h2>Run log and notes</h2>')
   for (const [i,r] of e.runs.entries()) {
     const info={run_id:id('Run',r),repetition_id:alias('Repetition',r.repetitionId),round:number(r.round),scenario_id:alias('Scenario',r.scenarioId)}
     const state=choice(r.status,['completed','cancelled','interrupted','warmup','measuring','recorded','planned'])
@@ -284,8 +292,9 @@ function labExport(e,kind,redact=false) {
     for (const [index,test] of (r.quick||[]).entries()) {
       const time=Number.isFinite(Date.parse(test.end))?new Date(test.end).toISOString():''
       const prefix=[info.run_id,'Quick test '+(index+1),'This laptop',time,pathDetail(test)].filter(Boolean).join(' · ')
+      if (test.error) write('OpenSpeedTest',prefix+' · '+free(test.error),{...info,source:'OpenSpeedTest',time})
       for (const [metric,value,unit] of [['Download',test.download,'Mbps'],['Upload',test.upload,'Mbps'],['Median HTTP RTT',test.latency,'ms']])
-        write('OpenSpeedTest',prefix+' · '+metric+' · '+number(value)+' '+unit,
+        if (value!=null) write('OpenSpeedTest',prefix+' · '+metric+' · '+number(value)+' '+unit,
           {...info,source:'OpenSpeedTest',metric,unit,value:number(value),time})
     }
     write('OFDMA observations',`Uplink ${observed(r.ofdmaUL)} · Downlink ${observed(r.ofdmaDL)} · Evidence ${free(r.evidence)}`,info)

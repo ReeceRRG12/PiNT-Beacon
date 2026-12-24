@@ -98,7 +98,7 @@ class Client:
         for address, original in self.targets.items():
             before = tuple(original.get(k) for k in ("interface", "client", "gateway"))
             after = local.route_key(address)
-            if before != after:
+            if local.moved(before, after):
                 self.evidence["routeChange"] = dict(address=address, time=now(), before=list(before), after=list(after))
                 raise ValueError("Route changed. Review the interface and client address before repeating.")
 
@@ -235,8 +235,7 @@ class Client:
                 self._finish_probe(probe, origin)
             if "before" in evidence:
                 self._snapshot("after")
-                evidence["changed"] = any(evidence["before"].get(k) != evidence["after"].get(k)
-                                          for k in ("interface", "client", "gateway", "ssid", "bssid"))
+                evidence["changed"] = local.link_changed(evidence["before"], evidence["after"])
             evidence.update(finishedAt=now(), raw=self.stdout.decode(errors="replace"),
                             stderr=self.stderr.decode(errors="replace"))
             if evidence["status"] != "completed":

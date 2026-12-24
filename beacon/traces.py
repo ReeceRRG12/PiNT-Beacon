@@ -93,7 +93,7 @@ def read_file(path):
 
 
 def _summary(path):
-    row = dict(id=path.stem, origin=None, receiver="", startedAt="", duration=0,
+    row = dict(id=path.stem, origin=None, receiver="", startedAt="", duration=None,
                channel=None, runId="", status="corrupt", size=0)
     try:
         row["size"] = _size(path)
@@ -111,7 +111,7 @@ def _summary(path):
             end = tail.rfind(b"\n")
             if end < 0:
                 _check(offset == len(first))
-                row["status"] = "interrupted"
+                row.update(status="interrupted", duration=0)
             else:
                 item = _line(tail[tail.rfind(b"\n", 0, end)+1:end])
                 row["duration"] = _duration(item)

@@ -55,6 +55,8 @@ def exercise(window, folder, failures):
             raise TimeoutError("The native web view did not load.")
         until("document.querySelectorAll('#beacons tbody tr').length === 9")
         assert js("getComputedStyle(document.querySelector('header')).display === 'flex'")
+        # Ready for a screen reader before the first message, but not in sight or in the way.
+        assert js("[$('#toast').matches(':popover-open'),...['opacity','pointerEvents'].map(k=>getComputedStyle($('#toast'))[k])]") == [True, "0", "none"]
         assert js("getComputedStyle(document.querySelector('#chart')).display === 'flex'")
         click("band:2.4")
         until("document.querySelectorAll('#beacons tbody tr').length === 6")
@@ -97,6 +99,25 @@ def exercise(window, folder, failures):
         field("#target", "http://example.test")
         click("test:1")
         until("!!$('#quick-authorise') && !working")
+        # A refused address returns the form as typed, with the reason above the dimmed page.
+        click("close")
+        click("pin:1")
+        click("speed:1")
+        js("window.review=api().speed_review; window.pywebview.api.speed_review=async()=>{throw Error('Use a private address.')}")
+        js("dlg.style.maxHeight='150px'; $('#target').focus()")  # As on a short window, where the form has to scroll.
+        field("#target", "http://203.0.113.9")
+        click("test:1")
+        until("!working && !!$('dialog .failure')")
+        assert js("document.activeElement===$('#target')")
+        shown = js("[$('dialog .failure'),dlg].flatMap(el=>{const r=el.getBoundingClientRect();return [r.top,r.bottom]}).concat(dlg.scrollTop)")
+        assert shown[4] > 0 and shown[2] <= shown[0] and shown[1] <= shown[3] + 1, shown
+        js("dlg.style.maxHeight=''")
+        assert js("[$('#target').value, $('dialog .failure').innerText.includes('private address'), dlg.open]") == ["http://203.0.113.9", True, True]
+        js("window.pywebview.api.speed_review=review; toast('Visible')")
+        assert js("$('#toast').matches(':popover-open') && getComputedStyle($('#toast')).display!=='none'")
+        field("#target", "http://example.test")
+        click("test:1")
+        until("!!$('#quick-authorise') && !working")
         click("pathStart")
         until("!!$('dialog .failure') && !doc.measurements[0].tests.length")
         js("$('#quick-authorise').click()")
@@ -110,9 +131,17 @@ def exercise(window, folder, failures):
         click("project")
         click("demo")
         until("doc.mode==='demo'")
-        click("project")
-        click("open")
-        until("saved && doc.mode==='live'")
+        # Saving while a large or remote survey loads must not touch that file.
+        read = workspace.read
+        with patch.object(app.workspace, "read", lambda path: (time.sleep(1), read(path))[1]):
+            click("project")
+            click("open")
+            until("working")
+            js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',metaKey:true,ctrlKey:true,cancelable:true})); save()")
+            until("saved && doc.mode==='live'")
+        until("saveQueue.then(()=>window.settled=true) && window.settled")
+        assert js("!dirty && doc.name") == "Test survey"
+        assert read(folder / "fixture.beacon")["name"] == "Test survey"
         until("document.querySelectorAll('#beacons tbody tr').length===1")
         click("page:review")
         for fmt in ("xlsx", "csv"):
@@ -134,6 +163,61 @@ def exercise(window, folder, failures):
         click("cancel")
         until("!working")
         assert js("doc.measurements.length") == 1
+
+        # The outermost pixel can report a position just outside the image. A
+        # reading already under way must not use up the capture. Nothing but
+        # Cancel may hide the only view with progress.
+        until("$('#drawing img').getBoundingClientRect().width>0")
+        js("""{const r=$('#drawing img').getBoundingClientRect()
+            $('#drawing img').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left-2,clientY:r.bottom+2}))}""")
+        field("#room", "Corner")
+        js("duration=1; refreshing=true")
+        click("begin")
+        until("$('#message').textContent.startsWith('Waiting')")
+        time.sleep(1.2)
+        assert js("(()=>{const e=new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true});dlg.dispatchEvent(e);return e.defaultPrevented})()")
+        js("dlg.close()")
+        until("dlg.open && working")
+        js("refreshing=false")
+        until("!working && doc.measurements.length===2")
+        assert js("[doc.measurements[1].x,doc.measurements[1].y]") == [0, 1]
+        assert js("doc.measurements[1].samples.length>0 && !dlg.open")
+        until("!dirty")
+        assert workspace.read(folder / "fixture.beacon")["measurements"][1]["x"] == 0
+
+        # A typed note survives Repeat, and the plan stays where it was scrolled.
+        click("pin:2")
+        field("#fieldnote", "By the door")
+        click("repeat:2")
+        assert js("doc.measurements[1].note") == "By the door"
+        click("close")
+        js("zoom=5; draw()")
+        until("$('.viewport').scrollWidth>$('.viewport').clientWidth+50")
+        js("$('.viewport').scrollTo(40,30)")
+        until("planView.left===40")
+        js("draw()")
+        until("$('.viewport').scrollLeft===40 && $('.viewport').scrollTop===30")
+        # Zooming doesn't scroll it, so a redraw mustn't either.
+        click("minus")
+        assert js("[zoom,$('.viewport').scrollLeft]") == [4.75, 40]
+        js("draw()")
+        until("$('.viewport').scrollLeft===40 && $('.viewport').scrollTop===30")
+
+        # A plan can be removed. Its measurements stay, without a position.
+        js("doc.attenuation={profiles:[{pairs:[{pointA:{planId},pointB:null},{pointA:null,pointB:{planId:'other'}}]}]}")
+        click("dropPlan")
+        js("delete doc.attenuation")
+        for words in ("2 measurements keep", "1 attenuation pair keeps its readings but can no longer show this plan"):
+            assert words in js("dlg.textContent"), js("dlg.textContent")
+        click("dropPlanNow")
+        until("!dirty && !doc.plans.length && !dlg.open")
+        saved = workspace.read(folder / "fixture.beacon")
+        assert [m["plan_id"] for m in saved["measurements"]] == [None, None]
+        js("const roomy=planLimit; window.Blob=class {constructor(){this.size=roomy+1}}")
+        click("import")
+        click("choose")
+        until("!working && $('#toast').textContent.includes('no room')")
+        assert js("doc.plans.length") == 0
         print("Desktop integration passed.")
     except Exception:
         failures.append(traceback.format_exc())

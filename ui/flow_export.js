@@ -19,7 +19,7 @@ function flowExport(e,{kind,redact,alias,free,write}) {
       f.pinId!=null&&'Survey '+alias('Pin',String(f.pinId)),f.retrospective&&free(f.annotation),
       f.window&&'External reference only '+f.window.join(' to '),
       g&&'Server '+alias('Endpoint',g.server_id),g&&g.missing.length+' missing from controller',
-      g&&'Target '+val(g.target_mbps,' Mbps'),g&&'Baseline '+val(g.baseline_mbps,' Mbps'),
+      g&&'Target '+val(g.target_mbps,' Mbps'),g&&'Baseline '+val(g.baseline_mbps||null,' Mbps'),
       f.history?.length&&'Recovered group reports '+f.history.length].filter(Boolean).join(' · '),info)
     if (g?.warnings?.length) write('Controller warnings',g.warnings.length+' · '+free(g.warnings.join(' · ')),info)
     const load=f.records.reduce((total,x)=>total+(x.record.config.rate||0)*(x.record.config.direction==='bidir'?2:1),0)

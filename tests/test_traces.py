@@ -154,8 +154,13 @@ class TraceTests(unittest.TestCase):
         self.store.append(key, FRAME)
         (self.root / (str(uuid4()) + ".spectrum")).write_bytes(b"not json\n")
         (self.root / (str(uuid4()) + ".spectrum")).write_text(header(version=3))
-        self.assertCountEqual([r["status"] for r in self.store.history()],
-                              ["interrupted", "corrupt", "unsupported"])
+        torn, empty = str(uuid4()), str(uuid4())
+        (self.root / (torn + ".spectrum")).write_text(header(id=torn) + "not json\n")
+        (self.root / (empty + ".spectrum")).write_text(header(id=empty))
+        # A length that can't be read is unknown. Only a recording with no samples is 0 s long.
+        self.assertCountEqual([(r["status"], r["duration"]) for r in self.store.history()],
+                              [("interrupted", .1), ("corrupt", None), ("unsupported", None),
+                               ("corrupt", None), ("interrupted", 0)])
 
     def test_maximum_byte_budget(self):
         # Fill the native writer to the last byte, including a multibyte label.

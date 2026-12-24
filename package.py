@@ -272,6 +272,9 @@ def publish_outputs(outputs):
             if not separator or not name or Path(name).name != name:
                 raise RuntimeError("Invalid package entry in SHA256SUMS.txt")
             if name not in replacements:
+                if not (DIST / name).exists():
+                    print(f"{name} is no longer in {DIST.name}/. Left out of {manifest.name}.")
+                    continue
                 if sha256(DIST / name) != expected:
                     raise RuntimeError(f"Existing package checksum mismatch for {name}")
                 checksums[name] = expected

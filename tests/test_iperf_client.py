@@ -109,6 +109,18 @@ class Client(unittest.TestCase):
         self.assertIn("routeChange", record)
         self.assertNotIn("result", record)
 
+    def test_failed_lookup_does_not_stop_a_run(self):
+        self.key.side_effect = [ROUTE, (None, ROUTE[1], None), ROUTE]
+        client = self.prepare("tcp-forward.json", None)
+        self.child.poll.side_effect = [None, None, 0, 0, 0]
+        self.child.returncode = 0
+        self.clock.side_effect = [10, 10, 13] + [14] * 20
+        record = client.run(None)
+        self.assertEqual(self.key.call_count, 3)
+        self.assertEqual(record["status"], "completed")
+        self.assertNotIn("routeChange", record)
+        self.assertIsNone(record["changed"])  # The fixture route has no BSSID.
+
     def test_final_json_probe_excludes_warmup(self):
         client = self.prepare("tcp-forward.json", profile=dict(FORWARD, probe="192.0.2.9"))
         self.probe.start.return_value = 0

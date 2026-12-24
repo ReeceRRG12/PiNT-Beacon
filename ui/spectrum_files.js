@@ -27,6 +27,8 @@ const SpectrumFiles=(()=>{
   async function begin(source,lab,details) {
     const meta=SpectrumTrace.header(source,labId(),lab?.origin==='simulated'?lab.startedAt:details?.startedAt||clock(),lab,details)
     const sink=new SpectrumTrace.Writer(meta,limit,lines=>api().trace_append(meta.id,lines))
+    // The rows can't show how many damaged USB records were dropped, so the end of the recording says.
+    if (source.invalid!==undefined) sink.note=()=>source.invalid+' invalid record'+(source.invalid===1?'':'s')
     await api().trace_begin(sink.head,limit,retention)
     owner=source
     writer=sink
@@ -74,8 +76,8 @@ const SpectrumFiles=(()=>{
       (missing.length?alertBox(missing.length+' workspace recordings are unavailable here. Use Open to find a saved copy.'):'')+
       (rows.length?rows.map((r,i)=>`<div class="split lab-item"><div>
         <b>${linked(r)?'Workspace · ':''}${r.origin?esc(SpectrumTrace.mark(r.origin)):'Unavailable'}</b> · ${esc(r.receiver)} · ${esc(r.status)}
-        <p>${esc(r.startedAt)} · ${r.duration.toFixed(2)} s · ${r.channel<=13?'2.4':'5'} GHz · Ch ${esc(r.channel)} ·
-        ${Math.ceil(r.size/1024)} KiB · Run ${esc(r.runId||'unlinked')}</p></div>
+        <p>${r.channel==null?'File '+esc(r.id):`${esc(r.startedAt)} · ${r.duration==null?'Length unknown':r.duration.toFixed(2)+' s'} · ${r.channel<=13?'2.4':'5'} GHz · Ch ${esc(r.channel)}`} ·
+        ${Math.ceil(r.size/1024)} KiB${r.channel==null?'':' · Run '+esc(r.runId||'unlinked')}</p></div>
         ${button((compare?'pair':'read')+i,compare?'Compare':'Replay')}${button('copy'+i,'Save copy')}</div>`).join(''):'<p>Record a session to see it here.</p>'),
       button(compare?'pairFile':'open','Open file'),true)
   }
@@ -83,7 +85,7 @@ const SpectrumFiles=(()=>{
     const h=source.meta
     return `<aside class="panel rf-lesson"><h2>Recorded · ${esc(source.result)}</h2>
        <p>${esc(source.reason)}</p><p>${esc(h.startedAt)} · ${esc(source.receiver)}</p><p>${esc(SpectrumTrace.summary(source))}</p>
-       <div id="rf-recorded-cue"></div>
+       ${h.lab?'':'<div id="rf-recorded-cue"></div>'}
        ${raw({settings:h.config,generator:h.generator,details:h.details},'Original settings')}
        <p>Uncalibrated snapshots. Missing intervals contain no evidence.</p></aside>`
   }

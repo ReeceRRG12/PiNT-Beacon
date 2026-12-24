@@ -124,6 +124,8 @@ const SpectrumTrace=(S=>{
     finish(status,reason='') {
       if (!this.status) {
         this.status=status
+        const note=this.note?.()
+        reason=[reason.slice(0,note?157-note.length:160),note].filter(Boolean).join(' · ')
         this.pending+=line({type:'end',duration:this.last?end(this.last):0,origin:this.meta.origin,status,reason:reason.slice(0,160)})
         this.flush()
       }
@@ -209,7 +211,8 @@ const SpectrumTrace=(S=>{
         const c=e.config
         rows.push(labCSVLine([label,'Recorded',name,h.startedAt,run,e.seq,e.t,e.dt,e.type,c.channel,c.centre,c.span,
           c.first,c.spacing,c.gainMode==='AGC'?'AGC':c.gain,c.units,redact?e.type:[e.reason,...e.flags].filter(Boolean).join(' / '),note,
-          e.values?.join(' ')]))
+          // In brackets, or a spreadsheet could take the first negative level for a formula.
+          e.values?'['+e.values.join(' ')+']':'']))
       }
       return rows.join('')
     }
@@ -237,7 +240,8 @@ const SpectrumTrace=(S=>{
         row.end=t=next
       } while (t<stop)
     }
-    return `<!doctype html><html lang="en-GB"><meta charset="utf-8"><title>${esc(label)} · Spectrum</title>
+    return `<!doctype html><html lang="en-GB"><meta charset="utf-8">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(label)} · Spectrum</title>
       <style>body{font:15px system-ui;margin:6%;color:#123}td,th{text-align:left;padding:6px;border-bottom:1px solid #aaa}
       table{border-collapse:collapse;width:100%}thead{display:table-header-group}</style>
       <h1>${esc(label)} · Spectrum</h1><p>${esc(summary(trace))}</p>

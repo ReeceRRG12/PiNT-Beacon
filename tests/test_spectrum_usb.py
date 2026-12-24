@@ -118,9 +118,13 @@ class Transport(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.connect()
         self.usb.start(ticket, 6, 256, -1)
-        time.sleep(.04)
-        events = self.usb.read(ticket)["events"]
-        self.assertEqual([e["type"] for e in events], ["frame", "gap", "frame"])
+        events = []
+        deadline = time.monotonic()+2
+        while time.monotonic() < deadline and len(events) < 3:
+            events += self.usb.read(ticket)["events"]
+            time.sleep(.005)
+        self.assertEqual([e["type"] for e in events[:3]], ["frame", "gap", "frame"])
+        events = events[:3]
         self.assertEqual(events[-1]["receiver"], first["receiver"])
         result = self.usb.stop(ticket)
         self.assertTrue(result["ended"])
@@ -180,6 +184,36 @@ class Transport(unittest.TestCase):
                                     for e in events))
                 with self.assertRaises(ValueError):
                     self.usb.read(ticket)
+
+    def test_cancel_ends_a_capture_without_waiting(self):
+        ticket = self.connect()["ticket"]
+        self.usb.start(ticket, 6, 256, -1)
+        worker = self.usb._worker
+        with self.usb._control:  # A connect or stop can hold this.
+            self.usb.cancel()
+            worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(self.port.closed)
+
+    def test_a_slow_close_only_blocks_reconnecting_until_it_ends(self):
+        stuck, self.port = threading.Event(), Cable()
+        self.addCleanup(stuck.set)
+        ticket = self.connect()["ticket"]
+        self.usb.start(ticket, 6, 256, -1)
+        read = self.port.read
+        self.port.read = lambda size: read(size) if stuck.wait(10) else b""
+        worker = self.usb._worker
+        with patch.object(threading.Thread, "join"), self.assertRaisesRegex(RuntimeError, "still closing"):
+            self.usb.stop(ticket)
+        # The page has dropped its ticket by now.
+        with self.assertRaisesRegex(RuntimeError, "still closing"):
+            self.connect()
+        stuck.set()
+        worker.join(5)
+        self.port = Cable()
+        ticket = self.connect()["ticket"]
+        self.usb.start(ticket, 6, 256, -1)
+        self.assertFalse(self.usb.stop(ticket)["error"])
 
     @unittest.skipUnless(sys.platform == "darwin", "App Nap is a macOS feature")
     def test_capture_asks_macos_to_stay_awake_and_always_lets_go(self):
