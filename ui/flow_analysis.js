@@ -162,16 +162,18 @@ function flowAnalysis(run) {
   })
 }
 
-// Same conservative window as beacon.iperf_results.common, with Flow's
-// additional uncertainty, provenance and pairwise 25 ms constraints.
+// Only whole intervals inside the guaranteed overlap count, as in
+// beacon.iperf_results.common. They match by Flow's own rule: every two stations
+// start and end within the limit, with both of their timing errors added.
 function flowMatch(out,entries,stations,toleranceMs) {
+  const limit=toleranceMs*1000
   let first=-Infinity, last=Infinity
   for (const [i,{record:r}] of entries.entries()) {
     if (!flowClocked(r)) return 'Missing measured clock offset or uncertainty.'
     const station=stations[i], offset=Math.round(r.clock.offset_ms*1000)
-    const bins=station.bins=new Map()
+    const bins=station.bins=[]
     station.rows.sort((a,b)=>a.start-b.start)
-    let prev=null, usable=false
+    let prev=null
     for (const row of station.rows) {
       if (row.start_utc==null && row.end_utc==null) continue
       const a=flowMicros(row.start_utc)-offset,b=flowMicros(row.end_utc)-offset
@@ -183,60 +185,48 @@ function flowMatch(out,entries,stations,toleranceMs) {
           row.direction==='download' && !r.config.warmup))
       const error=Math.ceil(1000*(r.clock.uncertainty_ms+(row.timing_uncertainty_ms||0)))
       // Synthetic counters have known exact edges. Keep their declared
-      // uncertainty in both spread tests, never relax live edge containment.
+      // uncertainty when matching, never relax live edge containment.
       const edge=r.source==='simulated' && r.clock.method==='simulated' && !row.timing_source?0:error
-      const start=Math.round(a/1000),end=Math.round(b/1000)
-      if (end<=start || bins.has(start)) return 'Ambiguous sub-millisecond receiver boundaries.'
-      const valid=(r.source==='simulated'||measured) && error<=toleranceMs*1000
-      usable||=valid
-      const bin={a,b,start,end,error,edge,valid,row}
-      bins.set(start,bin)
+      const valid=(r.source==='simulated'||measured) && error<=limit
       if (!prev) first=Math.max(first,a+edge)
-      prev=bin
+      prev={a,b,error,edge,valid,row}
+      bins.push(prev)
     }
     if (!prev) return 'Each loaded station needs receiver intervals. Whole-run averages cannot be added.'
-    if (!usable) return 'Missing engine timing bounds or excessive clock and engine uncertainty.'
+    if (!bins.some(bin=>bin.valid)) return 'Missing engine timing bounds or excessive clock and engine uncertainty.'
     last=Math.min(last,prev.b-prev.edge)
   }
   if (last<=first) return 'No guaranteed overlap after clock and timing uncertainty.'
-  let reason='Receiver boundaries differ at millisecond precision.'
-  const aligned=rows=>{
-    const shortest=Math.min(...rows.map(r=>r.b-r.a))
-    for (const edge of ['a','b']) {
-      const low=Math.min(...rows.map(r=>r[edge]-r.error)), high=Math.max(...rows.map(r=>r[edge]+r.error))
-      if ((high-low)*100>shortest) {
-        reason='Clock and engine timing spread exceeds 1% of the shortest interval.'
-        return false
-      }
-      for (const [i,r] of rows.entries()) {
-        if (r[edge]-r.edge<first || r[edge]+r.edge>last) {
-          reason='No complete receiver interval inside the guaranteed overlap.'
-          return false
-        }
-        for (let j=0;j<i;j++)
-          if (Math.abs(r[edge]-rows[j][edge])+r.error+rows[j].error>toleranceMs*1000) {
-            reason='Receiver boundaries exceed the pairwise Flow clock budget.'
-            return false
-          }
-      }
-    }
-    return true
-  }
+  let reason='No receiver intervals line up within '+toleranceMs+' ms, timing errors included.'
   let best=[], current=[]
-  for (const bin of stations[0].bins.values()) {
-    const rows=stations.map(s=>s.bins.get(bin.start))
-    if (rows.some(r=>!r?.valid || r.end!==bin.end) || !aligned(rows)) continue
+  const length=block=>block.length?block.at(-1).reduce((us,r,i)=>us+r.b-block[0][i].a,0):0
+  const queues=stations.map(s=>s.bins.filter(bin=>bin.valid)), next=queues.map(()=>0)
+  // Compare each station's next interval. Every pass moves at least one station on.
+  while (queues.every((q,i)=>next[i]<q.length)) {
+    const rows=queues.map((q,i)=>q[next[i]])
+    if (!['a','b'].every(edge=>rows.every((r,i)=>rows.slice(0,i).every(s=>
+        Math.abs(r[edge]-s[edge])+r.error+s.error<=limit)))) {
+      // The one that ends first is over before any later interval starts.
+      next[rows.indexOf(rows.reduce((x,y)=>y.b<x.b?y:x))]++
+      continue
+    }
+    for (const i of next.keys()) next[i]++
+    if (rows.some(r=>r.a-r.edge<first || r.b+r.edge>last)) {
+      reason='No complete receiver interval inside the guaranteed overlap.'
+      continue
+    }
     if (current.length && rows.some((r,i)=>current.at(-1)[i].b!==r.a ||
         Math.abs(current.at(-1)[i].row.end-r.row.start)>1e-9)) current=[]
     current.push(rows)
-    if (!best.length || bin.end-current[0][0].start>best.at(-1)[0].end-best[0][0].start) best=current
+    if (length(current)>length(best)) best=current
   }
   if (!best.length) return reason
-  out.count=best.length
-  out.startUtc=new Date(best[0][0].start).toISOString()
-  out.endUtc=new Date(best.at(-1)[0].end).toISOString()
   // Flow uses the mean corrected UTC duration of each matched window once.
-  // Keep microseconds until division. The UI boundaries round to milliseconds.
+  // Keep microseconds until division. The UI shows the mean boundaries in milliseconds.
+  const mean=(rows,edge)=>new Date(Math.round(rows.reduce((us,r)=>us+r[edge],0)/rows.length/1000)).toISOString()
+  out.count=best.length
+  out.startUtc=mean(best[0],'a')
+  out.endUtc=mean(best.at(-1),'b')
   const covered=best.reduce((sum,rows)=>sum+rows.reduce((us,r)=>us+(r.b-r.a),0),0)
   out.seconds=covered/stations.length/1e6
   let packets=0n,lost=0n,counts=out.protocol==='UDP',totalBytes=0n
@@ -250,15 +240,16 @@ function flowMatch(out,entries,stations,toleranceMs) {
       if (row.packets==null || row.lost_packets==null || row.packets<=0) counts=false
       else {packets+=BigInt(row.packets);lost+=BigInt(row.lost_packets)}
     }
-    // Clock and timing errors always put the outermost intervals outside the
-    // guaranteed overlap, so a complete result can lack one at each end.
-    // Exact simulated clocks have no such error, so nothing may be missing.
-    const summary=station.summaries[0], {duration,interval}=entries[i].record.config
-    const bins=[...station.bins.values()], tolerance=toleranceMs/1000
+    // Clock and timing errors always put the outermost planned intervals outside
+    // the guaranteed overlap, so a complete result can lack one at each end.
+    // Exact simulated clocks have no such error, so none may be missing.
+    // Data arriving after the plan need not match, as stations finish unevenly.
+    const summary=station.summaries[0], {duration}=entries[i].record.config
+    const {bins}=station, tolerance=toleranceMs/1000
     const measured=bins.reduce((us,r)=>us+(r.b-r.a),0)/1e6
-    const unmatched=Math.max(best[0][i].a-bins[0].a,bins.at(-1).b-best.at(-1)[i].b)/1e6
-    const spare=bins.some(bin=>bin.edge)?interval:0
-    if (!summary || unmatched>spare+tolerance || !flowCovers(measured,duration,tolerance) ||
+    const final=bins.findLast((bin,j)=>!j || bin.a<bins[0].a+1e6*duration-limit)
+    const [from,to]=bins.some(bin=>bin.edge)?[bins[0].b,final.a]:[bins[0].a,final.b]
+    if (!summary || best[0][i].a>from || best.at(-1)[i].b<to || !flowCovers(measured,duration,tolerance) ||
         Math.abs(measured-summary.seconds)>tolerance) out.partial=true
     over||=measured>duration+1+tolerance
     out.clients[i].mbps=Number(bytes)*8/out.seconds/1e6
@@ -365,8 +356,8 @@ function flowCompare(e,redact=null) {
       A fixed load or a rate ceiling can conceal available capacity. Check wired headroom and verify associations.
       A configured OFDMA setting, RF energy or a throughput change cannot prove scheduling or identify an interferer.</p>
     ${table('Flow attempts',['Run · direction · repetition','Scenario','Beacon','Receiver window (UTC)','UDP loss','Flow source','Use','OFDMA setting · observed'],details)}
-    <p>Flow source is the supplied group value only. Beacon uses the longest contiguous set of complete matching receiver intervals,
-      within 1% of the shortest interval and the Flow clock and engine budget of up to 25 ms.
+    <p>Flow source is the supplied group value only. Beacon uses the longest unbroken stretch of whole receiver intervals
+      that start and end within Flow's limit of up to 25 ms on every station, clock and engine errors included.
       Clock uncertainty can leave out one interval at each end of a live test.
       A shorter window or different participants can change the result. Partial coverage stays outside medians.
       Single-station controls use their own receiver summary.</p>

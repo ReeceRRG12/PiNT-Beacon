@@ -65,7 +65,7 @@ for (const change of [
   (run,a,b)=>{a.intervals=[a.intervals[0],a.intervals[0]]},
   (run,a,b)=>{b.clock.uncertainty_ms=null},
   (run,a,b)=>{b.clock.offset_ms=null},
-  (run,a,b)=>{b.clock.uncertainty_ms=5.01}, // 2 × 5.01 ms > 1% of 1 s
+  (run,a,b)=>{b.clock.uncertainty_ms=24.51}, // 24.51 + 0.5 ms > 25 ms
   (run,a,b)=>{b.clock.samples=0},
   (run,a,b)=>{b.clock.offset_ms=2.6},
   (run,a,b)=>{b.source='unknown'},
@@ -158,23 +158,28 @@ for (const {record:r} of measured.flow.records)
 assert.equal(analyse(measured).mbps,null) // upload receiver may never borrow client start
 
 // Live clocks are never exact, so the outermost intervals can't be guaranteed.
-// Nothing else may be missing from a complete result.
-function liveRun(index,rates,{duration=10,tail=0,late=0,skip=null,exact=false}={}) {
+// Nothing else in the plan may be missing from a complete result.
+// Tail and timing take one value for both stations or one each. Jitter is in ms.
+function liveRun(index,rates,{duration=10,tail=0,late=0,skip=null,exact=false,timing=.3,jitter=0,interval=1}={}) {
   const run=make(index), group=labId()
   run.config.simulated=exact
   for (const [i,{record:r}] of run.flow.records.entries()) {
-    const origin=Date.parse('2026-01-01T00:00:00Z')+(i?late*1000:0)
-    const utc=t=>new Date(origin+(i?3:-2)+1000*t).toISOString()
-    Object.assign(r,{source:'live',id:labId(),group_id:group,started:utc(0),ended:utc(duration+tail)})
+    const own=value=>Array.isArray(value)?value[i]:value, extra=own(tail)
+    const origin=Date.parse('2026-01-01T00:00:00Z')*1000+(i?3000+Math.round(late*1e6):-2000)
+    const utc=t=>{
+      const us=origin+Math.round(1e6*t)
+      return new Date(Math.floor(us/1000)).toISOString().replace('Z',String(us%1000).padStart(3,'0')+'+00:00')
+    }
+    Object.assign(r,{source:'live',id:labId(),group_id:group,started:utc(0),ended:utc(duration+extra)})
     Object.assign(r.clock,{method:'synthetic clock test',offset_ms:i?3:-2,uncertainty_ms:.2})
-    Object.assign(r.config,{duration,interval:1})
-    const edges=[...Array(duration+1).keys()]
-    if (tail) edges.push(duration+tail)
+    Object.assign(r.config,{duration,interval})
+    const edges=[...Array(duration+1).keys()].map(j=>j+jitter*((7*j+3*i*j)%5)/4000)
+    if (extra) edges.push(duration+extra)
     const mbps=rates[i], bytes=seconds=>Math.round(mbps*125000*seconds)
     r.intervals=edges.slice(1).map((end,j)=>({...r.intervals[0],start:edges[j],end,seconds:end-edges[j],
       start_utc:utc(edges[j]),end_utc:utc(end),mbps,bytes:bytes(end-edges[j]),
-      timing_source:'receiver-window',timing_uncertainty_ms:.3})).filter((_,j)=>j!==skip)
-    Object.assign(r.summaries[0],{seconds:duration+tail,mbps,bytes:bytes(duration+tail)})
+      timing_source:'receiver-window',timing_uncertainty_ms:own(timing)})).filter((_,j)=>j!==skip)
+    Object.assign(r.summaries[0],{seconds:edges.at(-1),mbps,bytes:bytes(edges.at(-1))})
     if (!exact) continue
     // Simulated clocks have no error, so every interval can be matched.
     Object.assign(r,{source:'simulated',clock:{...r.clock,method:'simulated',uncertainty_ms:0}})
@@ -196,6 +201,57 @@ for (const [late,count,partial] of [[0,10,false],[1,9,true]]) {
   const row=analyse(liveRun(4,[80,90],{exact:true,late}))
   assert.equal([row.count,row.partial].join(),[count,partial].join())
 }
+// Timing measured from two real clients: starts 3.479 ms apart, 5.4 and 6.2 ms
+// of engine error, and intervals up to 2.8 ms long of a second.
+const real={late:.003479,timing:[5.36,6.158],jitter:2.8}
+const paired=analyse(liveRun(4,[80,90],real))
+assert.equal([paired.count,paired.partial,paired.reason].join(),'8,false,')
+assert.ok(Math.abs(paired.mbps-170)<.05,paired.mbps)
+// The window is the average of both stations, whichever record comes first.
+const plain=analyse(liveRun(4,[80,90],{...real,jitter:0}))
+assert.equal(plain.startUtc+' '+plain.endUtc,'2026-01-01T00:00:01.002Z 2026-01-01T00:00:09.002Z')
+const swapped=liveRun(4,[80,90],real)
+swapped.flow.records.reverse()
+for (const key of ['mbps','seconds','count','partial','startUtc','endUtc'])
+  assert.equal(analyse(swapped)[key],paired[key],key)
+// Flow's limit is 25 ms between any two stations, both errors included.
+for (const [late,ok] of [[.0146,true],[.014601,false],[-.0146,true],[-.014601,false]]) {
+  const row=analyse(liveRun(4,[80,90],{late,timing:5}))
+  assert.equal([row.mbps,row.partial].join(),ok?'170,false':',true',late)
+  assert.match(row.reason,ok?/^$/:/line up within 25 ms/)
+}
+function trio(ms) {
+  const run=liveRun(4,[80,90],{late:.014}), entry=labCopy(run.flow.records[0]), id=labId()
+  Object.assign(entry.record,{id:labId(),endpoint_id:labId()})
+  entry.record.clock.offset_ms+=ms // corrected to that much earlier
+  run.config.clients.push({...run.config.clients.find(c=>c.id===entry.clientId),id})
+  run.flow.records.push({...entry,clientId:id})
+  return analyse(run)
+}
+assert.equal([trio(9).mbps,trio(9).partial].join(),'250,false')
+assert.match(trio(14).reason,/line up within 25 ms/) // each fits the first station, not each other
+// One slipped boundary splits the run in two.
+const slipped=liveRun(4,[80,90],real), [left5,right5]=slipped.flow.records[1].record.intervals.slice(4,6)
+const slip=text=>text.replace(/\.\d+/,f=>'.'+String(Math.round(1e6*Number('0'+f))+30000).padStart(6,'0'))
+left5.end_utc=right5.start_utc=slip(left5.end_utc)
+left5.end=right5.start+=.03
+left5.seconds+=.03
+right5.seconds-=.03
+assert.equal([analyse(slipped).count,analyse(slipped).partial].join(),'3,true')
+// So does an interval without timing evidence, even if its clock looks right.
+const untimed=liveRun(4,[80,90],real)
+untimed.flow.records[1].record.intervals[5].timing_source=null
+assert.equal([analyse(untimed).count,analyse(untimed).partial].join(),'4,true')
+// Stations don't finish together. Only what the plan covers has to match.
+for (const [tail,count] of [[[.3,0],8],[[0,.3],8],[[.04,.9],9],[[.0004,0],8]]) {
+  const row=analyse(liveRun(4,[80,90],{tail}))
+  assert.equal([row.count,row.partial,row.mbps].join(),count+',false,170',tail.join())
+}
+// iPerf3 servers report each second, whatever interval the client asks for.
+assert.equal(analyse(liveRun(4,[80,90],{...real,interval:.5})).partial,false)
+// The first and last intervals never qualify, so two are not enough.
+assert.equal([1,2,3].map(duration=>analyse(liveRun(4,[80,90],{...real,duration})).count).join(),'0,0,1')
+assert.match(analyse(liveRun(4,[80,90],{...real,duration:2})).reason,/inside the guaranteed overlap/)
 // The controller's own exclusions count for a group, as the total needs every client.
 for (const [report,ok] of [[{partial:false,excluded:[]},true],[{partial:false,excluded:['x']},false],[{partial:true,excluded:[]},false]]) {
   const run=liveRun(4,[80,90]), records=run.flow.records.map(x=>x.record)
@@ -203,6 +259,14 @@ for (const [report,ok] of [[{partial:false,excluded:[]},true],[{partial:false,ex
     group_id:records[0].group_id,clients:Object.fromEntries(records.map(r=>[r.endpoint_id,{run_id:r.id}])),settings:{},
     directions:{upload:{mbps:170,...report}}}
   assert.equal(analyse(run).reason,ok?'':'Controller coverage is partial or unverified.')
+}
+// A group can set a tighter limit than 25 ms, but not a looser one.
+for (const [tolerance_ms,late,reason] of [[10,.0035,/^$/],[10,.0105,/within 10 ms/],[100,.03,/within 25 ms/]]) {
+  const run=liveRun(4,[80,90],{late}), records=run.flow.records.map(x=>x.record)
+  run.flow.group={source:'live',expected:records.map(r=>r.endpoint_id),missing:[],experiment_id:records[0].experiment_id,
+    group_id:records[0].group_id,clients:Object.fromEntries(records.map(r=>[r.endpoint_id,{run_id:r.id}])),settings:{},
+    tolerance_ms,directions:{upload:{mbps:170,partial:false,excluded:[]}}}
+  assert.match(analyse(run).reason,reason,tolerance_ms+' '+late)
 }
 
 // A lone station uses its own summary. The window can include late data, and
