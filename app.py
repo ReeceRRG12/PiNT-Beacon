@@ -104,6 +104,7 @@ class Desktop:
         self._writing = threading.Lock()
         self._radio = threading.Lock()
         self._cancel = threading.Event()
+        self._cancel_lock = threading.Lock()
         self._release = None
         self._fraction = 0
         self._review = self._active = None
@@ -136,10 +137,11 @@ class Desktop:
         return self._release
 
     def _clear_cancel(self):
-        self._cancel.clear()
-        # _shutdown sets this before it cancels, so a late worker still stops.
-        if self._closing:
-            raise ValueError("PiNT Beacon is closing.")
+        # A late worker must never undo shutdown for an existing transfer.
+        with self._cancel_lock:
+            if self._closing:
+                raise ValueError("PiNT Beacon is closing.")
+            self._cancel.clear()
 
     def download(self):
         self._require_live()
@@ -301,8 +303,9 @@ class Desktop:
     def _shutdown(self):
         # Workers outlive the window. Signal every transfer before the stops
         # below, which can wait or raise.
-        self._closing = True
-        self._cancel.set()
+        with self._cancel_lock:
+            self._closing = True
+            self._cancel.set()
         self._av_reset()
         active, native = self._active, self._native_cancel
         if active:

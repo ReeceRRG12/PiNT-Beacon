@@ -233,6 +233,7 @@ class ShutdownTests(unittest.TestCase):
             for call in (lambda: self.app.speed("http://192.0.2.1"), self.app.download):
                 with self.assertRaisesRegex(ValueError, "closing"):
                     call()
+                self.assertTrue(self.app._cancel.is_set())
             measure.assert_not_called()
             download.assert_not_called()
 
