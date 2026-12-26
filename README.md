@@ -2,13 +2,13 @@
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Latest published release v0.8.6 · LAN speed test time limits](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.6)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.zip)
+**[Release v0.8.7 · Survey saves and measurement evidence](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.7)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.zip)
 
 [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
-### Changes in 0.8.7 (local review)
+### Changes in 0.8.7
 
 - If a survey changes or disappears on disk, Beacon pauses autosave and keeps your draft open. **Save As** keeps a separate copy. **Reopen** asks before discarding your edits.
 - Survey saves keep edited pin notes, including a leading blank line, when you use a keyboard shortcut or open a test in Lab. Detailed times include the year and time zone. Search recognises equivalent spellings of accented names.
@@ -17,7 +17,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 - Managed Flow handles lost Start replies without sending the request again. Failed checkpoints discard provisional readings. You can retry a local history save even after a client disconnects.
 - AV rejects scored imports without enough sender evidence and treats partial datagrams as inconclusive even when totals balance. The result identifies the confirmed rate and explains how redaction changes simulation exports.
 - Attenuation reports explain observed and distance-adjusted stability separately. Closing Beacon keeps transfers cancelled even if another request reaches the bridge late.
-- The checks below cover every page suite. Both Windows version fields are checked against the pinned Beacon version.
+- The release builds run the offline tests and check both packages on each platform. The Windows checks verify the file and product versions against the Beacon version.
 
 ### Changes in 0.8.6
 

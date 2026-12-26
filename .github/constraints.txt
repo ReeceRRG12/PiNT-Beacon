@@ -1,0 +1,27 @@
+# Match the dependency versions checked for the bundled notices.
+altgraph==0.17.5
+attrs==26.1.0
+bottle==0.13.5
+cffi==2.1.1
+clr_loader==0.3.1
+cryptography==50.0.2
+et_xmlfile==2.0.0
+jsonschema-specifications==2025.9.1
+macholib==1.16.4
+packaging==26.4
+pefile==2024.8.26
+proxy_tools==0.1.0
+psutil==7.2.2
+pycparser==3.12
+pyobjc-core==13.1
+pyobjc-framework-Cocoa==13.1
+pyobjc-framework-Quartz==13.1
+pyobjc-framework-Security==13.1
+pyobjc-framework-UniformTypeIdentifiers==13.1
+pyobjc-framework-WebKit==13.1
+pythonnet==3.2.1
+pywin32-ctypes==0.2.3
+referencing==0.37.0
+rpds-py==2026.9.1
+setuptools==84.2.1
+typing_extensions==4.16.0

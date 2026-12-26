@@ -2,7 +2,7 @@
 
 Use this test to answer a question at a particular spot. Can this path carry the selected video load with room to spare? Beacon uses synthetic UDP traffic. A wireless result applies only to that wireless path. It cannot qualify a separate wired NVX installation or certify a codec, picture quality, multicast forwarding or switch behaviour.
 
-**Test status.** The local Beacon 0.8.7 candidate has been checked offline against the [Flow 0.6.7 AV v1 kit](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.6.7/flow/av/v1) with simulated iPerf3 events. Flow’s **AV video path → Live peer** is in beta. Live interoperability, adapter behaviour and actual pacing still need field validation.
+**Test status.** Beacon 0.8.7 has been checked offline against the [Flow 0.6.7 AV v1 kit](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.6.7/flow/av/v1) with simulated iPerf3 events. Flow’s **AV video path → Live peer** is in beta. Live interoperability, adapter behaviour and actual pacing still need field validation.
 
 ## Read an example without sending traffic
 
