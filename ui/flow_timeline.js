@@ -111,10 +111,15 @@ function flowTraces(run,iperf=[]) {
       else lab.clocks.push('Note outside the run · '+n.time+' · '+n.text)
     }
     if (run.samples.length || run.summaries.length) {
-      const raw=new Set(run.samples.filter(s=>s.value!=null).map(s=>s.metric))
+      // Compare chooses CSV or manual evidence separately for loaded and
+      // idle stations. An idle reading cannot displace a loaded one.
+      const {aps,clients,scenario}=run.config
+      const loaded=new Set(clients.filter(c=>scenario[c.apId===aps[0].id?'loadA':'loadB']==='loaded').map(c=>c.id))
+      const key=s=>s.metric+':'+loaded.has(s.clientId)
+      const raw=new Set(run.samples.filter(s=>s.value!=null).map(key))
       for (const rows of [run.samples,run.summaries]) for (const s of rows) {
         const csv=rows===run.samples
-        if (!csv && raw.has(s.metric) || !s.time && !(s.start && s.end)) continue
+        if (!csv && raw.has(key(s)) || !s.time && !(s.start && s.end)) continue
         const station=run.config.clients.find(c=>c.id===s.clientId)?.name||'Station'
         const a=seconds(s.time||s.start),b=seconds(s.time||s.end)
         add(lab,(csv?'CSV':'Manual')+' · '+s.metric,s.unit,station,a,b,s.value,a===b?'point':'interval',s.source)
