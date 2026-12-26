@@ -18,6 +18,7 @@ import zipfile
 from PIL import Image
 
 from beacon import VERSION
+from beacon.flow_control import FLOW_VERSION
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build" / "packaging"
@@ -88,11 +89,11 @@ def freeze(staging, artwork, name, onefile=False):
             "--exclude-module", "webview.platforms.gtk", "--log-level", "WARN"]
     # Frozen builds ship the pinned native engine and the existing controller.
     from beacon.flow_control import _library, installed_version
-    if installed_version() != "0.4":
-        raise RuntimeError("Install the rebuilt PiNT Flow 0.4 wheel before packaging.")
+    if installed_version() != FLOW_VERSION:
+        raise RuntimeError(f"Install the bundled PiNT Flow {FLOW_VERSION} wheel before packaging.")
     from flow import native
     if not all(callable(getattr(native, name, None)) for name in ("run_ip", "speed_plan")):
-        raise RuntimeError("This build requires PiNT Flow 0.4 with LAN speed test support.")
+        raise RuntimeError(f"This build requires PiNT Flow {FLOW_VERSION} with LAN speed test support.")
     _library()
     args.extend(["--copy-metadata", "pint-flow", "--hidden-import", "flow.control",
                  "--hidden-import", "flow.storage", "--hidden-import", "flow.model",
@@ -122,8 +123,8 @@ def check_runtime(root):
         required.extend(f"engine/{name}" for name in WINDOWS_NOTICES)
         required.extend(["pypdfium2_raw/pdfium.dll", "webview/lib/Microsoft.Web.WebView2.Core.dll",
                          "webview/lib/runtimes/win-x64/native/WebView2Loader.dll"])
-    if not (root / "pint_flow-0.4.dist-info/METADATA").is_file():
-        raise RuntimeError("Missing PiNT Flow 0.4 runtime metadata.")
+    if not (root / f"pint_flow-{FLOW_VERSION}.dist-info/METADATA").is_file():
+        raise RuntimeError(f"Missing PiNT Flow {FLOW_VERSION} runtime metadata.")
     for relative in required:
         if not (root / relative).is_file():
             raise RuntimeError(f"Missing runtime file {relative}")

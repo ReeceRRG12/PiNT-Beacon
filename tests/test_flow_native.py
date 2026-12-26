@@ -1,12 +1,15 @@
-"""Synthetic Beacon bridge checks. No live library, adapter or desktop window."""
+"""Offline bridge and installed Flow checks. No real sockets, adapters or windows."""
 from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import socket
+import ssl
 import sys
+import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import app
 from beacon import flow_control, flow_native
@@ -37,7 +40,7 @@ def evidence(plan):
     """Use fictional receiver windows, adapting the context for the bridge contract."""
     doc = json.loads(FIXTURE.read_text(encoding="utf-8"))
     observed = dict(source=SOURCE, destination=SERVER, port=5202)
-    doc.update(config=asdict(plan), source="live", outcome="completed", os="fixture",
+    doc.update(app="0.6.7", config=asdict(plan), source="live", outcome="completed", os="fixture",
                host="fixture", observed=observed, path=PATH, raw=[], warnings=[PRIVATE])
     for leg in doc["legs"]:
         leg["observed"] = observed
@@ -58,6 +61,87 @@ def evidence(plan):
             doc["summaries"].append(dict(**common, bytes=count*10, seconds=10.125,
                                          mbps=count*80/10.125/1e6))
     return doc
+
+
+class InstalledFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, PINT_FLOW_OFFLINE="1"))
+        for name in ("socket.socket.__init__", "socket.getaddrinfo", "subprocess.Popen"):
+            blocked = self.enterContext(patch(name, side_effect=AssertionError(name)))
+            self.addCleanup(blocked.assert_not_called)
+        self.enterContext(patch("platform.platform", return_value="fixture"))
+        self.enterContext(patch("socket.gethostname", return_value="fixture"))
+
+    def test_both_loaders_accept_the_installed_wheel(self):
+        from flow import control, native, safety
+
+        self.assertEqual(flow_control.installed_version(), "0.6.7")
+        self.assertIs(flow_control._library()[0], control)
+        with patch.object(flow_native, "offline", return_value=False), patch.object(safety, "OFFLINE_NOTICE", ""):
+            self.assertIs(flow_native._library()[0], native)
+
+    def test_receiver_time_limit_and_fixed_warnings(self):
+        from flow import native, native_protocol as protocol
+
+        plan = native.speed_plan(bind=SOURCE, host=SERVER)
+        for seconds in (11, 12.5, 13, 13.25):
+            with self.subTest(seconds=seconds):
+                doc = native.new_run(plan, native.NAME)
+                doc.update(path=PATH, observed=dict(source=SOURCE, destination=SERVER, port=5202),
+                           outcome="completed", ended=None, elapsed=10 + seconds, warnings=[PRIVATE])
+                for direction, start, length, late in (("upload", 0, 10, .3), ("download", 10, seconds, 0)):
+                    report = protocol.Report(int(length*1e6), (125000,)*10, start, 0, late)
+                    native._append(doc, direction, report, native._terms(plan), 0, lambda *_: None)
+                if seconds > 13:
+                    with self.assertRaises(ValueError):
+                        flow_native._portable(doc, plan, "en7")
+                    continue
+                result = flow_native._portable(doc, plan, "en7")
+                expected = ["Peer identity was not verified.",
+                            "Upload timing may have started late. The rate may be too high."]
+                if seconds > 11:
+                    expected.append("Download data arrived over a second late. The rate includes that wait.")
+                self.assertEqual(result["warnings"], expected)
+                self.assertEqual(result["summaries"][1]["seconds"], seconds)
+
+    def test_stuck_peer_releases_client_on_stop_and_deadline(self):
+        # Adapted from PiNT Flow v0.6.7 tests/test_native_io.py (MIT).
+        from flow import native, native_io, network, safety
+        from flow.model import Plan
+
+        plan = Plan(bind=SOURCE, host=SERVER, port=5202, duration=2, rate=1, timeout=1)
+        sock, context = MagicMock(), MagicMock()
+        sock.__enter__.return_value = sock
+        sock.getsockname.return_value = (SOURCE, 54321)
+        sock.getpeername.return_value = (SERVER, 5202)
+        sock.connect_ex.return_value = 0
+        tls = context.wrap_socket.return_value.__enter__.return_value
+        factory = self.enterContext(patch.object(socket, "socket", return_value=sock))
+        self.enterContext(patch.object(native_io, "client_context", return_value=context))
+        self.enterContext(patch.object(native_io.select, "select", side_effect=AssertionError("Unexpected select")))
+        self.enterContext(patch.multiple(network, native_path=Mock(return_value=PATH),
+                                        bind_device=Mock(), verify_device=Mock(), verify_native_scope=Mock()))
+        self.enterContext(patch.object(safety, "OFFLINE_NOTICE", ""))
+        for stop in (True, False):
+            with self.subTest(stop=stop):
+                cancel, closed = threading.Event(), threading.Event()
+
+                def stuck():
+                    if stop:
+                        cancel.set()
+                    self.assertTrue(closed.wait(4), "Flow left the TLS operation running")
+                    raise ssl.SSLError("Connection closed")
+
+                tls.do_handshake.side_effect = stuck
+                factory.shutdown.reset_mock()
+                factory.shutdown.side_effect = lambda *_: closed.set()
+                result = native.run_ip(plan, cancel)
+                factory.shutdown.assert_called_once_with(tls, socket.SHUT_RDWR)
+                self.assertEqual(result["outcome"], "cancelled" if stop else "failed")
+                if not stop:
+                    self.assertEqual(result["warnings"][-1], "Session deadline reached.")
+                self.assertLess(result["elapsed"], 3)
+                self.assertFalse(any(t.name == "PiNT Flow time limit" for t in threading.enumerate()))
 
 
 class NativeBridgeTests(unittest.TestCase):
@@ -110,7 +194,7 @@ class NativeBridgeTests(unittest.TestCase):
         with patch.object(flow_native, "offline", return_value=False), \
                 patch.dict(sys.modules, {"flow": stub, "flow.model": SimpleNamespace(Plan=Plan)}), \
                 patch.object(flow_control, "installed_version") as version:
-            for release in ("0.1.0b4", "0.5", "0.4"):
+            for release in ("0.1.0b4", "0.4", "0.5", "0.6.7"):
                 version.return_value = release
                 with self.assertRaises(ValueError):
                     self.desktop.flow_native_sources()
@@ -284,7 +368,7 @@ class NativeBridgeTests(unittest.TestCase):
 
     def test_reject_conflicting_or_private_evidence(self):
         self.fake_runtime()
-        for change in (dict(engine="iperf3"), dict(source="simulated"), dict(config={}),
+        for change in (dict(app="0.4"), dict(engine="iperf3"), dict(source="simulated"), dict(config={}),
                        dict(observed=dict(PATH, source=SERVER)), dict(path=dict(PATH, interface="en8")),
                        dict(notes=PRIVATE), dict(summaries=[])):
             self.desktop.flow_native_sources()

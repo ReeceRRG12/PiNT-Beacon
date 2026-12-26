@@ -39,10 +39,11 @@ function flowAssociationChanged(run,entry) {
 }
 
 // A shorter receiver window is partial. A longer one includes data still in
-// transit, which Flow accepts for up to a second.
-const flowOver='The receiver window ran over a second past the plan.'
+// transit, which Flow accepts for up to three seconds.
+const flowDrainSeconds=3
+const flowOver='The receiver window ran over three seconds past the plan.'
 function flowCovers(seconds,planned,tolerance) {
-  return seconds>=planned-tolerance && seconds<=planned+1+tolerance
+  return seconds>=planned-tolerance && seconds<=planned+flowDrainSeconds+tolerance
 }
 
 // Profile revisions may legitimately differ by assigned port, bind or local probe.
@@ -251,7 +252,7 @@ function flowMatch(out,entries,stations,toleranceMs) {
     const [from,to]=bins.some(bin=>bin.edge)?[bins[0].b,final.a]:[bins[0].a,final.b]
     if (!summary || best[0][i].a>from || best.at(-1)[i].b<to || !flowCovers(measured,duration,tolerance) ||
         Math.abs(measured-summary.seconds)>tolerance) out.partial=true
-    over||=measured>duration+1+tolerance
+    over||=measured>duration+flowDrainSeconds+tolerance
     out.clients[i].mbps=Number(bytes)*8/out.seconds/1e6
     totalBytes+=bytes
   }

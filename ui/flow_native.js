@@ -204,8 +204,14 @@ function flowNativeResult(record,rate) {
   }
   const up=receiver('upload'), down=receiver('download')
   if (record.outcome==='completed' && [up,down].includes('Unavailable')) throw Error('Missing receiver result.')
+  // Only show the fixed timing messages produced by the native bridge.
+  const timing=['Upload','Download'].flatMap(direction=>[
+    `${direction} timing may have started late. The rate may be too high.`,
+    `${direction} data arrived over a second late. The rate includes that wait.`
+  ]).filter(message=>record.warnings?.includes(message))
   return `<p role="status"><b>${status[record.outcome]}</b></p>
     <div class="flow-rates">${facts([['Upload received',up],['Download received',down]])}</div>`+
+    timing.map(message=>alertBox(message)).join('')+
     (rate==='auto'?'':`<p>Limited to ${rate} Mbps per direction. Maximum link speed is unknown.</p>`)+
     (record.outcome==='failed'?alertBox('Check the local interface, server address, mode and port.'):'')
 }

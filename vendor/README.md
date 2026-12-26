@@ -23,3 +23,16 @@ make -C src -j2 iperf3.exe
 ```
 
 The dynamically linked `cygwin1.dll` comes from the unmodified Cygwin 3.6.12-1 package. The [matching source and build recipe](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.5.0/cygwin-3.6.12-1-src.tar.xz) have SHA-256 `a7568019f048f95a61243b0ab389357947851a33ec50d7f6e8d8542aaee00150`. Extract and run `cygport cygwin.cygport all` with the listed build prerequisites. Keep the matching source, licence texts and checksums with each Windows release.
+
+## PiNT Flow 0.6.7
+
+Beacon uses the same installed wheel for LAN speed tests, managed control and AV.
+The source is [PiNT-Flow v0.6.7](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.6.7)
+at commit `034648deb983f5fc96bbbb8d176993092e329c86`.
+The SHA-256 of `pint_flow-0.6.7-py3-none-any.whl` is
+`0855d567ab301abd8403a704d256c9cfafcd3031fa0e491560a2e05e44a47723`.
+
+This is the wheel used by PiNT Desktop 2.0.5. Its contents match an independent
+build from a clean Git archive of the tag with
+`python -m pip wheel --no-deps --no-build-isolation --wheel-dir <output> <export>`.
+All 50 Python modules and nine data files under `flow/` match the tag byte for byte.

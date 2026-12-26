@@ -1,4 +1,4 @@
-PiNT Beacon 0.8.5
+PiNT Beacon 0.8.6
 Third-party notices for macOS arm64 and Windows x64
 ===================================================
 
@@ -96,31 +96,31 @@ Contents
 47  PDFium 159.0.8149.0 and dependencies | pdfium.txt
 48  PDFium 159.0.8149.0 and dependencies | simdutf.txt
 49  PDFium 159.0.8149.0 and dependencies | zlib.txt
-50  CPython 3.14.4 (macOS)
-51  CPython 3.13.17 (Windows) | includes Microsoft Distributable Code terms
-52  CPython 3.13.17 | Mersenne Twister / CPython 3.14.4 | Mersenne Twister
-53  CPython 3.13.17 | Sockets / CPython 3.14.4 | Sockets
-54  CPython 3.13.17 | Asynchronous socket services / CPython 3.14.4 | Asynchronous socket services
-55  CPython 3.13.17 | Cookie management / CPython 3.14.4 | Cookie management
-56  CPython 3.13.17 | Execution tracing / CPython 3.14.4 | Execution tracing
-57  CPython 3.13.17 | UUencode and UUdecode functions / CPython 3.14.4 | UUencode and UUdecode functions
-58  CPython 3.13.17 | XML Remote Procedure Calls / CPython 3.14.4 | XML Remote Procedure Calls
-59  CPython 3.13.17 | Select kqueue / CPython 3.14.4 | Select kqueue
-60  CPython 3.13.17 | SipHash24 / CPython 3.14.4 | SipHash24
-61  CPython 3.13.17 | strtod and dtoa / CPython 3.14.4 | strtod and dtoa
-62  CPython 3.13.17 | expat / CPython 3.14.4 | expat
-63  CPython 3.13.17 | libffi / CPython 3.14.4 | libffi
-64  CPython 3.13.17 | zlib / CPython 3.14.4 | zlib
-65  CPython 3.13.17 | cfuhash / CPython 3.14.4 | cfuhash
-66  CPython 3.13.17 | libmpdec / CPython 3.14.4 | libmpdec
-67  CPython 3.13.17 | mimalloc / CPython 3.14.4 | mimalloc
-68  CPython 3.13.17 | asyncio / CPython 3.14.4 | asyncio
-69  CPython 3.13.17 | Global Unbounded Sequences (GUS) / CPython 3.14.4 | Global Unbounded Sequences (GUS)
-70  CPython 3.13.17 | Unicode Character Database
-71  CPython 3.14.4 | Zstandard bindings
+50  CPython 3.14.11 (macOS)
+51  CPython 3.14.11 (Windows) | includes Microsoft Distributable Code terms
+52  CPython 3.14.11 | Mersenne Twister
+53  CPython 3.14.11 | Sockets
+54  CPython 3.14.11 | Asynchronous socket services
+55  CPython 3.14.11 | Cookie management
+56  CPython 3.14.11 | Execution tracing
+57  CPython 3.14.11 | UUencode and UUdecode functions
+58  CPython 3.14.11 | XML Remote Procedure Calls
+59  CPython 3.14.11 | Select kqueue
+60  CPython 3.14.11 | SipHash24
+61  CPython 3.14.11 | strtod and dtoa
+62  CPython 3.14.11 | expat
+63  CPython 3.14.11 | libffi
+64  CPython 3.14.11 | zlib
+65  CPython 3.14.11 | cfuhash
+66  CPython 3.14.11 | libmpdec
+67  CPython 3.14.11 | mimalloc
+68  CPython 3.14.11 | asyncio
+69  CPython 3.14.11 | Global Unbounded Sequences (GUS)
+70  CPython 3.14.11 | Unicode Character Database
+71  CPython 3.14.11 | Zstandard bindings
 72  Expat
-73  OpenSSL 3.6.2 (macOS) / OpenSSL 3.5.9 (Windows)
-74  Zstandard 1.5.7 (macOS)
+73  OpenSSL 3.5.10 (macOS) / OpenSSL 3.5.10 (Windows)
+74  Zstandard 1.6.0 (macOS)
 75  mpdecimal 4.0.1 (macOS)
 76  PyInstaller 6.22.3 | bootloader exception and run-time hooks
 
@@ -6872,7 +6872,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
 ========================================================================
-50  CPython 3.14.4 (macOS)
+50  CPython 3.14.11 (macOS)
 ========================================================================
 
 A. HISTORY OF THE SOFTWARE
@@ -7154,7 +7154,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
-51  CPython 3.13.17 (Windows) | includes Microsoft Distributable Code terms
+51  CPython 3.14.11 (Windows) | includes Microsoft Distributable Code terms
 ========================================================================
 
 A. HISTORY OF THE SOFTWARE
@@ -7242,7 +7242,7 @@ grants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,
 analyze, test, perform and/or display publicly, prepare derivative works,
 distribute, and otherwise use Python alone or in any derivative version,
 provided, however, that PSF's License Agreement and PSF's notice of copyright,
-i.e., "Copyright (c) 2001-2024 Python Software Foundation; All Rights Reserved"
+i.e., "Copyright (c) 2001 Python Software Foundation; All Rights Reserved"
 are retained in Python alone or in any derivative version prepared by Licensee.
 
 3. In the event Licensee prepares a derivative work that is based on
@@ -7542,6 +7542,37 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+BSD License
+
+For Zstandard software
+
+Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+ * Neither the name Facebook, nor Meta, nor the names of its contributors may
+   be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 
                                  Apache License
                            Version 2.0, January 2004
@@ -7803,8 +7834,7 @@ permission to use and distribute the software in accordance with the
 terms specified in this license.
 
 ========================================================================
-52  CPython 3.13.17 | Mersenne Twister
-    CPython 3.14.4 | Mersenne Twister
+52  CPython 3.14.11 | Mersenne Twister
 ========================================================================
 
 The :mod:`!_random` C extension underlying the :mod:`random` module
@@ -7854,8 +7884,7 @@ the verbatim comments from the original code::
    email: m-mat @ math.sci.hiroshima-u.ac.jp (remove space)
 
 ========================================================================
-53  CPython 3.13.17 | Sockets
-    CPython 3.14.4 | Sockets
+53  CPython 3.14.11 | Sockets
 ========================================================================
 
 The :mod:`socket` module uses the functions, :c:func:`!getaddrinfo`, and
@@ -7890,8 +7919,7 @@ Project, https://www.wide.ad.jp/. ::
    SUCH DAMAGE.
 
 ========================================================================
-54  CPython 3.13.17 | Asynchronous socket services
-    CPython 3.14.4 | Asynchronous socket services
+54  CPython 3.14.11 | Asynchronous socket services
 ========================================================================
 
 The :mod:`!test.support.asynchat` and :mod:`!test.support.asyncore`
@@ -7919,8 +7947,7 @@ modules contain the following notice::
    CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
-55  CPython 3.13.17 | Cookie management
-    CPython 3.14.4 | Cookie management
+55  CPython 3.14.11 | Cookie management
 ========================================================================
 
 The :mod:`http.cookies` module contains the following notice::
@@ -7948,8 +7975,7 @@ The :mod:`http.cookies` module contains the following notice::
    PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
-56  CPython 3.13.17 | Execution tracing
-    CPython 3.14.4 | Execution tracing
+56  CPython 3.14.11 | Execution tracing
 ========================================================================
 
 The :mod:`trace` module contains the following notice::
@@ -7982,8 +8008,7 @@ The :mod:`trace` module contains the following notice::
    distribution of the software without specific, written prior permission.
 
 ========================================================================
-57  CPython 3.13.17 | UUencode and UUdecode functions
-    CPython 3.14.4 | UUencode and UUdecode functions
+57  CPython 3.14.11 | UUencode and UUdecode functions
 ========================================================================
 
 The ``uu`` codec contains the following notice::
@@ -8013,8 +8038,7 @@ The ``uu`` codec contains the following notice::
    - Arguments more compliant with Python standard
 
 ========================================================================
-58  CPython 3.13.17 | XML Remote Procedure Calls
-    CPython 3.14.4 | XML Remote Procedure Calls
+58  CPython 3.14.11 | XML Remote Procedure Calls
 ========================================================================
 
 The :mod:`xmlrpc.client` module contains the following notice::
@@ -8047,8 +8071,7 @@ The :mod:`xmlrpc.client` module contains the following notice::
    OF THIS SOFTWARE.
 
 ========================================================================
-59  CPython 3.13.17 | Select kqueue
-    CPython 3.14.4 | Select kqueue
+59  CPython 3.14.11 | Select kqueue
 ========================================================================
 
 The :mod:`select` module contains the following notice for the kqueue
@@ -8079,8 +8102,7 @@ interface::
   SUCH DAMAGE.
 
 ========================================================================
-60  CPython 3.13.17 | SipHash24
-    CPython 3.14.4 | SipHash24
+60  CPython 3.14.11 | SipHash24
 ========================================================================
 
 The file :file:`Python/pyhash.c` contains Marek Majkowski' implementation of
@@ -8109,8 +8131,7 @@ Dan Bernstein's SipHash24 algorithm. It contains the following note::
      Jean-Philippe Aumasson (https://131002.net/siphash/siphash24.c)
 
 ========================================================================
-61  CPython 3.13.17 | strtod and dtoa
-    CPython 3.14.4 | strtod and dtoa
+61  CPython 3.14.11 | strtod and dtoa
 ========================================================================
 
 The file :file:`Python/dtoa.c`, which supplies C functions dtoa and
@@ -8140,8 +8161,7 @@ copyright and licensing notice::
     ***************************************************************/
 
 ========================================================================
-62  CPython 3.13.17 | expat
-    CPython 3.14.4 | expat
+62  CPython 3.14.11 | expat
 ========================================================================
 
 The :mod:`pyexpat <xml.parsers.expat>` extension is built using an included copy of the expat
@@ -8170,8 +8190,7 @@ sources unless the build is configured ``--with-system-expat``::
   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-63  CPython 3.13.17 | libffi
-    CPython 3.14.4 | libffi
+63  CPython 3.14.11 | libffi
 ========================================================================
 
 The :mod:`!_ctypes` C extension underlying the :mod:`ctypes` module
@@ -8201,8 +8220,7 @@ sources unless the build is configured ``--with-system-libffi``::
    DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-64  CPython 3.13.17 | zlib
-    CPython 3.14.4 | zlib
+64  CPython 3.14.11 | zlib
 ========================================================================
 
 The :mod:`zlib` extension is built using an included copy of the zlib
@@ -8233,8 +8251,7 @@ used for the build::
   jloup@gzip.org          madler@alumni.caltech.edu
 
 ========================================================================
-65  CPython 3.13.17 | cfuhash
-    CPython 3.14.4 | cfuhash
+65  CPython 3.14.11 | cfuhash
 ========================================================================
 
 The implementation of the hash table used by the :mod:`tracemalloc` is based
@@ -8275,8 +8292,7 @@ on the cfuhash project::
    OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
-66  CPython 3.13.17 | libmpdec
-    CPython 3.14.4 | libmpdec
+66  CPython 3.14.11 | libmpdec
 ========================================================================
 
 The :mod:`!_decimal` C extension underlying the :mod:`decimal` module
@@ -8309,13 +8325,12 @@ library unless the build is configured ``--with-system-libmpdec``::
    SUCH DAMAGE.
 
 ========================================================================
-67  CPython 3.13.17 | mimalloc
-    CPython 3.14.4 | mimalloc
+67  CPython 3.14.11 | mimalloc
 ========================================================================
 
 MIT License::
 
-   Copyright (c) 2018-2021 Microsoft Corporation, Daan Leijen
+   Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen
 
    Permission is hereby granted, free of charge, to any person obtaining a copy
    of this software and associated documentation files (the "Software"), to deal
@@ -8336,8 +8351,7 @@ MIT License::
    SOFTWARE.
 
 ========================================================================
-68  CPython 3.13.17 | asyncio
-    CPython 3.14.4 | asyncio
+68  CPython 3.14.11 | asyncio
 ========================================================================
 
 Parts of the :mod:`asyncio` module are incorporated from
@@ -8366,8 +8380,7 @@ which is distributed under the MIT license::
   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-69  CPython 3.13.17 | Global Unbounded Sequences (GUS)
-    CPython 3.14.4 | Global Unbounded Sequences (GUS)
+69  CPython 3.14.11 | Global Unbounded Sequences (GUS)
 ========================================================================
 
 The file :file:`Python/qsbr.c` is adapted from FreeBSD's "Global Unbounded
@@ -8399,7 +8412,7 @@ The file is distributed under the 2-Clause BSD License::
   THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
-70  CPython 3.13.17 | Unicode Character Database
+70  CPython 3.14.11 | Unicode Character Database
 ========================================================================
 
 An extract of the `Unicode Character Database <https://www.unicode.org/ucd/>`__,
@@ -8448,7 +8461,7 @@ files are distributed under the `Unicode License <https://www.unicode.org/licens
   authorization of the copyright holder.
 
 ========================================================================
-71  CPython 3.14.4 | Zstandard bindings
+71  CPython 3.14.11 | Zstandard bindings
 ========================================================================
 
 Zstandard bindings in :file:`Modules/_zstd` and :file:`Lib/compression/zstd`
@@ -8511,8 +8524,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-73  OpenSSL 3.6.2 (macOS)
-    OpenSSL 3.5.9 (Windows)
+73  OpenSSL 3.5.10 (macOS)
+    OpenSSL 3.5.10 (Windows)
 ========================================================================
 
 Apache License
@@ -8693,7 +8706,7 @@ Apache License
    END OF TERMS AND CONDITIONS
 
 ========================================================================
-74  Zstandard 1.5.7 (macOS)
+74  Zstandard 1.6.0 (macOS)
 ========================================================================
 
 BSD License
@@ -9442,7 +9455,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-PiNT Flow 0.4 runtime and simulated LAN test fixture
+PiNT Flow 0.6.7 runtime and PiNT Flow 0.4 simulated LAN test fixture
 PiNT Flow AV v1 catalogue, sequence, schema, synthetic examples and adapted
 measurement, supervision and pairing code from PiNT Flow 0.6.7
 https://github.com/ReeceRRG12/PiNT-Flow

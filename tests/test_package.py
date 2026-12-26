@@ -45,21 +45,23 @@ class PackagingTests(unittest.TestCase):
 
     def test_current_release_metadata(self):
         version = package.VERSION
-        self.assertEqual(version, "0.8.5")
+        self.assertEqual(version, "0.8.6")
         self.assertEqual(package.mac_versions(version),
                          {"CFBundleShortVersionString": version, "CFBundleVersion": version})
         notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.txt"
         self.assertEqual(notices.read_text(encoding="utf-8").splitlines()[0], f"PiNT Beacon {version}")
+        guide = notices.parent / "docs" / "spectrum.md"
+        self.assertIn(rf".\PiNT-Beacon-{version}-Windows-AMD64.exe --training", guide.read_text(encoding="utf-8"))
         for name in (package.NAME, f"PiNT-Beacon-{version}-Windows-AMD64"):
             resource = package.windows_version(self.output, name).read_text(encoding="utf-8")
-            self.assertIn("filevers=(0, 8, 5, 0), prodvers=(0, 8, 5, 0), flags=0", resource)
+            self.assertIn("filevers=(0, 8, 6, 0), prodvers=(0, 8, 6, 0), flags=0", resource)
             self.assertIn(f"StringStruct('OriginalFilename', '{name}.exe')", resource)
             for field in ("FileVersion", "ProductVersion"):
                 self.assertIn(f"StringStruct('{field}', '{version}')", resource)
 
     def test_discovery_modules_and_licences_in_every_build(self):
         self.enterContext(patch.dict(sys.modules, flow=Mock()))
-        self.enterContext(patch("beacon.flow_control.installed_version", return_value="0.4"))
+        self.enterContext(patch("beacon.flow_control.installed_version", return_value="0.6.7"))
         self.enterContext(patch("beacon.flow_control._library"))
         self.enterContext(patch.object(package, "windows_iperf", return_value=self.output))
         run = self.enterContext(patch.object(package.subprocess, "run"))

@@ -1,12 +1,19 @@
-# PiNT Beacon 0.8.5
+# PiNT Beacon 0.8.6
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.5 · AV sender counter checks](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.5)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.5/PiNT-Beacon-0.8.5-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.5/PiNT-Beacon-0.8.5-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.5/PiNT-Beacon-0.8.5-Windows-AMD64.zip)
+**[Release v0.8.6 · LAN speed test time limits](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.6)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.zip)
 
 [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.8.6
+
+- Beacon now uses PiNT Flow 0.6.7 for LAN tests, managed control and AV. A stalled peer can no longer keep a LAN speed test open past its time limit or after **Stop**.
+- LAN results and Flow comparisons allow up to three extra seconds for data in transit. The LAN result flags late starts and data arriving more than a second late, and explains how each affects the rate.
+- Mac and Windows builds use CPython 3.14.11, including security fixes for update checks and downloads.
+- The [Spectrum Training command](docs/spectrum.md#launch-training) uses the correct Windows executable name.
 
 ### Changes in 0.8.5
 
@@ -79,7 +86,7 @@ Searching leaves the server’s test slot free. Check the destination on a trust
 
 Both the macOS and Windows packages include iPerf3 3.22.2. For a stock test, select **Use iPerf3 instead** and enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
 
-A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline PiNT Flow Beta 4 records. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional Beta 4 managed control.
+A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline PiNT Flow Beta 4 records. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional managed control.
 
 ## Personal settings
 
@@ -141,12 +148,12 @@ The editable starting points are −67 dBm for signal and secondary coverage and
 
 ## Run from source
 
-Use CPython 3.13 x64 on Windows 11 or CPython 3.13/3.14 on macOS with Xcode Command Line Tools. Source builds use the OS web view and native radio APIs. A physical Wi-Fi adapter is required for live telemetry. VMs frequently expose only Ethernet.
+Use CPython 3.14.11 on both platforms. Choose x64 on Windows 11. On macOS, install the Xcode Command Line Tools. Source builds use the OS web view and native radio APIs. A physical Wi-Fi adapter is required for live telemetry. VMs frequently expose only Ethernet.
 
 **macOS**
 
 ```sh
-python3 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python app.py
 ```
@@ -154,14 +161,14 @@ python3 -m venv .venv
 **Windows PowerShell**
 
 ```powershell
-py -3.13 -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
 
 ### Build and verify
 
-Using the project environment on the target OS, run the following commands. The Node check uses the built-in test dependencies only and is optional for running Beacon.
+Before each release, check that the standalone Windows command in [Launch Training](docs/spectrum.md#launch-training) matches the new EXE filename. Using the project environment on the target OS, run the following commands. The Node check uses the built-in test dependencies only and is optional for running Beacon.
 
 ```sh
 python -m pip install -r requirements-build.txt

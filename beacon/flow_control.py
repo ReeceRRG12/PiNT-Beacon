@@ -14,9 +14,9 @@ import threading
 from . import iperf_tool, updates
 
 
-_VERSIONS = ("0.1.0b4", "0.4")
+FLOW_VERSION = "0.6.7"
 _PROTOCOL = "network.control/1"
-_UNAVAILABLE = ("Managed control needs the trusted pint-flow 0.4 or 0.1.0b4 library in "
+_UNAVAILABLE = (f"Managed control needs the trusted pint-flow {FLOW_VERSION} library in "
                 "Beacon’s runtime. Use the run sheet in Flow and import the results instead.")
 _PLAN = {"host", "port", "protocol", "direction", "streams", "duration", "warmup",
          "rate", "idle", "recovery", "payload", "interval", "dscp"}
@@ -39,7 +39,7 @@ def installed_version():
         else:
             trusted = {Path(sysconfig.get_path(k)).resolve() for k in ("purelib", "platlib")}
         spec = util.find_spec("flow")
-        _require(dist.version in _VERSIONS and root in trusted and spec and spec.origin
+        _require(dist.version == FLOW_VERSION and root in trusted and spec and spec.origin
                  and Path(spec.origin).resolve() == root / "flow" / "__init__.py", _UNAVAILABLE)
         _require(import_module("flow.brand").VERSION == dist.version, _UNAVAILABLE)
         return dist.version

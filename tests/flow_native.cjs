@@ -167,6 +167,13 @@ async function test() {
   assert.ok(evaluate('!working && !dirty && !doc.lab'))
   assert.match(ui.flowNativeResult(record,1),/Test completed.*0\.95 Mbps.*0\.98 Mbps.*1 Mbps/s)
   assert.match(ui.flowNativeResult({...record,outcome:'partial',summaries:[up]},1),/Partial result.*Unavailable/s)
+  const timing=ui.flowNativeResult({...record,warnings:['private text',
+    'Upload timing may have started late. The rate may be too high.',
+    'Download data arrived over a second late. The rate includes that wait.',
+    'Upload timing may have started late. <script>private text</script>']},'auto')
+  assert.match(timing,/Upload timing may have started late.*rate may be too high/s)
+  assert.match(timing,/Download data arrived over a second late.*includes that wait/s)
+  assert.doesNotMatch(timing,/private text|<script>/)
   assert.throws(()=>ui.flowNativeResult({...record,source:'simulated'},1))
   assert.throws(()=>ui.flowNativeResult({...record,summaries:[up,{...down,role:'sender'}]},1))
   api.flow_native_sources=async()=>[{address:'192.0.2.50',interface:'Wi-Fi'}]

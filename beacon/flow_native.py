@@ -10,7 +10,7 @@ from . import flow, flow_control, iperf_tool
 
 ENGINE = "PiNT Flow TCP/1"
 _OFFLINE = "Native Flow is offline."
-_UNAVAILABLE = "This installation needs PiNT Flow 0.4 with LAN speed test support."
+_UNAVAILABLE = f"This installation needs PiNT Flow {flow_control.FLOW_VERSION} with LAN speed test support."
 _FAILED = "Native test failed. Check the addresses and server mode."
 _WARNINGS = {"failed": _FAILED, "partial": "The test ended before final confirmation.",
              "cancelled": "Native test stopped."}
@@ -24,7 +24,7 @@ def _library():
     if offline():
         raise ValueError(_OFFLINE)
     try:
-        if flow_control.installed_version() == "0.4":
+        if flow_control.installed_version() == flow_control.FLOW_VERSION:
             from flow import native, network, safety
             from flow.model import Plan
 
@@ -85,7 +85,7 @@ def _portable(record, plan, interface):
     bps = plan.rate * 1_000_000
     budget = bps * duration // 8
     limits = {"completed": (2,), "failed": (0,), "partial": (1, 2), "cancelled": (0, 1, 2)}
-    if (doc["schema"] != "network.run/1" or doc["app"] != "0.4" or doc["source"] != "live"
+    if (doc["schema"] != "network.run/1" or doc["app"] != flow_control.FLOW_VERSION or doc["source"] != "live"
             or doc["engine"] != ENGINE or doc["role"] != "client" or doc["config"] != asdict(plan)
             or len(rows) not in limits[outcome] or len(doc["legs"]) != len(rows)
             or len(doc["intervals"]) != duration * len(rows)):
@@ -104,7 +104,7 @@ def _portable(record, plan, interface):
                 or type(leg["byte_limit"]) is not int or leg["byte_limit"] != budget
                 or any(row["role"] != "receiver" or row["direction"] != plan.legs[i]
                        for row in (summary, *windows))
-                or not duration - 0.1 <= summary["seconds"] <= duration + 1
+                or not duration - 0.1 <= summary["seconds"] <= duration + 3
                 or not isclose(summary["seconds"], leg["end"] - leg["start"], abs_tol=1e-6)
                 or not isclose(summary["seconds"], sum(row["seconds"] for row in windows), abs_tol=1e-6)
                 or summary["bytes"] <= 0
@@ -118,7 +118,16 @@ def _portable(record, plan, interface):
                     or not isclose(row["start"], leg["start"] + j, abs_tol=1e-6)
                     or not isclose(row["end"], end, abs_tol=1e-6)):
                 raise ValueError
+    # Flow records late starts only in its warnings. Never pass through library text.
+    warnings = doc.get("warnings", [])
     doc["warnings"] = ["Peer identity was not verified."]
+    for summary in rows:
+        direction = summary["direction"]
+        if any(isinstance(w, str) and w.startswith(f"Timing of the {direction} may have started up to ")
+               for w in warnings):
+            doc["warnings"].append(f"{direction.title()} timing may have started late. The rate may be too high.")
+        if summary["seconds"] > duration + 1:
+            doc["warnings"].append(f"{direction.title()} data arrived over a second late. The rate includes that wait.")
     if budget:
         doc["warnings"].append("Capped application payload. Maximum link capacity is unknown.")
     if outcome in _WARNINGS:

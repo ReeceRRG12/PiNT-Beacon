@@ -2,17 +2,19 @@
 
 For video bitrates, see [AV video path](av.md). That Lab tool uses a separate supervised UDP test and the shared AV v1 result format.
 
-Beacon 0.6 and later discover PiNT Flow 0.5 servers and use the bundled Flow 0.4 client for the test itself. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
+Beacon 0.8.6 bundles the PiNT Flow 0.6.7 client. Beacon 0.6 and later can discover PiNT Flow 0.5 servers. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
 
 ## LAN speed test
 
-Use a trusted network. The first connection consumes the server’s test slot. Flow does not verify the other computer’s identity. The speed test has no rate cap and may slow other traffic.
+Use a trusted network. Test only with a computer you control. The first connection consumes the server’s test slot. Flow does not verify the other computer’s identity. The speed test has no rate cap and may slow other traffic.
 
 1. On the other computer open **Flow → Server → LAN speed test**. Select the LAN address, keep **Advertise via mDNS** ticked and choose **Start server**.
 2. In Beacon open **Lab → Test a PiNT Flow server**. Check the local interface, especially when Wi-Fi and Ethernet are both connected. Beacon selects it for you only when there is one eligible address. Use **Refresh interfaces** if your connection changes.
 3. Choose **Find servers**. Match the IP and port to the other computer, then select that row. Beacon uses the advertised test mode. **Change server** returns to the list.
 4. Confirm authorisation. On Windows, tick **Enable experimental Windows live test**. Choose **Start speed test**. Beacon uploads for ten seconds and then downloads for ten seconds using one TCP stream. Choose **Stop** to end the test early.
 5. Read the upload and download rates in Mbps. Each rate uses the bytes and elapsed time recorded by the receiver, including any final data still in transit. A missing direction stays unavailable. Results stay in the dialogue. Start a new server session for another test.
+
+Beacon allows up to three seconds for data still in transit in each direction. If the receiver starts timing late, the rate may read too high. If the last data arrives more than a second after the planned end, the rate includes that wait. Beacon flags both conditions alongside the affected rates.
 
 ### Finding a server
 
@@ -28,7 +30,7 @@ For a short diagnostic, select **Limited test** in Flow before starting the serv
 
 Choose **Start limited test** after authorising. This checks transfer at a set rate for two seconds each way. A capped result cannot establish maximum link speed.
 
-For a source build, install the requirements in a fresh environment to ensure the bundled Flow wheel is used if a different 0.4 build is already installed.
+For a source build, install the requirements in a fresh environment. Beacon accepts only the bundled [Flow 0.6.7 wheel](../vendor/README.md#pint-flow-067) for LAN tests and managed control.
 
 ## Optional iPerf3 test
 
@@ -85,11 +87,11 @@ For Flow 0.4, import [the native example](../tests/fixtures/flow-04-offline-exam
 
 Importing native records starts no connection. For a new native test, use the same mode on both computers, either **LAN speed test** or **Limited test**. Choose **iPerf3** for a stock test.
 
-### Managed Flow Beta 4
+### Managed Flow control
 
 The [published integration contract](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.1.0-beta.4/docs/integration) provides `flow.control.Controller` and `network.control/1`. Beacon uses that implementation for invitations, pairing, clock checks, scheduling, collection, cancellation and recovery. It keeps a dedicated Flow store in the user's Beacon application data under `Flow controller`. Keep that directory private and on this controller.
 
-Choose **Check managed control** to confirm the Beta 4 library is available. If unavailable, use the external run sheet and import the results. For a source build, obtain the [Beta 4 headless archive](https://github.com/ReeceRRG12/PiNT-Flow/releases/tag/v0.1.0-beta.4), verify the archive and its internal checksums, then install the enclosed `pint_flow-0.1.0b4-py3-none-any.whl` with its dependencies in Beacon's own virtual environment before packaging. A separate desktop installation alone cannot provide the Python import. Standard tests and offline import work without this library.
+Choose **Check managed control** to confirm that Beacon can load Flow 0.6.7. If unavailable, use the external run sheet and import the results. For source builds, install Beacon's requirements in its own virtual environment. A separate desktop installation alone cannot provide the Python import. Standard iPerf3 tests and offline import work without this library.
 
 1. In a fresh live attempt, choose **Check managed control**. This check leaves the network idle. Select the controller's assigned local IPv4 address and a distinct control port, usually 5210. Save the workspace, authorise the temporary listener and choose **Open controller**. Use an authorised lab network. Restrict the traffic ports separately. On Windows also opt in to experimental live work.
 2. Use **New private invitation** once per device. Transfer it privately within two minutes. Follow [Flow's managed host and client instructions](https://github.com/ReeceRRG12/PiNT-Flow/blob/v0.1.0-beta.4/docs/managed.md) on the wired server and each client. Use the same approved settings and pool size, for example ports 5201 to 5202 for two clients. Leave the engine, source selection and probes with each endpoint. Refresh the roster, compare the six digits directly with each device and approve only a match.
@@ -103,7 +105,7 @@ The timeline uses local monotonic offsets. For cross-host display Beacon subtrac
 
 **Compare** checks the same population, workload, phases, direction and repetition. It discards omitted warm-up and uses only whole receiver intervals. Every two stations must start and end an interval within 25 ms of each other, with both stations' clock and engine errors added. This is Flow's own limit, and a lower one in the group report applies instead. Live evidence needs bounded receiver timing and guaranteed overlap. The longest contiguous qualifying block wins. Gaps stay missing.
 
-Clock uncertainty can leave out one interval at each end of a live test, and the result still counts as complete. A live group therefore needs at least three intervals. A receiver window can run up to a second past the plan, because it includes data still in transit, and stations need not finish together. Flow's own report is stricter. It marks a group as partial if more than 25 ms is left unmatched, and Beacon then keeps that run outside the medians.
+Clock uncertainty can leave out one interval at each end of a live test, and the result still counts as complete. A live group therefore needs at least three intervals. A receiver window can run up to three seconds past the plan, because it includes data still in transit, and stations need not finish together. Flow's own report is stricter. It marks a group as partial if more than 25 ms is left unmatched, and Beacon then keeps that run outside the medians.
 
 At steady rates the 25 ms can change a two-station total by up to about 0.3% over eight seconds, or 2.5% over one, so longer tests are more exact. The window shown is the average of the stations' boundaries.
 
@@ -143,6 +145,6 @@ The following results describe the earlier 0.5.0 release and its dependencies.
 | Build and verification | `requirements.txt`, `package.py`, `THIRD_PARTY_NOTICES.txt`, `tests/fixtures/flow/`, Flow suites, desktop and iPerf3 tests, Lab export tests |
 | Guides | `README.md`, `docs/lab.md`, `docs/iperf3.md` and this guide |
 
-Run the [source checks](../README.md#run-from-source) in the project environment. For explicitly authorised loopback checks use `python tests/iperf_loopback.py /absolute/path/to/iperf3` and `python tests/flow_loopback.py --engine /absolute/path/to/iperf3 --clients 2`, then repeat with `--clients 4`. The managed check requires the Beta 4 library.
+Run the [source checks](../README.md#run-from-source) in the project environment. For explicitly authorised loopback checks use `python tests/iperf_loopback.py /absolute/path/to/iperf3` and `python tests/flow_loopback.py --engine /absolute/path/to/iperf3 --clients 2`, then repeat with `--clients 4`. The managed check requires the bundled Flow 0.6.7 library.
 
 The first field check is a saved standard pin upload and download against the wired Pi. Verify the route and association on the laptop, then repeat the two-client pilot before progressing to four stations.

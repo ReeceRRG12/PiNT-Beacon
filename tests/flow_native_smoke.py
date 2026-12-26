@@ -29,6 +29,9 @@ class Fixture:
     def flow_native_run(self, source, host, port, rate, authorised, experimental):
         self._runs.append((source, host, port, rate, authorised, experimental))
         return dict(schema="network.run/1", source="live", engine="PiNT Flow TCP/1",
+                    warnings=["Upload timing may have started late. The rate may be too high.",
+                              "Download data arrived over a second late. The rate includes that wait.",
+                              "Private diagnostic"],
                     outcome="completed", summaries=[
                         dict(direction="upload", role="receiver", mbps=3.98),
                         dict(direction="download", role="receiver", mbps=3.99)])
@@ -90,6 +93,9 @@ def exercise(window, bridge, snapshots, failures):
         assert not bridge._runs
         click("flowNativeStart")
         check("!working && dlg.innerText.includes('3.98 Mbps') && dlg.innerText.includes('3.99 Mbps')")
+        check("dlg.innerText.includes('Upload timing may have started late.') && "
+              "dlg.innerText.includes('Download data arrived over a second late.') && "
+              "!dlg.innerText.includes('Private diagnostic')")
         snap("result")
         assert bridge._runs == [("192.0.2.15", "192.0.2.42", 5500, 4, True, windows)]
 

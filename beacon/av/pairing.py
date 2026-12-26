@@ -1,6 +1,6 @@
 """Bound, cancellable client from PiNT Flow 0.6.7 transport (ReeceRRG12, MIT).
 
-Use the packaged Flow 0.4 channel for framing and reads. The AV protocol also
+Use the bundled Flow channel for framing and reads. The AV protocol also
 requires short writes and interruptible bound pairing. No listener in Beacon.
 """
 import errno
