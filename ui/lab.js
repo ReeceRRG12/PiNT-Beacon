@@ -331,12 +331,23 @@ async function labAction(cmd,arg) {
     case 'labSample': return labWrite(e,'sample',labSample(e,r))
     case 'labImport': return labImport(e)
     case 'labAccept': {
-      if (!labPending?.valid) return
-      const runs=new Map(e.runs.map(run=>[run.id,run]))
-      for (const {runId,...row} of labPending.rows) runs.get(runId).samples.push(row)
-      labSelectRun(runs.get(labPending.rows[0].runId))
-      labPending=null
-      return labCommit()
+      if (working || !labPending?.valid) return
+      const pending=labPending, additions=new Map()
+      for (const {runId,...row} of pending.rows) {
+        if (!additions.has(runId)) additions.set(runId,[])
+        additions.get(runId).push(row)
+      }
+      const runs=e.runs.map(r=>additions.has(r.id)?{...r,samples:r.samples.concat(additions.get(r.id))}:r)
+      const experiments=doc.lab.experiments.map(item=>item===e?{...e,runs}:item)
+      working=true
+      try {
+        if (desktop) await api().flow_check({...doc,lab:{...doc.lab,experiments}})
+        if (labPending!==pending || e!==labExperiment()) return
+        runs.forEach((r,i)=>{ e.runs[i].samples=r.samples })
+        labSelectRun(e.runs.find(r=>r.id===pending.rows[0].runId))
+        labPending=null
+        return labCommit()
+      } finally { working=false }
     }
     case 'labExport':
       return modal('Export experiment',`${labBadge(e)}<p>Export this experiment only. Review the file before sharing.</p>
