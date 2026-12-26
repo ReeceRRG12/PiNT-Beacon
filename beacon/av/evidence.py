@@ -90,6 +90,7 @@ def _verdict(rate, duration, sender, receiver, rows):
     for row in rows:
         if (
             not _complete(row)
+            or row["bytes"] % TRANSPORT["payload_bytes"]
             or abs(row["start"] - cursor) > 0.001
             or row["seconds"] > 1.05
             or (row is not rows[-1] and row["seconds"] < 0.95)

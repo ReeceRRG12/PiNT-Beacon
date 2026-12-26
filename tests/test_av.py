@@ -149,6 +149,14 @@ class AV(unittest.TestCase):
             with self.subTest(field):
                 self.assertEqual(evidence.assess(trial, "upload", "probe", 500, 5)["status"], "inconclusive")
 
+    def test_partial_receiver_datagrams_cannot_cancel_across_intervals(self):
+        raw = fixtures.capture(plan.Settings(), 500, 5, {})
+        rows = raw["server_output_json"]["intervals"]
+        rows[0]["sum"]["bytes"] -= 1
+        rows[1]["sum"]["bytes"] += 1
+        trial = evidence.assess(raw, "upload", "probe", 500, 5)
+        self.assertEqual(trial["status"], "inconclusive")
+
     def test_worst_interval_and_failed_confirmation_repeat(self):
         raw = fixtures.capture(plan.Settings(), 500, 5, {})
         rows = raw["server_output_json"]["intervals"]
@@ -158,8 +166,8 @@ class AV(unittest.TestCase):
             self.assertEqual(trial["status"], status)
             self.assertEqual(trial["worst_interval"]["start_s"], 2)
         rows[2]["sum"]["jitter_ms"] = .1
-        rows[1]["sum"]["bytes"] -= 5000000
-        rows[3]["sum"]["bytes"] += 5000000
+        rows[1]["sum"]["bytes"] -= 4_999_200
+        rows[3]["sum"]["bytes"] += 4_999_200
         trial = evidence.assess(raw, "upload", "probe", 500, 5)
         self.assertEqual(trial["status"], "failed")
         self.assertEqual(trial["worst_interval"]["start_s"], 1)
