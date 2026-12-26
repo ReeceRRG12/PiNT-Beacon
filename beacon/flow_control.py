@@ -80,7 +80,7 @@ def _ready(peers, ids):
 class Managed:
     def __init__(self):
         self._lock = threading.RLock()
-        self._controller = self._review = self._path = None
+        self._controller = self._review = self._last_ticket = self._path = None
         self._started = self._cancelled = False
 
     @property
@@ -91,7 +91,7 @@ class Managed:
     def shutdown(self):
         with self._lock:
             c = self._controller
-            self._controller = self._review = self._path = None
+            self._controller = self._review = self._last_ticket = self._path = None
             if c is not None:
                 c.close()
 
@@ -139,7 +139,7 @@ class Managed:
         _require(all(isinstance(s, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", s)
                      for s in (experiment, run, code)), "Use a Beacon experiment, run and code.")
         reduced = len(ids) != len(mapping)
-        ticket = secrets.token_hex(16)
+        ticket = self._last_ticket = secrets.token_hex(16)
         self._review = (ticket, plan, ids, baseline, experiment, f"Beacon {run} · {code}",
                         reduced, [p["id"] for p in peers])
         return dict(ticket=ticket, total=plan.load * len(ids), reduced=reduced,
@@ -147,15 +147,23 @@ class Managed:
 
     def _start(self, data):
         _consent(data)
-        review, self._review = self._review, None
+        review = self._review
         _require(review and review[0] == data.get("ticket"), "Review the plan again before Start.")
+        self._review = None
         _, plan, ids, baseline, experiment, notes, reduced, roster = review
         _require(not reduced or data.get("reduced") is True, "Confirm the reduced group explicitly.")
         peers = _ready(self._controller.peers(), ids)
         _require(roster == [p["id"] for p in peers], "The ready roster changed. Review it again.")
         # Consume before dispatch, including on an ambiguous failure or lost reply.
         self._started = True
-        self._controller.start(plan, ids, baseline, experiment, notes)
+        try:
+            self._controller.start(plan, ids, baseline, experiment, notes)
+        except ValueError:
+            # Flow 0.6.7 validates the plan and session before assigning a group.
+            # Any later failure or transport error remains an uncertain start.
+            if self._controller.job is None and not getattr(self._controller, "group", ""):
+                self._started = False
+            raise
 
     def request(self, action, data, path):
         with self._lock:
@@ -177,6 +185,14 @@ class Managed:
                 self.shutdown()
                 return
             if action == "status":
+                if "reconcile" in data:
+                    _require(self._last_ticket and self._last_ticket == data["reconcile"],
+                             "This approval belongs to a different review or session.")
+                    if not self._started:
+                        _require(path and path == self._path, "Check the current workspace.")
+                        # Under the same lock as Start. A queued request must
+                        # never dispatch after this reply says nothing started.
+                        self._review = None
                 return self._state()
             if action == "cancel":
                 _require(self.running and data.get("group") == c.group, "Check the active Flow group ID.")

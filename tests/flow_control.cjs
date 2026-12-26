@@ -96,6 +96,28 @@ async function test() {
   assert.equal(context.fcFresh(run),true)
   assert.equal(context.interval,15)
   assert.match(notes.at(-1).text,/Nothing was sent/)
+  // Losing both replies must not cause automatic resubmission. A later
+  // explicit status reconciles exactly this window's pending approval.
+  let attempts=0, polls=0
+  context.api=()=>({flow_control:async(cmd,data)=>{
+    if (cmd==='start') { attempts++; throw Error('Lost Start') }
+    if (cmd==='status' && !polls++) throw Error('Lost status')
+    if (cmd==='status' && polls===2) assert.equal(data.reconcile,'single-use')
+    return send().flow_control(cmd,data)
+  }})
+  session()
+  await assert.rejects(invoke('Start'),/Lost Start/)
+  assert.equal(context.fcFresh(run),false)
+  assert.equal(context.interval,0)
+  await invoke('Refresh')
+  assert.equal(context.fcFresh(run),true)
+  assert.equal(context.interval,15)
+  assert.match(notes.at(-1).text,/Nothing was sent/)
+  assert.equal(attempts,1)
+  assert.ok(!JSON.stringify(run).includes('single-use'))
+  const count=notes.length
+  await invoke('Refresh')
+  assert.equal(notes.length,count)
   console.log('Flow control · offline guard, checkpoints, dropped reply, stop, scan restoration and final review passed')
 }
 test().catch(err=>{console.error(err);process.exitCode=1})

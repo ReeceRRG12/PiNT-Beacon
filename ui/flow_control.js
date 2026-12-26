@@ -179,6 +179,17 @@ function fcUpdate(s,state) {
     s.scanPause=null
   }
 }
+async function fcReconcile(s,request) {
+  const ticket=s.pendingStart
+  const state=await request('status',ticket?{reconcile:ticket}:{})
+  fcUpdate(s,state)
+  if (!ticket) return
+  if (state.started===false && !state.active && !state.group && !state.final) {
+    delete s.run.flow.managedStarted
+    await fcNote(s,'Start refused. Nothing was sent. Review the plan again.')
+  }
+  delete s.pendingStart
+}
 async function flowControlAction(cmd,arg,e,run) {
   if (!fcAllowed(e) || flowControlBusy) return
   const s=flowSession, request=(action,data={})=>api().flow_control(action,data)
@@ -239,7 +250,7 @@ async function flowControlAction(cmd,arg,e,run) {
         break
       case 'flowControlRefresh':
         if (group && !confirm('Reconcile Flow group '+group+' without starting traffic?')) return
-        fcUpdate(s,await request('status'))
+        await fcReconcile(s,request)
         break
       case 'flowControlReview':
         if (!fcFresh(s.run) || !$$('#fc-panel input').every(x=>x.reportValidity())) return
@@ -269,13 +280,8 @@ async function flowControlAction(cmd,arg,e,run) {
         catch (err) {
           // The reply could have been lost after dispatch. Never resubmit, unless
           // Beacon itself confirms that it refused before sending anything.
-          try {
-            fcUpdate(s,await request('status'))
-            if (!s.state.started) {
-              delete s.run.flow.managedStarted
-              await fcNote(s,'Start refused. Nothing was sent. '+err.message)
-            }
-          } catch { s.lost=true }
+          s.pendingStart=data.ticket
+          try { await fcReconcile(s,request) } catch { s.lost=true }
           draw()
           throw err
         }

@@ -120,6 +120,37 @@ class ControllerTests(unittest.TestCase):
             self.start(ticket)
         self.c.start.assert_not_called()
 
+    def test_reconcile_retires_pending_ticket_before_refusing_a_late_start(self):
+        self.c.group = ""
+        self.call("open", **OPEN)
+        ticket = self.review()["ticket"]
+        with self.assertRaises(ValueError):
+            self.call("status", reconcile="other")
+        with self.assertRaises(ValueError):
+            self.session.request("status", {"reconcile": ticket}, Path("other.beacon"))
+        self.assertFalse(self.call("status", reconcile=ticket)["started"])
+        self.assertFalse(self.call("status", reconcile=ticket)["started"])
+        with self.assertRaises(ValueError):
+            self.start(ticket)
+        self.c.start.assert_not_called()
+        newer = self.review()["ticket"]
+        with self.assertRaises(ValueError):
+            self.start(ticket)
+        self.start(newer)
+        self.c.start.assert_called_once()
+
+    def test_refusal_before_dispatch_consumes_approval_but_allows_fresh_review(self):
+        self.c.group = ""
+        self.call("open", **OPEN)
+        self.c.start.side_effect = ValueError("Session closed or busy")
+        ticket = self.review()["ticket"]
+        with self.assertRaises(ValueError):
+            self.start(ticket)
+        self.assertFalse(self.call("status", reconcile=ticket)["started"])
+        with self.assertRaises(ValueError):
+            self.start(ticket)
+        self.assertNotEqual(ticket, self.review()["ticket"])
+
     def test_ambiguous_start_and_failed_cancel_never_retry(self):
         self.call("open", **OPEN)
         ticket = self.review()["ticket"]
@@ -129,6 +160,7 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.start(ticket)
         self.c.start.assert_called_once()
+        self.assertTrue(self.call("status", reconcile=ticket)["started"])
         self.c.job = Mock()
         self.c.job.is_alive.return_value = True
         self.c.cancel.side_effect = TimeoutError()
