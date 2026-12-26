@@ -45,7 +45,7 @@ class PackagingTests(unittest.TestCase):
 
     def test_current_release_metadata(self):
         version = package.VERSION
-        self.assertEqual(version, "0.8.6")
+        self.assertEqual(version, "0.8.7")
         self.assertEqual(package.mac_versions(version),
                          {"CFBundleShortVersionString": version, "CFBundleVersion": version})
         notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.txt"

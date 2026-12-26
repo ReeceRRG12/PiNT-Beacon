@@ -1,8 +1,8 @@
-# PiNT Beacon 0.8.6
+# PiNT Beacon 0.8.7
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.6 · LAN speed test time limits](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.6)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.zip)
+**[Latest published release v0.8.6 · LAN speed test time limits](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.6)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.6/PiNT-Beacon-0.8.6-Windows-AMD64.zip)
 
 [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
