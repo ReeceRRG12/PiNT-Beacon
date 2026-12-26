@@ -4,7 +4,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const fmt = (v,unit='') => v == null || v === '' ? '–' : esc(v)+unit
 // Normalise for search only. Original SSIDs and notes remain distinct.
 const searchText = value => value.normalize('NFC').toLowerCase()
-const dateTime = (v, full=false) => new Date(v).toLocaleString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit',...(full?{day:'numeric',month:'short'}:{})})
+const dateTime = (v, full=false) => new Date(v).toLocaleString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit',...(full?{day:'numeric',month:'short',year:'numeric',timeZoneName:'short'}:{})})
 const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
 // Compare typed and observed BSSIDs in one form. Keep the original text for display.
