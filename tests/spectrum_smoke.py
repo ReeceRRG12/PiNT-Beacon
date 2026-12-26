@@ -647,7 +647,11 @@ def exercise(window, backend, failures):
         assert not backend.enumerations
         click('rf:reference')
         check("RF.player.source.origin==='simulated'")
-        check("!$('[data-action*=save]') && !$('#rf-loop').checked")
+        # The survey conflict banner stays in the document while hidden.
+        # No recording save action or visible survey save may be available here.
+        check("""$$('[data-action*=save]').every(button =>
+            button.matches('#save-conflict[hidden] [data-action=saveas]') &&
+            !button.getClientRects().length) && !$('#rf-loop').checked""")
         copy_path = backend._traces.root.parent / 'fixture.spectrum'
         original_copy = copy_path.read_bytes()
         js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}))")
