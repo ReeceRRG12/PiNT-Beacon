@@ -25,6 +25,12 @@ class MacCollector(unittest.TestCase):
         macos._previous = self.previous
         macos._profiler = self.profiler
 
+    def test_extended_sae_preserves_corewlan_and_advertised_security(self):
+        rsn = "30 16 0100 000fac04 0100 000fac04 0200 000fac02 000fac18"
+        radio = macos._radio(link(security="WPA3 Personal", ie_hex=rsn))
+        self.assertEqual(radio["security"], "WPA3 Personal")
+        self.assertEqual(radio["advertised_security"], "WPA2/WPA3 Personal")
+
     def test_launch_services_background_and_private_result_removal(self):
         outputs = []
 

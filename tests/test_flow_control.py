@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import app
 from beacon import flow_control
 
 
@@ -143,6 +144,34 @@ class ControllerTests(unittest.TestCase):
         state = self.call("cancel", group=GROUP)
         self.assertTrue(state["cancelled"])
         self.assertTrue(state["active"])
+
+    def test_speed_blocks_a_reviewed_managed_start(self):
+        desktop = app.Desktop(lab=True)
+        desktop._live_file, desktop._path, desktop._flow = True, self.path, self.session
+        self.call("open", **OPEN)
+        start = dict(ticket=self.review()["ticket"], authorised=True, experimental=True)
+
+        def measuring(*args):
+            with self.assertRaises(ValueError):
+                desktop.flow_control("start", start)
+
+        with patch.object(app.throughput, "measure", side_effect=measuring):
+            desktop.speed("fixture")
+            self.c.start.assert_not_called()
+
+    def test_managed_run_blocks_speed_but_can_be_cancelled(self):
+        desktop = app.Desktop(lab=True)
+        desktop._live_file, desktop._path, desktop._flow = True, self.path, self.session
+        self.call("open", **OPEN)
+        self.start(self.review()["ticket"])
+        self.c.job = Mock()
+        self.c.job.is_alive.return_value = True
+        with patch.object(app.throughput, "measure") as measure:
+            with self.assertRaises(ValueError):
+                desktop.speed("fixture")
+            measure.assert_not_called()
+            self.assertTrue(desktop.flow_control("cancel", dict(group=GROUP))["cancelled"])
+            self.c.cancel.assert_called_once()
 
     def test_terminal_partial_group_and_recovery_only_by_current_id(self):
         self.call("open", **OPEN)

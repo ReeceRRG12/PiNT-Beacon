@@ -50,6 +50,11 @@ def host():
     return webview.active_window() or webview.windows[0]
 
 
+# A dot can be part of a site name. Still reject a conflicting file format.
+_FILE_SUFFIXES = {".beacon", ".spectrum", ".csv", ".xlsx", ".html", ".htm", ".json", ".jsonl",
+                  ".ndjson", ".png", ".jpg", ".jpeg", ".pdf", ".txt", ".zip", ".exe", ".dmg"}
+
+
 def pick(title, extensions, name=None):
     mode = webview.FileDialog.SAVE if name else webview.FileDialog.OPEN
     patterns = ";".join("*." + ext for ext in extensions)
@@ -59,10 +64,11 @@ def pick(title, extensions, name=None):
         return None
     path = Path(selected if isinstance(selected, str) else selected[0])
     if name and path.suffix.lower() != "." + extensions[0]:
-        if path.suffix:
+        if path.suffix.lower() in _FILE_SUFFIXES:
             raise ValueError(f"Use a .{extensions[0]} filename.")
-        path = path.with_suffix("." + extensions[0])
-        if path.exists():
+        # Only the original name went through the native overwrite prompt.
+        path = path.with_name(path.name + "." + extensions[0])
+        if path.exists() or path.is_symlink():
             raise FileExistsError("This filename already exists. Choose another.")
     return path
 
@@ -81,7 +87,8 @@ class Desktop:
         self._demo = not live_map and not lab
         self._native_sources = {}
         self._native_cancel = None
-        self._speeding = False
+        self._speed_start = threading.Lock()
+        self._speeding = self._scanning = False
         self._smoke = smoke
         self._path = None
         # The page's number for the survey that belongs to _path.
@@ -166,23 +173,40 @@ class Desktop:
                 radio = collector().connection()
             return {**radio, "time": throughput.now()}
 
+    def _test_busy(self):
+        # Check and reserve under _files. Release it before any scan or transfer.
+        return bool(self._scanning or self._speeding or self._active or self._native_cancel or self._flow.running)
+
     def scan(self):
         self._require_live()
-        with self._radio:
-            if self._active or self._native_cancel or self._flow.running:
-                raise RuntimeError("Scanning is paused during a test.")
-            return {"radios": collector().scan(), "time": throughput.now()}
+        with self._files:
+            if self._test_busy():
+                raise RuntimeError("Wait for the current scan or test to finish.")
+            self._scanning = True
+        try:
+            with self._radio:
+                return {"radios": collector().scan(), "time": throughput.now()}
+        finally:
+            with self._files:
+                self._scanning = False
 
     def speed(self, target):
         self._require_live()
-        # Clear before the lock. A save can hold it, and Cancel must still count.
-        if not self._speeding:
-            self._clear_cancel()
-        with self._files:
-            if self._native_cancel or self._speeding:
+        # Clear before waiting for a save. A second Start must not clear Cancel
+        # while the first is waiting for _files or already measuring.
+        if not self._speed_start.acquire(blocking=False):
+            raise ValueError("Finish the current test first.")
+        try:
+            if self._speeding:
                 raise ValueError("Finish the current test first.")
-            throughput.check(self._cancel)
-            self._speeding = True
+            self._clear_cancel()
+            with self._files:
+                if self._test_busy():
+                    raise ValueError("Wait for the current scan or test to finish.")
+                throughput.check(self._cancel)
+                self._speeding = True
+        finally:
+            self._speed_start.release()
         try:
             return throughput.measure(target, self.connection, self._cancel)
         finally:
@@ -222,8 +246,7 @@ class Desktop:
             self._review = None
             if self._training:
                 raise ValueError("Training stays offline. Open a normal Lab window for server tests.")
-            if (not self._live_file or self._smoke or self._active or self._native_cancel
-                    or self._flow.running or self._closing):
+            if not self._live_file or self._smoke or self._test_busy() or self._closing:
                 raise ValueError("Save a live workspace before reviewing a new run.")
             selected = None
             if manual:
@@ -244,8 +267,7 @@ class Desktop:
         # lock during the measurement, so stop and checkpoints stay usable.
         with self._files:
             if (self._training or authorised is not True or not self._review or ticket != self._review[0]
-                    or not self._live_file or self._path != self._review[2] or self._flow.running
-                    or self._native_cancel or self._closing):
+                    or not self._live_file or self._path != self._review[2] or self._test_busy() or self._closing):
                 raise ValueError("Review and authorise this client again.")
             _, client, path = self._review
             # Stop looks at both without the lock, so never leave a gap.
@@ -338,8 +360,8 @@ class Desktop:
     def _native_ready(self):
         if self._training or self._smoke or self._demo or self._closing or flow_native.offline():
             raise ValueError("Native Flow needs a live Lab window.")
-        if self._active or self._native_cancel or self._speeding or self._flow.running:
-            raise ValueError("Finish the current test first.")
+        if self._test_busy():
+            raise ValueError("Wait for the current scan or test to finish.")
 
     def _native_begin(self):
         self._native_cancel = cancel = threading.Event()
@@ -399,8 +421,7 @@ class Desktop:
 
     def flow_control(self, action, data):
         with self._files:
-            enabled = self._live_file and not (self._smoke or self._training or self._closing
-                                                or self._active or self._native_cancel)
+            enabled = self._live_file and not (self._smoke or self._training or self._closing or self._test_busy())
             return self._flow.request(action, data, self._path if enabled else None)
 
     def flow_import(self):

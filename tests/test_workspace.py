@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+import app
 from beacon import workspace
 
 
@@ -22,6 +23,35 @@ class Documents(unittest.TestCase):
         self.folder = Path(temp.name)
         self.doc = dict(version=1, name="Level 1", mode="live", plans=[], measurements=[], scans=[],
                         limits={"rssi": -67, "snr": 25, "secondary": -67}, case={})
+
+    def test_dotted_save_names_preserve_the_full_stem(self):
+        with patch.object(app, "host") as host:
+            picker = host.return_value.create_file_dialog
+            for stem, ext in (("Site 1.2", "beacon"), ("HQ.North", "beacon"), ("Floor 2.1", "csv"),
+                              ("Site.4.3", "spectrum"), ("Workshop", "html")):
+                with self.subTest(stem=stem):
+                    picker.return_value = [str(self.folder / stem)]
+                    self.assertEqual(app.pick("Fixture", [ext], "Default." + ext),
+                                     self.folder / (stem + "." + ext))
+            full = self.folder / "Site 1.2.BEACON"
+            picker.return_value = str(full)
+            self.assertEqual(app.pick("Fixture", ["beacon"], "Default.beacon"), full)
+            picker.return_value = None
+            self.assertIsNone(app.pick("Fixture", ["beacon"], "Default.beacon"))
+
+    def test_dotted_save_never_overwrites_a_changed_name(self):
+        with patch.object(app, "host") as host:
+            picker = host.return_value.create_file_dialog
+            path = self.folder / "Site 1.2.beacon"
+            path.write_bytes(b"original")
+            picker.return_value = [str(self.folder / "Site 1.2")]
+            with self.assertRaises(FileExistsError):
+                app.Desktop(lab=True).save(self.doc)
+            self.assertEqual(path.read_bytes(), b"original")
+            for name in ("Site.BEACON.csv", "Site.spectrum", "Site.xlsx", "Site.PDF", "Site.txt"):
+                picker.return_value = [str(self.folder / name)]
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "beacon filename"):
+                    app.pick("Fixture", ["beacon"], "Default.beacon")
 
     def test_round_trip_with_pin(self):
         plan = self.folder / "Office.jpg"

@@ -124,6 +124,18 @@ for (const [a,b] of [[[80],[80]],[[80],[null]],[[null],[20]],[[null],[null]],[[8
   assert.equal(r.quality,'Good',JSON.stringify([a,b]))
   assert.doesNotMatch(r.reasons.join(' '),/width/i)
 }
+// A tie is mixed regardless of which width was seen first. It still contributes a loss.
+for (const widths of [[80,20],[20,80],[40,80,20],[20,null,80]]) {
+  const mixed=wide([80],widths)
+  const r=model.result(mixed)
+  assert.equal(r.quality,'Poor')
+  assert.match(r.reasons.join(' '),/Mixed channel widths.*obstructed/)
+  assert.equal(model.aggregate([mixed]).median,18)
+  assert.equal(model.widthChange(mixed),model.widthChange(wide([80],[...widths].reverse())))
+}
+assert.match(model.widthChange(wide([20,80],[null])),/Mixed channel widths.*reference/)
+assert.match(model.widthChange(wide([80,20],[20,80])),/Mixed channel widths.*both/)
+assert.equal(model.width(wide([80],[20,40,80,80]).obstructed),80)
 const rejected=wide([80],[80])
 for (let i=0;i<20;i++) rejected.obstructed.samples.push({...reading(40+i,-65,target),reason:'Cached observation.',width:20})
 assert.equal(model.width(rejected.obstructed),80)

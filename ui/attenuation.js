@@ -158,8 +158,8 @@ const AttUI=(()=>{
       btn('close','Cancel')+btn('attUseManual','Use manual readings','right','primary'))
   }
   function manualTarget() {
-    const bssid=text('bssid').toLowerCase().replaceAll('-',':')
-    if (!mac.test(bssid) || /^(00:){5}00$|^(ff:){5}ff$/.test(bssid)) throw Error('Enter the six pairs of the transmitting BSSID.')
+    const bssid=bssidKey(text('bssid'))
+    if (!mac.test(bssid) || /^(00:){5}00$|^(ff:){5}ff$/.test(bssid)) throw Error('Enter the transmitting BSSID with colons, dashes or dots, such as 02aa.0000.010b.')
     if (!$('#at-channel').reportValidity()) return
     choose({bssid,ssid:text('ssid'),band:text('band'),channel:number('channel'),interface:text('instrument')},'manual')
   }
@@ -224,7 +224,7 @@ const AttUI=(()=>{
     const t=x.target
     const atSelection=connected && t.source==='link' && address(connected)===t.bssid?connected:null
     return `<div id="at-config">${V.card(`<div class="split"><b>${V.target(x.target)}</b>${btn('attBack',first?'Change target':'Back to results')}</div>
-      ${manual?'':`<p>${atSelection?'Associated · '+V.dbm(atSelection.rssi)+' at selection · ':''}Width ${fmt(t.width,' MHz')} · Centre ${fmt(t.center,' MHz')} · ${esc(t.interface)} ${esc(t.vendor)}</p>`}
+      ${manual?'':`<p>At selection · ${atSelection?'Associated · '+V.dbm(atSelection.rssi)+' · ':''}Width ${fmt(t.width,' MHz')} · Centre ${fmt(t.center,' MHz')} · ${esc(t.interface)} ${esc(t.vendor)}</p>`}
       ${first?`<div class="lab-grid">${input('name','Measurement name',p.name,'required')}${input('location','Project or location',p.location)}
         <label>Method${select('at-method',Object.entries(V.methods),p.method,'Measurement method')}</label>
         ${input('category','Obstruction category',p.category,'required list="at-categories"')}

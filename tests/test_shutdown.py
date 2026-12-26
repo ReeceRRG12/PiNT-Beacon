@@ -120,16 +120,85 @@ class ShutdownTests(unittest.TestCase):
                 except InterruptedError as exc:
                     failures.append(str(exc))
 
-            with self.app._files:
-                worker = threading.Thread(target=speed)
-                worker.start()
-                self.assertTrue(cleared.wait(3))
-                self.app.cancel()
-            worker.join(3)
+            worker = threading.Thread(target=speed)
+            try:
+                with self.app._files:
+                    worker.start()
+                    self.assertTrue(cleared.wait(3))
+                    self.app.cancel()
+                    # Another Start must not erase the pending cancellation.
+                    with self.assertRaises(ValueError):
+                        self.app.speed("fixture")
+            finally:
+                worker.join(3)
+            self.assertFalse(worker.is_alive())
             self.assertEqual(failures, ["Cancelled"])
             measure.assert_not_called()
             self.app.speed("http://192.0.2.1")
             measure.assert_called_once()
+
+    def test_speed_and_iperf_exclude_each_other(self):
+        self.app._live_file, self.app._path = True, "survey.beacon"
+        client = Mock(cancel=threading.Event())
+        self.app._review = "ticket", client, self.app._path
+
+        def measuring(*args):
+            with self.subTest("reviewed iPerf3"), self.assertRaises(ValueError):
+                self.app.iperf_run("ticket", True)
+            with self.subTest("new review"), self.assertRaises(ValueError):
+                self.app.iperf_review({}, False, False, "")
+
+        def iperf(path):
+            with self.assertRaises(ValueError):
+                self.app.speed("fixture")
+            self.app.iperf_stop("ticket")
+            self.assertTrue(client.cancel.is_set())
+
+        with patch.object(app.iperf.tool, "inspect_tool", return_value={"path": "fixture"}) as inspect, \
+                patch.object(app.iperf, "Client"), patch.object(app.throughput, "measure") as measure:
+            with self.subTest("iPerf3 running"):
+                client.run.side_effect = iperf
+                self.app.iperf_run("ticket", True)
+                measure.assert_not_called()
+            client.run.reset_mock(side_effect=True)
+            self.app._review = "ticket", client, self.app._path
+            measure.side_effect = measuring
+            self.app.speed("fixture")
+            inspect.assert_not_called()
+            client.run.assert_not_called()
+
+    def test_scans_and_speed_exclude_each_other_even_on_failure(self):
+        def scanning():
+            with self.assertRaises(ValueError):
+                self.app.speed("fixture")
+            raise OSError("Scan failed")
+
+        def measuring(*args):
+            with self.assertRaises(RuntimeError):
+                self.app.scan()
+            raise OSError("Test failed")
+
+        with patch.object(app, "collector") as radio, patch.object(app.throughput, "measure") as measure:
+            with self.subTest("scan running"):
+                radio.return_value.scan.side_effect = scanning
+                with self.assertRaisesRegex(OSError, "Scan failed"):
+                    self.app.scan()
+                measure.assert_not_called()
+            radio.return_value.scan.side_effect = None
+            measure.side_effect = measuring
+            with self.assertRaisesRegex(OSError, "Test failed"):
+                self.app.speed("fixture")
+            self.app.scan()
+            self.assertEqual(radio.return_value.scan.call_count, 2)
+
+    def test_native_test_blocks_speed_until_it_stops(self):
+        self.app._native_cancel = threading.Event()
+        with patch.object(app.throughput, "measure") as measure:
+            self.app.flow_native_stop()
+            self.assertTrue(self.app._native_cancel.is_set())
+            with self.assertRaises(ValueError):
+                self.app.speed("fixture")
+            measure.assert_not_called()
 
     def test_save_only_writes_the_survey_that_owns_the_file(self):
         doc = {"mode": "live", "name": "New"}

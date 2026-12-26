@@ -25,6 +25,7 @@ function radios() {
     .filter(r=>[r.ssid,r.bssid,r.channel,r.security,r.phy,r.frequency].join(' ').toLowerCase().includes(search.toLowerCase()))
 }
 function mapPage() {
+  if (isDemo() && !recent()) return heading('Frequency map',demoNotice,btn('demo','Load demo','map','primary'))
   const rows = scan()?.radios||[]
   const n = new Set(rows.map(r=>r.ssid).filter(Boolean)).size
   const count = b=>rows.filter(r=>r.band===b).length

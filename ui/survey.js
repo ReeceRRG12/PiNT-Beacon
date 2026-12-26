@@ -59,6 +59,7 @@ function enablePan() {
 }
 function connectionDetails() {
   if (prefs.training && !isDemo()) return alertBox(trainingNotice)
+  if (isDemo() && !recent()?.link) return alertBox(demoNotice)
   const live = link.status==='connected'
   return `<div class="split"><div><h2>${icon('wifi',19)} ${live?esc(link.ssid||'Associated AP'):link.status==='disconnected'?'Disconnected':'Waiting for Wi-Fi'}</h2>
     <div class="sub">${live?`${fmt(link.bssid)} <em>·</em> ${fmt(link.band,' GHz')} <em>·</em> Ch ${fmt(link.channel)} <em>·</em> ${fmt(link.width,' MHz')}`:esc(link.status)}</div></div>
@@ -77,6 +78,7 @@ function connectionModal() {
 function prepareSample(point={}) {
   if (working) return
   if (prefs.training && !isDemo()) return toast(trainingNotice)
+  if (isDemo() && !recent()?.link) return toast(demoNotice)
   const m = point.id?point:null
   const pos = {plan_id:point.plan_id??null,x:point.x??null,y:point.y??null}
   modal('Capture sample',`<p>Stay at this position for ${duration} seconds.${isDemo()?' This will generate a simulated reading.':''}</p>
@@ -88,7 +90,8 @@ function prepareSample(point={}) {
 async function readLink(sampling=false) {
   if (prefs.training && !isDemo()) throw Error(trainingNotice)
   if (!isDemo()) return api().connection(sampling)
-  const base=recent().link
+  const base=recent()?.link
+  if (!base) return {status:'unavailable'}
   const rssi=-48+Math.round(3*Math.cos(Date.now()/1250))
   return {...base,rssi,snr:rssi-base.noise,time:clock()}
 }

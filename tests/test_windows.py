@@ -64,6 +64,24 @@ class Elements(unittest.TestCase):
         self.assertEqual((info["width"], info["center"]), (320, 6105))
         self.assertEqual(info["disabled_subchannel_bitmap"], 128)
 
+    def test_rsn_extended_sae_and_enterprise(self):
+        def security(*types):
+            header = bytes.fromhex("0100 000fac04 0100 000fac04")
+            suites = b"".join(bytes((0, 15, 172, kind)) for kind in types)
+            rsn = header + len(types).to_bytes(2, "little") + suites
+            return parse_ies(ie(48, rsn), 36, "5")["security"]
+
+        for sae in (8, 9, 24, 25):
+            with self.subTest(sae=sae):
+                self.assertEqual(security(sae), "WPA3 Personal")
+                self.assertEqual(security(2, sae), "WPA2/WPA3 Personal")
+                self.assertEqual(security(sae, 4), "WPA2/WPA3 Personal")
+        for enterprise in (22, 23):
+            with self.subTest(enterprise=enterprise):
+                self.assertEqual(security(enterprise), "RSN Enterprise")
+        self.assertEqual(security(12), "WPA3 Enterprise 192-bit")
+        self.assertEqual(security(255), "RSN")
+
     def test_load_rsn_and_truncated_elements(self):
         rsn = bytes.fromhex("0100 000fac04 0100 000fac04 0200 000fac02 000fac08")
         data = ie(7, b"GB ") + ie(11, bytes((3, 1, 51, 0, 0))) + ie(48, rsn)

@@ -52,10 +52,25 @@ const AttModel = (() => {
   }
   function sameTarget(a,b) { return !!a && !!b && !mismatch(a,b) }
 
-  // The usual width, so one odd reading doesn't count as a change. Null if never reported.
-  function width(capture) { return mode((capture?.samples || []).filter(accepted),'width') }
+  // Only accepted readings with a reported width vote. A tie must not depend on reading order.
+  function width(capture) {
+    const counts=new Map()
+    for (const s of capture?.samples || []) if (accepted(s) && s.width!=null)
+      counts.set(s.width,(counts.get(s.width)||0)+1)
+    let usual=null, most=0
+    for (const [value,count] of counts) {
+      if (count>most) { usual=value; most=count }
+      else if (count===most) usual='mixed'
+    }
+    return usual
+  }
+  const widthLabel=w=>w==='mixed'?'Mixed':w==null?null:w+' MHz'
   function widthChange(pair) {
     const a=width(pair.reference), b=width(pair.obstructed)
+    if (a==='mixed' || b==='mixed') {
+      const where=a===b?'both captures':a==='mixed'?'the reference capture':'the obstructed capture'
+      return `Mixed channel widths in ${where}. No single width was most common. This can affect the loss. Set a fixed width on the AP and repeat.`
+    }
     if (a==null || b==null || a===b) return ''
     return `Channel width was ${a} MHz for the reference and ${b} MHz for the obstruction. A different width can change the signal level, so this loss may be wrong. Set a fixed width on the AP and repeat.`
   }
@@ -211,5 +226,5 @@ const AttModel = (() => {
     }
     return {median:quantile(values,.5),min,max,spread,count,excluded,quality,reasons}
   }
-  return {stats,distance,sameTarget,width,widthChange,record,result,included,aggregate}
+  return {stats,distance,sameTarget,width,widthLabel,widthChange,record,result,included,aggregate}
 })()

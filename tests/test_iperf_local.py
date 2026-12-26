@@ -38,6 +38,15 @@ class Route(unittest.TestCase):
         self.assertEqual(local.route_key(TARGET), ("utun5", CLIENT, None))
         self.assertIn("VPN", local.route(TARGET, self.read)["warnings"][0])
 
+    def test_dotted_bssid_in_plan(self):
+        local._mac.return_value = "interface: en0"
+        route = local.route(TARGET, self.read, "0200.0000.00AB")
+        self.assertEqual(route["warnings"], [])
+        self.assertEqual(route["bssid"], BSSID)
+        for other in ("0200.0000.00ac", "02.0000.0000ab", "02.00.00.00.00.ab", "0200000000ab"):
+            with self.subTest(other=other):
+                self.assertIn("Unexpected BSSID", local.route(TARGET, self.read, other)["warnings"][0])
+
     def test_only_a_known_difference_is_a_change(self):
         wifi = dict(kind="Wi-Fi", interface="en0", client=CLIENT, gateway=None, bssid=BSSID, ssid="Lab")
         missed = dict(wifi, kind="Unknown", bssid=None)

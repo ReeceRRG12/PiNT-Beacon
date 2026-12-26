@@ -305,7 +305,7 @@ def exercise(window, backend, path, args, errors):
 
         click("attBand")
         click("attManual")
-        field("bssid", "02:00:00:00:00:15")
+        field("bssid", "0200.0000.0015")
         field("band", "6")
         field("channel", 37)
         click("attUseManual")
@@ -314,6 +314,7 @@ def exercise(window, backend, path, args, errors):
         readings(-48)
         readings(-71)
         saved()
+        check(field_name+"[1].target.bssid==='02:00:00:00:00:15'")
         click("attPosition")
         field("position", "Starboard")
         field("dA", 3)

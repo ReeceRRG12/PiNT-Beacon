@@ -129,11 +129,15 @@ assert.equal(labAnalysis(wide).pairs.length,1)
 const two=labNew('standard','2.4')
 assert.ok(lab.labSeparated({...two,scenario:two.scenarios[5]}))
 assert.ok(!lab.labSeparated({...two,scenario:{channelA:1,channelB:2}}))
-// The same BSSID typed with dashes or in capitals is not a different AP.
+// Compare recognised BSSID formats without treating arbitrary punctuation as separators.
 const typed=labExample(), [observedRun]=typed.runs, client=observedRun.config.clients[0]
 const planned=observedRun.config.aps.find(ap=>ap.id===client.apId)
 observedRun.observations=[{clientId:client.id,bssid:'02:aa:00:00:01:0b'}]
-for (const [bssid,differs] of [['02:aa:00:00:01:0b',false],['02-AA-00-00-01-0B',false],['02-AA-00-00-01-0C',true]]) {
+for (const [bssid,differs] of [
+  ['02:aa:00:00:01:0b',false],['02-AA-00-00-01-0B',false],['02-AA-00-00-01-0C',true],
+  ['02aA.0000.010B',false],['02aa.0000.010c',true],['02.aa00.00010b',true],
+  ['02.aa.00.00.01.0b',true],['02aa0000010b',true],['02aa.0000.010b.extra',true]
+]) {
   planned.bssid=bssid
   assert.equal(lab.labChanges(observedRun).includes('Client BSSID differs from plan'),differs,bssid)
 }
@@ -142,7 +146,7 @@ for (const [bssid,differs] of [['02:aa:00:00:01:0b',false],['02-AA-00-00-01-0B',
 const styled=labExample()
 styled.aps[0].bssid='02:AA:00:00:01:0B'
 styled.runs[0].config.aps[0].bssid='02-aa-00-00-01-0b'
-styled.runs[1].config.aps[0].bssid='02:aa:00:00:01:0b'
+styled.runs[1].config.aps[0].bssid='02aa.0000.010B'
 assert.ok(labAnalysis(styled).series.every(group=>group.changed===(group.rows[0].index===2)))
 assert.ok(Math.abs(labAnalysis(styled).pairs[0].penalty-15)<1e-9)
 styled.runs[1].config.aps[0].bssid='02:aa:00:00:01:0c'

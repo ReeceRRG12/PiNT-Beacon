@@ -30,7 +30,7 @@ Opening the Profiler does not ask for Wi-Fi access. Explicit live actions can re
 ### What counts as a reading
 
 - Selection locks the BSSID, band, channel, source and reported adapter for the pair. It cannot stop the OS from roaming. The connected path checks association around the signal query. Windows also rejects ambiguous multi-link readings. Changes between polls may go undetected.
-- The channel width is not locked. Beacon keeps the width the system reports with each reading and compares the most common width on each side. If they differ, a warning beside the loss gives both widths. A different width can change the signal level by itself. Where either width is unknown there is no warning, and the reading comparison shows a dash.
+- The channel width is not locked. Beacon compares the most common reported width among accepted readings on each side. A change can affect the signal level, so the loss carries a warning if those widths differ. A tie on either side shows **Mixed** and also triggers a warning. Both cases cap stability at Poor and keep an otherwise usable loss in the median. A missing width appears as a dash and does not by itself trigger a warning.
 - A scan matches only the selected BSSID. The same SSID on another radio does not qualify. When Windows provides a usable host receive timestamp, Beacon checks that it falls within the scan and measurement window and uses the original timestamp as the observation identifier. Two independently timed readings of −55 dBm both count. Repeated identifiers and known cached observations do not.
 - CoreWLAN does not supply a receive timestamp for each scanned BSSID. For an untimed active scan, Beacon keeps each distinct RSSI level once per capture. Repeated levels remain visible as rejections. This can suppress genuine repeats and bias the median. If untimed levels overlap across A and B, Beacon cannot rule out cache reuse and withholds the estimate. A final cached scan also prevents a result. Prefer the connected link or an external instrument in either case.
 - A missing RSSI is a rejected observation. If the selected radio disappears, Beacon records that it was no longer observed and gives no exact loss. A disappearing AP might also reflect scanning restrictions, a channel change or a receiver limit. No assumed detection threshold or signal floor is used.
@@ -124,7 +124,7 @@ The weakest applicable rule sets the rating. These thresholds are engineering he
 | Larger sample SD | Up to 2 dB | Above 2 to 5 dB | Above 5 dB |
 | Larger missing or rejected fraction | Up to 10% | Above 10% to 25% | Above 25% |
 | Source | Fresh timed observations | Connected or manual | Untimed scans |
-| Reported channel width | Same on both sides, or unknown | | Different on each side |
+| Reported channel width | Same on both sides, or unknown | | Different on each side or mixed on either side |
 | Range of included paired losses | Up to 3 dB | Above 3 to 6 dB | Above 6 dB |
 
 A radio request still pending at the deadline counts as missed. No late reply enters the measurement. A single pair cannot establish repetition agreement. A stable but misaligned measurement can still be misleading.
@@ -152,6 +152,8 @@ Open **Material library** to search, filter by category or band, sort, edit and 
 | **Printable HTML** | Open locally in a browser and choose Print or Save as PDF. Check paper size and preview before sharing. |
 | **Material summary CSV** | Copy observed dB values per measured band into the appropriate design-tool fields by hand. This is a reference table. There is no native Ekahau project interchange. |
 | **Portable JSON** | Transfer selected material descriptions and summaries between workspaces by explicit export and import. |
+
+In the summary CSV, `width_MHz` and `centre_MHz` describe the target at selection. `reference_width_MHz` and `obstructed_width_MHz` describe the captures. These numeric fields stay blank for unknown or mixed widths. Check `assessment` for warnings and `sample_width_MHz` in the raw CSV for individual readings.
 
 Redaction is on by default. Profile reports alias radio, network and adapter identities and withhold dates, places, names and free text. To retain measurement timestamps and notes for internal audit, use an unredacted export. Redacted material exports replace names and omit free-text construction details. Review every file before sharing, especially if an identifying name was typed into a description.
 

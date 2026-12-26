@@ -1,12 +1,22 @@
-# PiNT Beacon 0.8.2
+# PiNT Beacon 0.8.3
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.2 · Attenuation Profiler fixes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.2)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.2/PiNT-Beacon-0.8.2-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.2/PiNT-Beacon-0.8.2-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.2/PiNT-Beacon-0.8.2-Windows-AMD64.zip)
+**[Release v0.8.3 · Seven fixes for Wi-Fi, surveys and the Profiler](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.3)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.3/PiNT-Beacon-0.8.3-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.3/PiNT-Beacon-0.8.3-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.3/PiNT-Beacon-0.8.3-Windows-AMD64.zip)
 
 [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.8.3
+
+- The scanner recognises the extended-key variants of SAE and FT-SAE, including mixed WPA2/WPA3 networks, and two more Enterprise authentication types.
+- An empty demo opens for review. Choose **Load demo** for a fresh example with simulated scans.
+- Save names can include dots, such as `Site 1.2`. Beacon keeps the full name when adding the file extension and refuses to overwrite an existing file under a changed name.
+- The desktop app prevents OpenSpeedTest, iPerf3, Flow and active scans from running over one another.
+- Lab comparisons, route checks and manual Profiler entry recognise dotted BSSIDs such as `02aa.0000.010b`.
+- The Profiler shows **Mixed** when channel widths tie for the most readings. The loss stays in the median if otherwise usable and stability is **Poor** at best.
+- Profiler exports distinguish the channel width at radio selection from the widths recorded during each capture. Existing CSV column names are unchanged.
 
 ## Install
 

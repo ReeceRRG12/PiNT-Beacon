@@ -82,7 +82,7 @@ const AttViews=(()=>{
       ['median','Median',' dBm'],['min','Minimum',' dBm'],['max','Maximum',' dBm'],['mean','Mean',' dBm'],
       ['sd','Sample SD',' dB'],['iqr','Interquartile range',' dB'],['duration','Observation span',' s'],['cadence','Mean interval',' s']
     ].map(([key,name,unit])=>[name,...[a,b].map(s=>unit?num(s?.[key],unit,2):fmt(s?.[key]))])
-      .concat([['Channel width',...widths.map(w=>fmt(w,' MHz'))]]))
+      .concat([['Channel width',...widths.map(w=>fmt(AttModel.widthLabel(w)))]]))
   }
   function comparison(p,available) {
     const rows=bands.map(band=>{

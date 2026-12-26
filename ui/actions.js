@@ -104,7 +104,7 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   planId=doc.plans[0]?.id; zoom=1; duration=prefs.duration
   scanIndex=Math.max(doc.scans.length-1,0)
   fromIndex=Math.max(0,scanIndex-1); toIndex=scanIndex
-  link=isDemo()?recent().link:{}
+  link=isDemo()?(recent()?.link || {}):{}
   band=preferredBand(recent())
   page=startOnMap || isDemo() || opened && recent()?'map':'survey'
   if (opened && (doc.lab?.experiments.length || doc.attenuation)) page='lab'
@@ -148,6 +148,7 @@ function redrawAfterScan() {
 }
 async function scanNow(auto=false, requestAccess=false) {
   if (prefs.training && !isDemo()) return toast(trainingNotice)
+  if (isDemo() && !recent()) return toast(demoNotice)
   if (labActive) return toast('Scanning is paused during a Lab run.')
   if (working || refreshing) return
   const workspaceId=generation, schedule=timer
@@ -163,6 +164,7 @@ async function scanNow(auto=false, requestAccess=false) {
     let result
     if (isDemo()) {
       await wait(550)
+      if (stale()) return
       result={time:clock(),radios:recent().radios.map((r,i)=>{
         const rssi=Math.round(Math.max(-90,Math.min(-30,r.rssi+3*Math.sin(i+doc.scans.length))))
         return {...r,rssi,snr:rssi-r.noise}

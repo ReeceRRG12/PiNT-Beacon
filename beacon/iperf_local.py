@@ -102,6 +102,13 @@ def link_changed(before, after):
     return False if None not in pairs[1] else None
 
 
+def _bssid_key(value):
+    key = value.lower()
+    if re.fullmatch(r"[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}", key):
+        return ":".join(re.findall(r"[0-9a-f]{2}", key))
+    return key.replace("-", ":")
+
+
 def route(address, connection, expected_bssid=""):
     interface, client, gateway, kind = _path(address)
     warnings = []
@@ -143,7 +150,7 @@ def route(address, connection, expected_bssid=""):
     if expected_bssid:
         if not bssid:
             warnings.append("The expected BSSID could not be verified on this route.")
-        elif bssid.lower().replace("-", ":") != expected_bssid.lower().replace("-", ":"):
+        elif _bssid_key(bssid) != _bssid_key(expected_bssid):
             warnings.append("Unexpected BSSID. Check the client's AP assignment.")
     return dict(interface=interface, client=client, gateway=gateway, kind=kind, verified=verified,
                 bssid=bssid, warnings=warnings, **link)

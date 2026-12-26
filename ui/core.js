@@ -6,7 +6,11 @@ const dateTime = (v, full=false) => new Date(v).toLocaleString('en-GB', {hour:'2
 const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
 // Compare typed and observed BSSIDs in one form. Keep the original text for display.
-const bssidKey = text => text.toLowerCase().replaceAll('-',':')
+function bssidKey(text) {
+  const key=text.toLowerCase()
+  if (/^[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}$/.test(key)) return key.match(/[0-9a-f]{2}/g).join(':')
+  return key.replaceAll('-',':')
+}
 const api = () => window.pywebview.api
 const icons = {
  signalLoss:'M3 18V6m4 9V9m5-6v18m5-8v-2m4 3v-4',
@@ -48,6 +52,7 @@ let fromIndex=0, toIndex=1, polling=false, saveQueue=Promise.resolve(), revision
 const isDemo = () => doc.mode === 'demo'
 const scan = () => doc.scans[scanIndex]
 const recent = () => doc.scans.at(-1)
+const demoNotice = 'This demo has no recorded scan with a Wi-Fi link. Choose Load demo in Survey files to practise.'
 const plan = () => doc.plans.find(p=>p.id===planId)
 const measure = id => doc.measurements.find(m=>m.id===+id)
 

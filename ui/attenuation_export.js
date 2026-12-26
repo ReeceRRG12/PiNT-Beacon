@@ -162,13 +162,16 @@ const AttFiles=(()=>{
         quality:r.quality,assessment:r.reasons.join(' ')}
       for (const [side,suffix] of [['reference','A'],['obstructed','B']]) {
         const point=pair['point'+suffix], c=pair[side], s=r[side]
+        const width=AttModel.width(c)
+        if (width==='mixed' && r.loss==null) row.assessment+=' Mixed channel widths in the '+side+' capture.'
         const fields={floor:free(pair['floor'+suffix]),plan:free(point?.planId),pin:free(point?.pinId),
           x:free(point?.x),y:free(point?.y),started_UTC:free(c?.started),status:c?.status,reason:reason(c?.reason),
-          limit_s:c?.timeLimit,captured_s:c?.elapsed,width_MHz:AttModel.width(c),count:s.count,missing:s.missing,fresh:s.fresh,
+          limit_s:c?.timeLimit,captured_s:c?.elapsed,width_MHz:width==='mixed'?null:width,count:s.count,missing:s.missing,fresh:s.fresh,
           min_dBm:s.min,max_dBm:s.max,mean_dBm:s.mean,median_dBm:s.median,sd_dB:s.sd,iqr_dB:s.iqr,
           observation_span_s:s.duration,cadence_s:s.cadence}
         for (const [k,v] of Object.entries(fields)) row[side+'_'+k]=v
       }
+      if (t.width!=null) row.assessment+=' width_MHz records the channel width at selection.'
       for (const [metric,a] of [['observed',observed],['adjusted',adjusted]]) {
         for (const k of ['median','min','max','spread']) row['band_'+metric+'_'+k+'_dB']=a[k]
         row['band_'+metric+'_count']=a.count
@@ -191,7 +194,7 @@ const AttFiles=(()=>{
   function pairReport(pair,r,base,redact) {
     const t=pair.target
     const details=[base.ssid,base.bssid,base.interface,t.band+' GHz',t.channel && 'Ch '+t.channel,
-      t.width && t.width+' MHz wide',t.center && 'Centre '+t.center+' MHz',base.source,
+      t.width && 'Width at selection '+t.width+' MHz',t.center && 'Centre at selection '+t.center+' MHz',base.source,
       pair.power!=null && 'Power '+pair.power+' dBm','Co-located radios · '+pair.colocated]
     const geometry=[pair.height!=null && 'Height '+pair.height+' m',pair.vertical!=null && 'Separation '+pair.vertical+' m',
       pair.offset!=null && 'Offset '+pair.offset+' m']
@@ -206,8 +209,8 @@ const AttFiles=(()=>{
       if (!c) return ''
       const notes=redact?'':[c.started,c.reason].filter(Boolean).join(' · ')
       const duration=t.source==='manual'?'Entered manually':optional(c.elapsed,' s')+' of '+c.timeLimit+' s'
-      const width=AttModel.width(c)
-      return [i?'Obstructed':'Reference',duration,width && 'Channel width '+width+' MHz',notes].filter(Boolean).join(' · ')
+      const width=AttModel.widthLabel(AttModel.width(c))
+      return [i?'Obstructed':'Reference',duration,width && 'Channel width '+width,notes].filter(Boolean).join(' · ')
     })
     const loss=[`Observed ${optional(r.loss,' dB')}`,base.observed_included==='no'?'Excluded':'Included',base.exclusion,r.quality]
     if (pair.dA!=null || pair.dB!=null || pair.compensate) {

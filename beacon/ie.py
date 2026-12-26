@@ -43,7 +43,8 @@ def _rsn_security(rsn):
         return "RSN"
     suites = {rsn[i + 3] for i in range(offset, end, 4) if rsn[i:i + 3] == b"\x00\x0f\xac"}
     psk = suites & {2, 4, 6, 19, 20}
-    if suites & {8, 9}:
+    # SAE and FT-SAE, including the extended-key variants.
+    if suites & {8, 9, 24, 25}:
         return "WPA2/WPA3 Personal" if psk else "WPA3 Personal"
     if psk:
         return "WPA2 Personal"
@@ -51,7 +52,7 @@ def _rsn_security(rsn):
         return "Enhanced Open (OWE)"
     if 12 in suites:
         return "WPA3 Enterprise 192-bit"
-    if suites & {1, 3, 5, 11, 13}:
+    if suites & {1, 3, 5, 11, 13, 22, 23}:
         return "RSN Enterprise"
     return "RSN"
 

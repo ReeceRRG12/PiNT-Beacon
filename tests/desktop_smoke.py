@@ -75,7 +75,23 @@ def exercise(window, folder, failures):
         click("project")
         click("save")
         until("saved && !dirty")
-        assert workspace.read(folder / "fixture.beacon")["mode"] == "demo"
+        demo = workspace.read(folder / "fixture.beacon")
+        assert demo["mode"] == "demo"
+        # An older demo can have measurements but no scan to simulate further readings from.
+        demo.update(name="Empty demo", scans=[])
+        workspace.atomic(folder / "fixture.beacon", workspace.serialise(demo))
+        click("project")
+        click("open")
+        until("saved && doc.name==='Empty demo' && !working && !dlg.open && page==='map'")
+        assert js("!interval && !dirty && !link.bssid && !doc.scans.length && !$('#auto')")
+        assert js("$('#page').innerText.includes('no recorded scan')")
+        js("window.demoResult=null; scanNow().then(()=>readLink()).then(r=>window.demoResult=r.status); void 0")
+        until("window.demoResult==='unavailable'")
+        click("page:survey")
+        click("capture")
+        assert js("!dlg.open && !doc.scans.length && !dirty && !link.bssid")
+        assert js("doc.measurements.length") == len(demo["measurements"])
+        assert workspace.read(folder / "fixture.beacon") == demo
         click("live")
         field("#name", "Test survey")
         click("new")

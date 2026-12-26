@@ -3,7 +3,7 @@ const fs=require('node:fs')
 const vm=require('node:vm')
 const context=vm.createContext({crypto:require('node:crypto').webcrypto, TextEncoder,
   document:{querySelector:()=>({href:''})}})
-for (const script of ['core','lab_io','lab_run','radio','attenuation_model','attenuation_capture','attenuation_export'])
+for (const script of ['core','lab_io','lab_run','radio','attenuation_model','attenuation_capture','attenuation_export','attenuation_views'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+script+'.js','utf8'),context)
 const {AttFiles:files,AttCapture:c}=vm.runInContext('({AttFiles,AttCapture})',context)
 const secret='=private(<img>, "customer")'
@@ -138,6 +138,35 @@ for (const [b,changed] of [[20,true],[80,false],[null,false]]) {
   assert.equal(records(files.library([material],[profile],'materials'))[0].quality,r.quality)
   assert.equal(files.parse(files.library([material],[profile],'json'))[0].imported[0].quality,r.quality)
 }
+// The width at selection can differ from both captures.
+const changedBeforeA={...pair,target:linked,history:[],reference:side(-47,20),obstructed:side(-65,20)}
+const selected={...p,pairs:[changedBeforeA]}
+const [row]=records(files.profile(selected,'csv'))
+assert.deepEqual([row.width_MHz,row.reference_width_MHz,row.obstructed_width_MHz],['80','20','20'])
+assert.match(row.assessment,/width_MHz.*at selection/)
+assert.equal(row.quality,'Fair')
+const report=files.profile(selected,'html')
+assert.match(report,/Width at selection 80 MHz/)
+assert.equal(report.match(/Channel width 20 MHz/g).length,2)
+// Keep width columns numeric and preserve every reported width in the raw file.
+const mixed=structuredClone(selected)
+mixed.pairs[0].obstructed.samples.forEach((sample,i)=>{if (i%2) sample.width=80})
+const [summary]=records(files.profile(mixed,'csv'))
+assert.equal(summary.obstructed_width_MHz,'')
+assert.match(summary.assessment,/Mixed channel widths/)
+assert.equal(summary.band_observed_quality,'Poor')
+assert.equal(summary.observed_included,'yes')
+assert.deepEqual(records(files.profile(mixed,'raw')).slice(-2).map(r=>r.sample_width_MHz),['20','80'])
+assert.match(files.profile(mixed,'html'),/Obstructed · 15 s of 15 s · Channel width Mixed/)
+const {AttViews,AttModel}=vm.runInContext('({AttViews,AttModel})',context)
+const sides=[mixed.pairs[0].reference,mixed.pairs[0].obstructed]
+assert.match(AttViews.stats(...sides.map(AttModel.stats),sides.map(AttModel.width)),/<td>20 MHz<\/td><td>Mixed<\/td>/)
+const partial=structuredClone(mixed)
+partial.pairs[0].reference=null
+const [incomplete]=records(files.profile(partial,'csv'))
+assert.equal(incomplete.observed_loss_dB,'')
+assert.equal(incomplete.obstructed_width_MHz,'')
+assert.match(incomplete.assessment,/Mixed channel widths in the obstructed capture/)
 const demoTarget={...t,source:'demo'}
 const simulated={...p,simulated:true,pairs:[{...pair,target:demoTarget,history:[],
   reference:c.example(1,'reference',demoTarget),obstructed:c.example(1,'obstructed',demoTarget)}]}
