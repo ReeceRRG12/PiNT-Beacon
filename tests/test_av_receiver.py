@@ -485,7 +485,11 @@ class ReceiverTests(unittest.TestCase):
                 self.peer.sample_gaps = gaps
                 result = self.execute(settings=asdict(plan.Settings(local="decoder", ceiling_mbps=rate)))["result"]
                 self.assertEqual(result["outcome"], "inconclusive")
-                self.assertIn("Sender totals disagree", result["trials"][0]["reason"])
+                reason = result["trials"][0]["reason"]
+                if sum(gaps):
+                    self.assertRegex(reason, r"Sender totals disagree\. Intervals \d+ B, final \d+ B\.")
+                else:
+                    self.assertIn("Partial datagram", reason)
                 self.assertIsNone(result["recommended_mbps"])
                 self.assertEqual(len(result["trials"]), 1)
 

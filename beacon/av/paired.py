@@ -200,15 +200,17 @@ class Evidence:
         sampled = sum(row["bytes"] for row in sender.intervals)
         sent = client.end["sum_sent"]["bytes"]
         size = TRANSPORT["payload_bytes"]
-        if any(row["bytes"] % size for row in sender.intervals):
-            return trial | dict(status="inconclusive", reason="Sender totals disagree. Partial datagram in interval.")
+        partial = any(row["bytes"] % size for row in sender.intervals)
         if sampled == sent:
+            if partial:
+                return trial | dict(status="inconclusive", reason="Partial datagram in a sender interval.")
             return trial
         gap = sent - sampled
         scheduled = self.rate * 1_000_000 * self.duration / 8
         if (
             sampled < scheduled * CRITERIA["min_sender_percent"] / 100
             or gap < 0
+            or partial
             or gap % size
             or gap > size * len(sender.intervals)
         ):
