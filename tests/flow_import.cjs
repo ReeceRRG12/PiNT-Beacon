@@ -127,6 +127,27 @@ vm.runInContext('doc={measurements:[]}',ui)
 assert.equal(e.runs.flatMap(run=>run.flow.records).filter(x=>ui.flowPossibleDuplicate(e,x.record)).length,0)
 assert.ok(ui.flowPossibleDuplicate(e,{...a.flow.records[0].record,id:ui.labId(),group_id:ui.labId()}))
 
+// Two recorded setups can legitimately share a scenario ID and rate.
+const variations=ui.labCopy(e)
+const again=ui.labCopy(variations.runs[0])
+const repeated=variations.runs[2]
+Object.assign(again,{id:ui.labId(),repetitionId:repeated.repetitionId,round:repeated.round})
+again.flow.code='B-99999999'
+again.config.aps[0].width=again.config.aps[0].width===20?40:20
+const newGroup=ui.labId()
+for (const {record} of again.flow.records) Object.assign(record,{id:ui.labId(),group_id:newGroup})
+variations.runs.push(again)
+assert.equal(ui.flowSeries(variations).series.length,3)
+const exported=ui.labExport(variations,'csv',true)
+const medians=[...ui.labRecords(exported)].filter(({row})=>row[2]==='Flow median')
+assert.equal(medians.length,3)
+assert.equal(new Set(medians.map(({row})=>row.join('|'))).size,3)
+assert.equal(medians.every(({row})=>row.at(-1).includes('Run ')),true)
+assert.ok(!exported.includes(again.id))
+assert.ok(ui.flowCompare(variations).includes('Run #'+variations.runs.length))
+assert.ok([...ui.labRecords(exported)].some(({row})=>row[2]==='Flow penalty' &&
+  row.at(-1).includes('Run 1') && row.at(-1).includes('Run 2')))
+
 // Preparing a run locks the method, so it needs one first.
 const blank=ui.labNew()
 blank.criteria=' '

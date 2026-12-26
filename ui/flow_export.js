@@ -91,9 +91,10 @@ function flowExport(e,{kind,redact,alias,free,write}) {
     for (const a of r.aps) write('Flow AP',detail,{...info,ap_id:alias('AP',a.apId),value:a.mbps})
     for (const c of r.clients) write('Flow station',detail,{...info,client_id:station(c.clientId),value:c.mbps})
   }
-  for (const s of series) write('Flow median',s.protocol+' '+s.direction+' · n='+s.count+' · '+s.min+' to '+s.max,
+  const sources=s=>s.rows.map(row=>alias('Run',row.run.id)).join(', ')
+  for (const s of series) write('Flow median',sources(s)+' · '+s.protocol+' '+s.direction+' · n='+s.count+' · '+s.min+' to '+s.max,
     {scenario_id:alias('Scenario',s.run.scenarioId),unit:'Mbps',value:s.median})
   for (const p of pairs) write('Flow penalty',[p.shared.protocol,p.shared.direction,
-    alias('Scenario',p.shared.run.scenarioId),'vs',alias('Scenario',p.separate.run.scenarioId)].join(' '),
+    alias('Scenario',p.shared.run.scenarioId),sources(p.shared),'vs',alias('Scenario',p.separate.run.scenarioId),sources(p.separate)].join(' '),
     {metric:'Penalty',unit:'%',value:p.penalty})
 }

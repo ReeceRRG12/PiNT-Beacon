@@ -333,9 +333,11 @@ function flowCompare(e,redact=null) {
     return [protocol,direction,c.rate?c.rate+' Mbps per client':'uncapped',c.streams+(c.streams===1?' stream':' streams'),c.duration+' s',
       c.protocol==='UDP'?c.payload+' B':null].filter(Boolean).join(' · ')
   }
-  const summary=series.map(item=>[name(item.run),track(item),item.count,value(item.median),
+  const source=item=>name(item.run)+' · '+(item.rows.length===1?'Run ':'Runs ')+
+    item.rows.map(row=>'#'+(row.index+1)).join(', ')
+  const summary=series.map(item=>[source(item),track(item),item.count,value(item.median),
     value(item.min,'')+' to '+value(item.max)])
-  const penalty=pairs.map(({shared,separate,penalty:x})=>[name(shared.run),name(separate.run),track(shared),
+  const penalty=pairs.map(({shared,separate,penalty:x})=>[source(shared),source(separate),track(shared),
     value(shared.median),value(separate.median),(x>0?'+':'')+value(x,'%')])
   const people=[], details=[]
   for (const {run,result,index,reason} of rows) {
