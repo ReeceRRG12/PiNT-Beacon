@@ -61,12 +61,13 @@ class ShutdownTests(unittest.TestCase):
         self.app._usb.shutdown.side_effect = lambda: self.assertTrue(client.cancel.is_set() and native.is_set())
         held, release = threading.Event(), threading.Event()
 
-        def write(path, data):
+        def serialise(doc):
             held.set()
             release.wait(5)
+            return b"x"
 
         self.app._path = "survey.beacon"
-        with patch.object(app.workspace, "atomic", write), patch.object(app.workspace, "serialise", return_value=b"x"):
+        with patch.object(app.workspace, "atomic"), patch.object(app.workspace, "serialise", serialise):
             saver = threading.Thread(target=self.app.save, args=({"mode": "live"},))
             saver.start()
             self.assertTrue(held.wait(3))
@@ -203,7 +204,7 @@ class ShutdownTests(unittest.TestCase):
     def test_save_only_writes_the_survey_that_owns_the_file(self):
         doc = {"mode": "live", "name": "New"}
         with patch.object(app, "pick", return_value=Path("/fixture/new.beacon")), \
-                patch.object(app.workspace, "read", return_value=doc), \
+                patch.object(app.workspace, "read_snapshot", return_value=(doc, object())), \
                 patch.object(app.workspace, "serialise", return_value=b"x"), \
                 patch.object(app.workspace, "atomic") as write:
             self.app.open_file(2)
@@ -211,8 +212,9 @@ class ShutdownTests(unittest.TestCase):
                 self.app.save({"mode": "live", "name": "Old"}, False, 1)
             write.assert_not_called()
             self.assertTrue(self.app.save(doc, False, 2))
-            self.assertTrue(self.app.save({"mode": "live", "name": "Old"}, True, 1))
-            self.assertEqual(write.call_count, 2)
+            with self.assertRaisesRegex(ValueError, "not saved"):
+                self.app.save({"mode": "live", "name": "Old"}, True, 1)
+            self.assertEqual(write.call_count, 1)
 
     def test_dialogs_work_while_another_app_is_in_front(self):
         window = Mock()

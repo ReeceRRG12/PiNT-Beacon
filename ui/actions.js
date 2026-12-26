@@ -99,7 +99,7 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   RF.reset()
   if (opened) for (const m of doc.measurements) for (const test of m.iperf||[])
     if (test.status==='running') test.status='interrupted'
-  saved=opened; dirty=false; revision=0; error=''; search=''
+  saved=opened; dirty=false; saveConflict=false; revision=0; error=''; search=''
   timedScans=[];radioColours.clear()
   planId=doc.plans[0]?.id; zoom=1; duration=prefs.duration
   scanIndex=Math.max(doc.scans.length-1,0)
@@ -205,8 +205,8 @@ async function scanNow(auto=false, requestAccess=false) {
 }
 function fileMenu() {
   modal('Survey files',`<p>${esc(doc.name)} · ${isDemo()?'Simulated data':'Live data'} · ${saved&&!dirty?'Saved':dirty?'Unsaved changes':'In memory'}</p>
-    <div class="files">${prefs.training?'':btn('live','New live survey','plus','primary')}${btn('open','Open survey','folder')+btn('save','Save','save')+btn('saveas','Save as…','save')+btn('rename','Rename survey','pin')+btn('demo','Load demo','map')}</div>
-    <p>After the first save, Beacon automatically saves new measurements, scans, notes and tests.</p>`)
+    <div id="survey-files" class="files">${prefs.training?'':btn('live','New live survey','plus','primary')}${btn('open','Open survey','folder')+(saveConflict?btn('reopen','Reopen…','sync'):btn('save','Save','save'))+btn('saveas','Save As…','save')+btn('rename','Rename survey','pin')+btn('demo','Load demo','map')}</div>
+    <p>${saveConflict?'Autosave is paused. Use Save As to keep a copy, or Reopen to discard your changes and read the survey from disk.':'After the first save, Beacon automatically saves new measurements, scans, notes and tests.'}</p>`)
 }
 function newSurvey() {
   modal('New live survey',`<label>Survey name<input id="name" placeholder="Site or project name" maxlength="100"></label>
@@ -252,12 +252,18 @@ async function perform(action, event) {
   if (cmd.startsWith('ip')) return ipAction(cmd,arg)
   if (cmd.startsWith('lp')) return labPlanAction(cmd,arg)
   if (cmd.startsWith('lab')) return labAction(cmd,arg)
-  if (!desktop && ['live','open','permission','updates','import','settingsOS','request'].includes(cmd)) return needApp()
+  if (!desktop && ['live','open','reopen','permission','updates','import','settingsOS','request'].includes(cmd)) return needApp()
   if (prefs.training && (['live','new','speed','test'].includes(cmd) || cmd==='scan'&&!isDemo())) return toast(trainingNotice)
   if (!liveTools() && ['permission','request','settingsOS','updates','download'].includes(cmd)) return
-  if (['live','open','demo'].includes(cmd)) {
+  if (['live','open','demo','reopen'].includes(cmd)) {
+    const current=generation
     await saveQueue
-    if (dirty && !confirm('Discard unsaved changes in the current workspace?')) return
+    if (working || current!==generation) return
+    if (cmd==='reopen') {
+      if (!saveConflict || labActive || AttUI.running() || flowControlBlocked(cmd)) return
+      if (refreshing) return toast('Wait for the current scan to finish before reopening.')
+      if (!confirm('Reopen the survey from disk? This discards all unsaved changes in this window.')) return
+    } else if (dirty && !confirm('Discard unsaved changes in the current workspace?')) return
   }
   const m=measure(arg)
   switch(cmd) {
@@ -288,18 +294,19 @@ async function perform(action, event) {
       await api().reset_file('live'); useWorkspace(blank(name));break
     }
     case 'demo': if (desktop) await api().reset_file('demo');useWorkspace(example());break
-    case 'open': {
+    case 'open': case 'reopen': {
       // Nothing may save until the page holds the new survey.
-      busy('Opening survey','Choose a file. A large survey takes a moment to load.',false)
+      const reopen=cmd==='reopen'
+      busy('Opening survey',reopen?'Reading the survey from disk…':'Choose a file. A large survey takes a moment to load.',false)
       let found
-      try {found=await api().open_file(generation+1)}
+      try {found=reopen?await api().reopen_file(generation):await api().open_file(generation+1)}
       finally {endBusy()}
       if (found) useWorkspace(found,true)
       break
     }
     case 'rename': modal('Rename survey',`<label>Survey name<input id="name" value="${esc(doc.name)}" maxlength="100"></label>`,btn('renamed','Apply','check','primary'));break
     case 'renamed': if (!$('#name').value.trim()) return;doc.name=$('#name').value.trim();dlg.close();changed();draw();break
-    case 'save': case 'saveas': dlg.close();await save(cmd==='saveas');break
+    case 'save': case 'saveas': dlg.close();await manualSave(cmd==='saveas');break
     case 'export': {
       if (!desktop) return needApp()
       busy('Preparing report','Choose a location for the report.',false)
@@ -407,9 +414,9 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     if (AttUI.running()) return toast('Finish or cancel the capture before saving.')
     if (page==='spectrum') return RF.action('save').catch(failure)
-    if (!flowControlOpen() || !e.shiftKey) {
+    if (!e.shiftKey || (!labActive && !flowControlBlocked('saveas'))) {
       keepFieldNote(false)
-      save(e.shiftKey)
+      manualSave(e.shiftKey)
     }
   }
   if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise') && !$('#quick-authorise') && !$('#av-authorise')) dlg.querySelector('footer .primary')?.click()

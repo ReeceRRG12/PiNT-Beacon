@@ -148,8 +148,8 @@ def exercise(window, folder, failures):
         click("demo")
         until("doc.mode==='demo'")
         # Saving while a large or remote survey loads must not touch that file.
-        read = workspace.read
-        with patch.object(app.workspace, "read", lambda path: (time.sleep(1), read(path))[1]):
+        read = workspace.read_snapshot
+        with patch.object(app.workspace, "read_snapshot", lambda path: (time.sleep(1), read(path))[1]):
             click("project")
             click("open")
             until("working")
@@ -157,7 +157,7 @@ def exercise(window, folder, failures):
             until("saved && doc.mode==='live'")
         until("saveQueue.then(()=>window.settled=true) && window.settled")
         assert js("!dirty && doc.name") == "Test survey"
-        assert read(folder / "fixture.beacon")["name"] == "Test survey"
+        assert workspace.read(folder / "fixture.beacon")["name"] == "Test survey"
         until("document.querySelectorAll('#beacons tbody tr').length===1")
         click("page:review")
         for fmt in ("xlsx", "csv"):

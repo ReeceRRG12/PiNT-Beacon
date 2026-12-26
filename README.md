@@ -10,6 +10,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 ### Changes in 0.8.7 (local review)
 
+- If a survey changes or disappears on disk, Beacon pauses autosave and keeps your draft open. **Save As** keeps a separate copy. **Reopen** asks before discarding your edits.
 - Survey saves keep edited pin notes, including a leading blank line, when you use a keyboard shortcut or open a test in Lab. Detailed times include the year and time zone. Search recognises equivalent spellings of accented names.
 - Lab checks that the survey can be saved before importing CSV readings. The timeline keeps late readings in long external runs and handles CSV and manual evidence separately for loaded and idle stations.
 - Flow flags mixed attempt codes and requires real overlap between receiver intervals. Comparisons use recorded scenario names and identify the contributing runs. Standalone iPerf3 reports include their original settings.
@@ -149,7 +150,11 @@ The editable starting points are −67 dBm for signal and secondary coverage and
 
 ## Data, sharing and updates
 
-`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. On macOS, saving keeps an existing file’s group, permissions and access rules, and follows a symbolic link to the original. Beacon does not replace a read-only file. Use **Save as** to keep your changes in another file. A file last saved by v0.7.0 or earlier can be opened only by the account that saved it, until you change its permissions in Finder. Keep a backup before a long survey. Edit a survey in one window at a time. A second copy can overwrite newer edits. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
+`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. On macOS, saving keeps an existing file’s group, permissions and access rules, and follows a symbolic link to the original. Beacon does not replace a read-only file. Use **Save as** to keep your changes in another file. A file last saved by v0.7.0 or earlier can be opened only by the account that saved it, until you change its permissions in Finder. Keep a backup before a long survey. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
+
+Before replacing an open survey, Beacon checks the file against the contents it last opened or saved. If it detects a change or a missing file, autosave pauses. Choose **Save As** with a different filename to keep your draft and continue working in the copy. Choose **Reopen** to load the current file from disk after confirming that you want to discard your edits. Cancelling either choice or failing to read the file leaves your draft open. Save a copy before closing Beacon if you want to keep those edits.
+
+Use one editor at a time on shared or synchronised folders. The local save lock cannot coordinate other applications or computers that sync changes later.
 
 - **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
@@ -187,6 +192,7 @@ node tests/analysis.cjs
 node tests/av_feedback.cjs
 node tests/map_search.cjs
 node tests/survey_edits.cjs
+node tests/stale_save.cjs
 node tests/survey_time.cjs
 node tests/lab_import.cjs
 node tests/lab_timeline.cjs

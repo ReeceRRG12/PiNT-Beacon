@@ -97,7 +97,7 @@ class Desktop:
         self._speed_start = threading.Lock()
         self._speeding = self._scanning = False
         self._smoke = smoke
-        self._path = None
+        self._path = self._revision = None
         # The page's number for the survey that belongs to _path.
         self._generation = None
         self._files = threading.RLock()
@@ -605,38 +605,63 @@ class Desktop:
             self._av_reset()
             self.flow_native_stop()
             self._demo = mode != "live"
-            self._path = None
+            self._path = self._revision = self._generation = None
             self._review = None
             self._live_file = False
+
+    def _load_survey(self, path, generation):
+        if path.suffix.lower() != ".beacon":
+            raise ValueError("Open a .beacon document.")
+        doc, revision = workspace.read_snapshot(path)
+        self._av_reset()
+        self.flow_native_stop()
+        self._demo = doc["mode"] != "live"
+        self._review = None
+        self._live_file = doc["mode"] == "live"
+        self._path, self._revision, self._generation = path, revision, generation
+        return doc
 
     def open_file(self, generation=None):
         with self._files:
             path = pick("Beacon survey", ["beacon"])
             if path:
-                if path.suffix.lower() != ".beacon":
-                    raise ValueError("Open a .beacon document.")
-                doc = workspace.read(path)
-                self._av_reset()
-                self.flow_native_stop()
-                self._demo = doc["mode"] != "live"
-                self._review = None
-                self._live_file = doc["mode"] == "live"
-                self._path, self._generation = path, generation
-                return doc
+                return self._load_survey(path, generation)
+
+    def reopen_file(self, generation=None):
+        with self._files:
+            if not self._path or generation != self._generation:
+                raise ValueError("This survey is no longer open.")
+            if self._closing or self._test_busy():
+                raise ValueError("Wait for the current operation to finish before reopening.")
+            return self._load_survey(self._path, generation + 1 if generation is not None else None)
 
     def save(self, doc, save_as=False, generation=None):
         with self._files:
-            data, path = None, self._path
+            path, expected = self._path, self._revision
+            if path and generation != self._generation:
+                raise ValueError("Another survey was opened first. This one was not saved.")
+            data = None
             if not path or save_as:
                 data = workspace.serialise(doc)
-                path = pick("Beacon survey", ["beacon"], self._filename(doc) + ".beacon")
+                name = self._filename(doc) + (" copy" if path else "") + ".beacon"
+                path = pick("Beacon survey", ["beacon"], name)
                 if not path:
                     return False
-            elif generation != self._generation:
-                # This file now belongs to a survey the page hasn't loaded yet.
-                raise ValueError("Another survey was opened first. This one was not saved.")
-            with self._writing:
-                workspace.atomic(path, data or workspace.serialise(doc))
+                # An alias of the open file must never acquire a fresh baseline.
+                if expected and (path == self._path or path.resolve() == expected.target):
+                    path = self._path
+                elif expected and path.exists() and self._path.exists() and path.samefile(self._path):
+                    raise ValueError("That name also points to the open survey. Choose a different file.")
+            try:
+                with self._writing:
+                    if path != self._path:
+                        expected = workspace.revision_at(path)
+                    revision = workspace.atomic(path, data or workspace.serialise(doc), expected)
+            except workspace.StaleSurvey:
+                if path == self._path:
+                    return {"conflict": True}
+                raise ValueError("The destination changed or is unsuitable. Choose another filename.") from None
+            self._revision = revision
             if self._demo != (doc["mode"] != "live"):
                 self._av_reset()
             self._demo = doc["mode"] != "live"

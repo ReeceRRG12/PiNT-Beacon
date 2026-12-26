@@ -10,6 +10,13 @@
 </head>
 <body>
 <header></header>
+<section id="save-conflict" role="alert" hidden>
+  <div><strong>Autosave paused.</strong> The survey changed or went missing on disk. Your edits are still here.
+    <span id="conflict-hint">Save As keeps a copy. Reopen discards your edits and loads the file from disk.</span>
+  </div>
+  <button type="button" data-action="saveas" class="primary">Save As…</button>
+  <button type="button" data-action="reopen">Reopen…</button>
+</section>
 <main id="page"></main>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status" popover="manual"></div>

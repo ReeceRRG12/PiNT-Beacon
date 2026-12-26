@@ -5,10 +5,10 @@ const dlg={open:true,addEventListener(){},close(){this.open=false}}
 const note={value:'edited',dataset:{pin:'7'}}
 const state={mode:'live',measurements:[{id:7,note:'before'}],lab:{experiments:[{id:'lab',runs:[{id:'trial'}]}]}}
 const context=vm.createContext({desktop:true,state,window:{addEventListener(){}},
-  document:{querySelector:s=>s==='#dialog'?dlg:s==='#fieldnote'?note:{href:''},
+  document:{querySelector:s=>s==='#dialog'?dlg:s==='#fieldnote'?note:s==='#survey-files'?null:{href:''},
     addEventListener:(key,fn)=>{if (key==='keydown') handlers.push(fn)}},
   bridge:()=>({save:(snapshot,as)=>{writes.push([snapshot.measurements[0].note,as]);return true}}),
-  labActive:null,AttUI:{running:()=>false},flowControlOpen:()=>false,
+  labActive:null,AttUI:{running:()=>false},flowControlBlocked:()=>false,
   labExperiment:()=>null,labChoose:()=>dlg.close(),draw(){}})
 context.window.pywebview={api:context.bridge()}
 for (const name of ['core','radio','survey','path_test','actions'])

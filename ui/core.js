@@ -51,7 +51,7 @@ const dlg = $('#dialog')
 let doc, page='map', reviewTab='checks', band='5', sortBy='rssi', descending=true, search='', threshold=true
 let link={}, planId, zoom=1, duration=10, saved=false, dirty=false, working=false, cancelled=false
 let scanIndex=0, interval=0, timer, pollTimer, nextToast, focused=null, prefs={}, generation=0, error=''
-let fromIndex=0, toIndex=1, polling=false, saveQueue=Promise.resolve(), revision=0
+let fromIndex=0, toIndex=1, polling=false, saveQueue=Promise.resolve(), revision=0, saveConflict=false
 const isDemo = () => doc.mode === 'demo'
 const scan = () => doc.scans[scanIndex]
 const recent = () => doc.scans.at(-1)
@@ -60,6 +60,14 @@ const plan = () => doc.plans.find(p=>p.id===planId)
 const measure = id => doc.measurements.find(m=>m.id===+id)
 
 function header() {
+  const banner=$('#save-conflict')
+  banner.hidden=!saveConflict
+  if (saveConflict) {
+    const inSpectrum=page==='spectrum'
+    for (const button of banner.querySelectorAll('button')) button.hidden=inSpectrum
+    $('#conflict-hint').textContent=inSpectrum?'Leave Spectrum to use Save As or Reopen.':
+      'Save As keeps a copy. Reopen discards your edits and loads the file from disk.'
+  }
   const spectrumLabel=$('#rf-origin')?.textContent||''
   if ($('#lab-saved')) $('#lab-saved').textContent=AttUI.active()?AttUI.saveState():labSaveStatus()
   $('header').innerHTML = `<div class="brand">${logo}<span>PiNT <b>Beacon</b></span></div>
@@ -146,10 +154,21 @@ function changed(autoSave=true) {
   header()
   if (saved && autoSave) return save()
 }
+const conflictMessage='Autosave paused. Use Save As or Reopen in Survey files.'
+function manualSave(as=false) {
+  if (saveConflict && !as) return toast(conflictMessage)
+  return save(as)
+}
+function saveStatus() {
+  header()
+  if (dlg.open && $('#survey-files')) fileMenu()
+}
 function save(as=false) {
   const rev=revision, current=generation
   const snapshot=JSON.parse(JSON.stringify(doc))
   saveQueue = saveQueue.then(async()=>{
+    // A queued autosave must not retry a stale write or cross a document switch.
+    if (current!==generation || (saveConflict && !as)) return
     if (!desktop) {
       const blob = new Blob([JSON.stringify(snapshot)],{type:'application/json'})
       const url = URL.createObjectURL(blob)
@@ -157,14 +176,24 @@ function save(as=false) {
       a.href=url; a.download='Demo.beacon'; a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
       dirty=false
-    } else if (await api().save(snapshot,as,current) && current===generation) {
-      saved=true
-      if (revision===rev) dirty=false
+    } else {
+      const result=await api().save(snapshot,as,current)
+      if (current!==generation) return
+      if (result?.conflict) {
+        dirty=true
+        saveConflict=true
+        toast(as?'Choose a different file to keep your edits.':conflictMessage)
+      } else if (result===true) {
+        saved=true
+        saveConflict=false
+        if (revision===rev) dirty=false
+      }
     }
-    header()
+    saveStatus()
   }).catch(e=>{
-    if (current===generation) dirty=true
-    header();toast('Save failed. '+e.message)
+    if (current!==generation) return
+    dirty=true
+    saveStatus();toast('Save failed. '+e.message)
   })
   return saveQueue
 }

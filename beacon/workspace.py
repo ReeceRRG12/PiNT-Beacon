@@ -2,6 +2,7 @@
 import base64
 import ctypes
 import errno
+import hashlib
 import io
 import json
 import math
@@ -10,8 +11,10 @@ import re
 import secrets
 import stat
 import sys
-from contextlib import closing, suppress
+import time
+from contextlib import closing, contextmanager, suppress
 from pathlib import Path
+from typing import NamedTuple
 
 from PIL import Image, ImageOps
 
@@ -87,8 +90,22 @@ def serialise(doc):
     return data
 
 
+class Revision(NamedTuple):
+    target: Path
+    digest: bytes | None  # None means the selected destination did not exist.
+
+
+class StaleSurvey(Exception):
+    """The survey no longer matches what this window loaded or saved."""
+
+
 def read(path):
-    with Path(path).open("rb") as stream:
+    return read_snapshot(path)[0]
+
+
+def read_snapshot(path):
+    target = Path(path).resolve()
+    with target.open("rb") as stream:
         data = stream.read(MAX_SIZE + 1)
     if len(data) > MAX_SIZE:
         raise ValueError("Workspace exceeds 96 MiB.")
@@ -96,7 +113,67 @@ def read(path):
     if isinstance(doc, dict):
         lab.refresh(doc)
     serialise(doc)
-    return doc
+    # Fingerprint the bytes we actually parsed, before any refresh or reformatting.
+    return doc, Revision(target, hashlib.sha256(data).digest())
+
+
+def revision_at(path):
+    target = Path(path).resolve()
+    try:
+        with target.open("rb") as stream:
+            before = os.fstat(stream.fileno())
+            digest = hashlib.sha256()
+            remaining = MAX_SIZE
+            while chunk := stream.read(1024 * 1024):
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise StaleSurvey
+                digest.update(chunk)
+            # An external editor can replace the directory entry while we read
+            # the old file. Check the name and the open stream still agree.
+            after = target.stat()
+            if (not os.path.samestat(before, after) or Path(path).resolve() != target
+                    or before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns):
+                raise StaleSurvey
+            return Revision(target, digest.digest())
+    except FileNotFoundError:
+        return Revision(target, None)
+    except IsADirectoryError:
+        raise StaleSurvey from None
+
+
+def _lock_folder(folder):
+    # The name must survive os.replace. Locking the previous file would leave
+    # the replacement unprotected. Both systems release the lock on exit.
+    if os.name == "nt":
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY
+        return os.open(folder / ".pint-beacon-save.lock", flags)
+    import fcntl
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+@contextmanager
+def _save_guard(folder):
+    # A simultaneous save should see the winner's revision. Never wait indefinitely.
+    deadline = time.monotonic() + 1
+    while True:
+        try:
+            fd = _lock_folder(folder)
+            break
+        except (FileExistsError, BlockingIOError):
+            if time.monotonic() >= deadline:
+                raise OSError("Another save is in progress in this folder. Try Save again.") from None
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        os.close(fd)
 
 
 def _access_rules(source, target):
@@ -143,12 +220,16 @@ def _match_access(original, path):
     os.chmod(path, mode)
 
 
-def atomic(path, data):
+def atomic(path, data, expected=None):
     path = Path(path)
     # Save through a link, so the shared original is the file that changes.
-    target = path.resolve() if path.is_symlink() else path
+    target = path.resolve() if expected is not None or path.is_symlink() else path
     exists = target.exists()
+    if expected is not None and (expected.target != target or exists != (expected.digest is not None)):
+        raise StaleSurvey
     if exists and not os.access(target, os.W_OK):
+        if expected is not None and revision_at(path) != expected:
+            raise StaleSurvey
         raise PermissionError("This file is read-only. Use Save as to keep your changes in another file.")
     # Windows files take their access from the folder.
     keep = exists and os.name == "posix"
@@ -167,7 +248,15 @@ def atomic(path, data):
             output.write(data)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(tmp, target)
+        if expected is None:
+            os.replace(tmp, target)
+        else:
+            updated = Revision(target, hashlib.sha256(data).digest())
+            with _save_guard(target.parent):
+                if revision_at(path) != expected:
+                    raise StaleSurvey
+                os.replace(tmp, target)
+            return updated
     finally:
         if tmp.exists():
             if keep and sys.platform == "darwin":

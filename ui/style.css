@@ -88,6 +88,11 @@ button.demo,.status{border-radius:20px;padding:5px 11px;gap:7px;font-size:12px;f
 button.demo:hover{background:var(--warning-hover)}
 .status{background:var(--good-bg);color:var(--good);border-color:var(--good-edge)}
 i{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
+#save-conflict:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:10px;position:sticky;top:0;z-index:5;
+ padding:12px max(3.6vw,calc(50% - 738px));color:var(--warning-text);background:var(--warning-bg);border-bottom:1px solid var(--warning-edge)}
+#save-conflict button[hidden]{display:none}
+#save-conflict div{flex:1 1 360px}
+#conflict-hint{display:block}
 main{max-width:1476px;width:92.8%;margin:auto;padding:30px 0 56px}
 h1{font-size:29px;font-weight:660;letter-spacing:-.9px;line-height:1.2}
 h2{font-size:18px;letter-spacing:-.35px;font-weight:620;display:flex;align-items:center;gap:10px}
