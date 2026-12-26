@@ -1,12 +1,17 @@
-# PiNT Beacon 0.8.4
+# PiNT Beacon 0.8.5
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.4 · AV video path testing in Lab](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.4)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.4/PiNT-Beacon-0.8.4-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.4/PiNT-Beacon-0.8.4-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.4/PiNT-Beacon-0.8.4-Windows-AMD64.zip)
+**[Release v0.8.5 · AV sender counter checks](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.5)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.5/PiNT-Beacon-0.8.5-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.5/PiNT-Beacon-0.8.5-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.5/PiNT-Beacon-0.8.5-Windows-AMD64.zip)
 
 [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.8.5
+
+- [AV video path](docs/av.md) now checks the peer’s final byte count, packet count and sender or receiver role against the client’s copy, as Flow 0.6.7 does. Missing or conflicting counters prevent a recommendation.
+- Uploads and downloads can tolerate a small, verified shortfall in iPerf3’s sender interval samples. Lab and redacted Beacon reports show the difference in bytes. Receiver throughput, loss and jitter checks are unchanged.
 
 ### Changes in 0.8.4
 

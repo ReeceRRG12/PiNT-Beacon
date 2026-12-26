@@ -1,4 +1,4 @@
-PiNT Beacon 0.8.4
+PiNT Beacon 0.8.5
 Third-party notices for macOS arm64 and Windows x64
 ===================================================
 
@@ -9444,7 +9444,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 PiNT Flow 0.4 runtime and simulated LAN test fixture
 PiNT Flow AV v1 catalogue, sequence, schema, synthetic examples and adapted
-measurement, supervision and pairing code
+measurement, supervision and pairing code from PiNT Flow 0.6.7
 https://github.com/ReeceRRG12/PiNT-Flow
 PiNT Flow Beta 4 integration schema and three SIMULATED test fixtures
 https://github.com/ReeceRRG12/PiNT-Flow/tree/main/docs/integration

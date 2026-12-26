@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 
 from .. import flow
 from . import path
-from .plan import _data, DEFAULT_RESERVE, SCENARIOS, Settings
+from .plan import _data, DEFAULT_RESERVE, SCENARIOS, TRANSPORT, Settings
 from .session import sequence, summarise, TERMINAL
 
 
@@ -156,6 +156,32 @@ def read(raw, location=""):
         raise ValueError("Choose a valid Flow AV v1 or Beacon AV report.") from exc
 
 
+def _redacted_reason(trial, direction):
+    """Keep bounded numeric observations, never arbitrary text from an imported report."""
+    reason = trial["reason"]
+    safe = "Free text withheld."
+    gap = re.search(
+        r" Sender interval samples total ([1-9][0-9]{0,4}) B less than the verified final counter\.\Z",
+        reason,
+    )
+    suffix = ""
+    if gap and trial["status"] in ("clean", "borderline", "failed"):
+        size = TRANSPORT["payload_bytes"]
+        count = int(gap[1])
+        if count % size == 0 and count <= size * (trial["duration_s"] + 2):
+            suffix = gap[0]
+            reason = reason[:gap.start()]
+    if trial["status"] == "clean":
+        if suffix and reason == "All receiver checks passed.":
+            safe = reason
+        tail = re.fullmatch(
+            r"Zero loss in the full receiver window\. Sender ran ([0-5]\.[0-9]{3}) ms longer\. "
+            r"([1-9][0-9]{0,2}) extra sender packets have no receiver evidence\.", reason)
+        if tail and direction == "download" and float(tail[1]) <= 5 and int(tail[2]) <= 490:
+            safe = reason
+    return safe + suffix
+
+
 def _redact(doc):
     doc["redacted"], doc["location"] = True, ""
     aliases = {}
@@ -179,16 +205,9 @@ def _redact(doc):
         result["schema"] = BEACON_SCHEMA
     if result["source"] == "simulated" and result["scenario"] not in SCENARIOS:
         result["scenario"] = "redacted"
-    for item in [result, *result["trials"]]:
-        tail = re.fullmatch(
-            r"Zero loss in the full receiver window\. Sender ran ([0-5]\.[0-9]{3}) ms longer\. "
-            r"([1-9][0-9]{0,2}) extra sender packets have no receiver evidence\.", item["reason"])
-        if (tail and item.get("status") == "clean" and result["iperf_direction"] == "download"
-                and float(tail[1]) <= 5 and int(tail[2]) <= 490):
-            item["reason"] = (f"Zero loss in the full receiver window. Sender ran {float(tail[1]):.3f} ms longer. "
-                              f"{int(tail[2])} extra sender packets have no receiver evidence.")
-        else:
-            item["reason"] = "Free text withheld."
+    result["reason"] = "Free text withheld."
+    for trial in result["trials"]:
+        trial["reason"] = _redacted_reason(trial, result["iperf_direction"])
 
 
 def export(original, shared, redact):

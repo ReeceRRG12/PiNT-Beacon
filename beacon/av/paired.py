@@ -40,6 +40,7 @@ class Evidence:
     def __init__(self, settings, client_link, phase, rate, duration):
         self.direction = settings.iperf_direction
         self.receiver_is_peer = self.direction == "upload"
+        self.peer_sum = "sum_received" if self.receiver_is_peer else "sum_sent"
         self.link = client_link
         self.phase, self.rate, self.duration = phase, rate, duration
         self.feeds = {False: Stream(self.direction), True: Stream(self.direction)}
@@ -126,8 +127,9 @@ class Evidence:
                 not stream.intervals or stream.intervals[-1]["end"] < self.duration - 0.05
             ):
                 raise ValueError("Sender ended without full pacing evidence.")
-            # The client alone receives both complete end summaries.
-            data = {} if peer else {key: data[key] for key in ("sum_sent", "sum_received") if key in data}
+            # The peer reports only its own counters. The client has both summaries.
+            fields = (self.peer_sum,) if peer else ("sum_sent", "sum_received")
+            data = {key: data[key] for key in fields if key in data}
         else:
             raise ValueError("iPerf3 reported an error or an unexpected event.")
         event = {"event": name, "data": data}
@@ -184,18 +186,38 @@ class Evidence:
         trial = assess(raw, self.direction, self.phase, self.rate, self.duration)
         if trial["sender_mbps"] is None or trial["status"] == "inconclusive":
             return trial
+        local = self.feeds[True].end.get(self.peer_sum)
+        exchanged = client.end[self.peer_sum]
+        if not isinstance(local, dict) or any(
+            local.get(key) != exchanged[key] for key in ("bytes", "packets", "sender")
+        ):
+            return trial | dict(status="inconclusive", reason="The peer's final counters disagree.")
+
+        # iPerf3 can finish a UDP write between sampling and resetting interval
+        # bytes. Flow 0.6.7 bounds that gap across the trial, independently of
+        # receiver delivery and any extra sender time at the end of a download.
         sender = self.feeds[not self.receiver_is_peer]
         sampled = sum(row["bytes"] for row in sender.intervals)
         sent = client.end["sum_sent"]["bytes"]
-        received = client.end["sum_received"]["bytes"]
-        # The download sender may take its final interval snapshot before a
-        # bounded shutdown tail. The snapshot must still cover every received byte.
-        if sampled != sent and not (
-            self.direction == "download" and trial["status"] == "clean"
-            and received <= sampled < sent and (sent - sampled) % TRANSPORT["payload_bytes"] == 0
+        if sampled == sent:
+            return trial
+        size = TRANSPORT["payload_bytes"]
+        gap = sent - sampled
+        scheduled = self.rate * 1_000_000 * self.duration / 8
+        if (
+            sampled < scheduled * CRITERIA["min_sender_percent"] / 100
+            or gap < 0
+            or gap % size
+            or gap > size * len(sender.intervals)
+            or any(row["bytes"] % size for row in sender.intervals)
         ):
-            trial.update(status="inconclusive",
-                         reason=f"Sender totals disagree. Intervals {sampled} B, final {sent} B, received {received} B.")
+            return trial | dict(
+                status="inconclusive",
+                reason=f"Sender totals disagree. Intervals {sampled} B, final {sent} B.",
+            )
+        trial["reason"] += (
+            f" Sender interval samples total {gap} B less than the verified final counter."
+        )
         return trial
 
 

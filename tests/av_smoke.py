@@ -109,7 +109,11 @@ def exercise(window, failures, snapshots):
         click("close")
         check("!$('#av-invite').value && !working")
         js("prefs.flowOffline=true")
+        # Exercise a clean trial with Flow's sender sampling disclosure.
+        js("""avKit.sample.result.trials.find(t=>t.status==='clean').reason +=
+            ' Sender interval samples total 1200 B less than the verified final counter.'""")
         click("avExample")
+        check("dlg.innerText.includes('1200 B less than the verified final counter.')")
         window.resize(510, 720)
         check("innerWidth<610")
         js("document.documentElement.dataset.theme='daylight'")

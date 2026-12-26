@@ -235,12 +235,13 @@ const AV = (() => {
       <table><thead><tr><th>Trial</th><th>Request</th><th>Sent</th><th>Received</th><th>Lost</th><th>Loss</th><th>Jitter</th><th>Verdict</th></tr></thead>
       <tbody>${items.map((t,i)=>{
         const w=t.worst_interval
+        const showReason=t.status!=='clean'||!['All receiver checks passed.','Free text withheld.'].includes(t.reason)
         return `<tr><td>${t.phase} · ${format(t.observed_s)}/${t.duration_s} s</td>
           <td>${t.requested_mbps}</td><td>${format(t.sender_mbps)}</td><td>${format(t.receiver_mbps)}</td>
           <td>${format(t.lost_packets)}</td><td>${format(t.loss_percent,'%')}</td><td>${format(t.jitter_ms,' ms')}</td>
           <td class="${t.status==='clean'?'av-good':'av-warn'}">${t.status}</td></tr>
           <tr><td colspan="8" class="av-detail">${w?`Worst ${format(w.start_s)} to ${format(w.end_s)} s · ${mbps(w.receiver_mbps)} received · ${format(w.lost_packets)} lost · ${format(w.loss_percent,'%')} loss · ${format(w.jitter_ms,' ms')} jitter`:'Worst interval unavailable'}
-          ${t.status!=='clean'||t.reason.includes('extra sender')?`<br>${esc(t.reason)}`:''}${doc.samples[i]?readings(doc.samples[i]):''}</td></tr>`
+          ${showReason?`<br>${esc(t.reason)}`:''}${doc.samples[i]?readings(doc.samples[i]):''}</td></tr>`
       }).join('')}</tbody></table></div>`
   }
 

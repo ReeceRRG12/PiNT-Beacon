@@ -76,6 +76,12 @@ class MemoryPeer:
         self.sent = []
         self.closed = False
         self.fault = None
+        self.sample_gaps = ()
+
+    def adjust_sender(self, rows):
+        # iPerf3 samples and resets interval bytes separately from cumulative counters.
+        for row, gap in zip(rows, self.sample_gaps):
+            row["sum"]["bytes"] -= gap
 
     def close(self):
         self.closed = True
@@ -100,16 +106,25 @@ class MemoryPeer:
                 start["cookie"] = "different"
             if self.settings.iperf_direction == "upload":
                 rows = raw["server_output_json"]["intervals"]
+                key = "sum_received"
             else:
                 rows = fixtures.capture(plan.Settings(), rate, duration, self.case)["intervals"]
+                key = "sum_sent"
+                self.adjust_sender(rows)
                 if self.fault == "overspeed":
                     rows[0]["sum"]["bytes"] *= 2
-                if self.fault == "short-count":
-                    rows[0]["sum"]["bytes"] -= 1200
                 if self.fault == "final-send" and duration == 5:
                     rows[-1]["sum"]["bytes"] += 1200
                     rows[-1]["sum"]["packets"] += 1
-            events = [("start", start)] + [("interval", r) for r in rows] + [("end", {})]
+                    raw["end"][key].update(seconds=5.000709, packets=5210, bytes=5210 * 1200)
+            end = {key: raw["end"][key]} if key in raw["end"] else {}
+            if self.fault == "no-summary":
+                end = {}
+            elif self.fault in ("bytes", "packets"):
+                end[key][self.fault] -= 1
+            elif self.fault == "role":
+                end[key]["sender"] = not end[key]["sender"]
+            events = [("start", start)] + [("interval", r) for r in rows] + [("end", end)]
             for kind, value in events:
                 self.replies.append(dict(step=step, type="event", data=dict(event=kind, data=value)))
             self.replies.append(dict(step=step, type="done", data=None))
@@ -166,6 +181,8 @@ class ReceiverTests(unittest.TestCase):
         rate = int(args[args.index("-b") + 1]) // 1000000
         seconds = int(args[args.index("-t") + 1])
         raw = fixtures.capture(plan.Settings(local="decoder" if "-R" in args else "encoder"), rate, seconds, self.case)
+        if "-R" not in args:
+            self.peer.adjust_sender(raw["intervals"])
         if self.peer.fault == "legacy":
             raw["end"].pop("sum_received")
         if self.peer.fault == "final-send" and seconds == 5:
@@ -391,7 +408,7 @@ class ReceiverTests(unittest.TestCase):
         self.launch.assert_not_called()
 
     def test_peer_fault_or_pacing_aborts(self):
-        for fault in ("cookie", "disconnect", "overspeed", "verdict", "short-count", "legacy"):
+        for fault in ("cookie", "disconnect", "overspeed", "verdict", "legacy"):
             with self.subTest(fault):
                 self.peer = self.join.return_value = MemoryPeer({})
                 self.peer.fault = fault
@@ -406,6 +423,72 @@ class ReceiverTests(unittest.TestCase):
                     self.assertIsNone(trial["receiver_mbps"])
                     self.assertTrue(trial["worst_interval"])
 
+    def test_interval_reset_keeps_verified_totals_in_both_directions(self):
+        for local in ("encoder", "decoder"):
+            settings = plan.Settings(local=local, profile="custom", bitrate_mbps=8, ceiling_mbps=10)
+            for gap in (1200, 6000):
+                with self.subTest(local=local, gap=gap):
+                    self.peer = self.join.return_value = MemoryPeer({})
+                    self.peer.sample_gaps = (gap,)
+                    doc = self.execute(settings=asdict(settings))
+                    result = doc["result"]
+                    self.assertEqual(result["highest_clean_mbps"], 10)
+                    self.assertEqual(result["recommended_mbps"], 8)
+                    self.assertEqual([t["duration_s"] for t in result["trials"]], [5, 30])
+                    for trial in result["trials"]:
+                        self.assertEqual(trial["status"], "clean")
+                        self.assertEqual(trial["sender_mbps"], trial["receiver_mbps"])
+                        self.assertIn(f"{gap} B less", trial["reason"])
+                    self.assertEqual(report.read(report.export(doc, True, False))["result"], result)
+                    shared = report.read(report.export(doc, False, True))
+                    self.assertEqual(shared["result"]["trials"], result["trials"])
+
+    def test_unverified_peer_counters_block_even_an_exact_sender(self):
+        for local in ("encoder", "decoder"):
+            for fault in ("no-summary", "bytes", "packets", "role"):
+                with self.subTest(local=local, fault=fault):
+                    self.peer = self.join.return_value = MemoryPeer({})
+                    self.peer.fault = fault
+                    result = self.execute(settings=asdict(plan.Settings(local=local)))["result"]
+                    self.assertEqual(result["outcome"], "inconclusive")
+                    self.assertIn("peer's final counters", result["trials"][0]["reason"])
+                    self.assertIsNone(result["recommended_mbps"])
+                    self.assertEqual(len(result["trials"]), 1)
+
+    def test_interval_reset_cannot_excuse_a_peer_disagreement_or_loss(self):
+        self.peer.sample_gaps = (1200,)
+        self.peer.fault = "bytes"
+        result = self.execute()["result"]
+        self.assertEqual(result["outcome"], "inconclusive")
+        self.assertIn("peer's final counters", result["trials"][0]["reason"])
+        self.assertIsNone(result["recommended_mbps"])
+
+        self.case = plan.FIXTURES["cases"]["burst"]
+        self.peer = self.join.return_value = MemoryPeer(self.case)
+        self.peer.sample_gaps = (1200,)
+        doc = self.execute()
+        self.assertIsNone(doc["result"]["recommended_mbps"])
+        trial = doc["result"]["trials"][0]
+        self.assertEqual(trial["status"], "borderline")
+        self.assertGreater(trial["worst_interval"]["lost_packets"], 0)
+        self.assertIn("1200 B less", trial["reason"])
+        trial["reason"] = trial["reason"].replace("Packet loss", "Private note")
+        redacted = report.export(doc, False, True)
+        self.assertNotIn("Private note", redacted)
+        self.assertIn("1200 B less", report.read(redacted)["result"]["trials"][0]["reason"])
+
+    def test_unexplained_sender_gap_aborts_before_confirmation(self):
+        for rate, gaps in ((10, (7200,)), (10, (-1200,)), (10, (1,)), (10, (600, 600)),
+                           (1, (6000,))):  # 515 of 520 packets sampled, below 99% of scheduled bytes
+            with self.subTest(rate=rate, gaps=gaps):
+                self.peer = self.join.return_value = MemoryPeer({})
+                self.peer.sample_gaps = gaps
+                result = self.execute(settings=asdict(plan.Settings(local="decoder", ceiling_mbps=rate)))["result"]
+                self.assertEqual(result["outcome"], "inconclusive")
+                self.assertIn("Sender totals disagree", result["trials"][0]["reason"])
+                self.assertIsNone(result["recommended_mbps"])
+                self.assertEqual(len(result["trials"]), 1)
+
     def test_download_sender_final_write(self):
         self.peer.fault = "final-send"
         settings = plan.Settings(local="decoder", profile="custom", bitrate_mbps=8, ceiling_mbps=10)
@@ -415,6 +498,7 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(doc["result"]["recommended_mbps"], 8)
         redacted = report.read(report.export(doc, False, True))
         self.assertIn("0.062 ms longer", redacted["result"]["trials"][0]["reason"])
+        self.assertIn("1200 B less", redacted["result"]["trials"][0]["reason"])
 
     def test_in_flight_roam_aborts_even_if_back_afterwards(self):
         self.radio.side_effect = [RADIO] * 4 + [dict(RADIO, bssid="02:00:00:00:00:99"), RADIO]

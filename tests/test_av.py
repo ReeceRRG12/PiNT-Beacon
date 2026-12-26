@@ -72,6 +72,16 @@ class AV(unittest.TestCase):
             rows[-1]["sum"]["jitter_ms"] = jitter
             self.assertEqual(evidence.assess(sample, "upload", "probe", 500, 5)["status"], expected)
 
+    def test_redaction_only_preserves_bounded_sender_disclosures(self):
+        doc = simulate()
+        trial = doc["result"]["trials"][0]
+        note = " Sender interval samples total 1200 B less than the verified final counter."
+        for suffix in (note + " Private field", note.replace("1200", "1"), note.replace("1200", "36000")):
+            with self.subTest(suffix=suffix):
+                trial["reason"] = "Private note." + suffix
+                shared = report.read(report.export(doc, False, True))
+                self.assertEqual(shared["result"]["trials"][0]["reason"], "Free text withheld.")
+
     def test_portable_receiver_inputs(self):
         for case, rate in (("burst", 500), ("ceiling", 735)):
             raw = json.loads((EXAMPLES / f"{case}-probe.json").read_text())
