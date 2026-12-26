@@ -11,7 +11,7 @@ const context=vm.createContext({desktop:true,state,window:{addEventListener(){}}
   labActive:null,AttUI:{running:()=>false},flowControlOpen:()=>false,
   labExperiment:()=>null,labChoose:()=>dlg.close(),draw(){}})
 context.window.pywebview={api:context.bridge()}
-for (const name of ['core','survey','path_test','actions'])
+for (const name of ['core','radio','survey','path_test','actions'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),context)
 vm.runInContext('doc=state; saved=true; draw=header=()=>{}; toast=x=>{throw Error(x)}',context)
 async function key(mac,as) {
@@ -28,5 +28,19 @@ async function key(mac,as) {
   note.value='stale'
   await key(false,false)
   assert.deepEqual(writes,[['edited',false],['second',true],['lab edit',false],['lab edit',false]])
+  // HTML discards a newline immediately following the textarea start tag.
+  Object.defineProperty(dlg,'innerHTML',{set(html){
+    const slot=html.match(/<textarea id="fieldnote" data-pin="(\d+)">([\s\S]*?)<\/textarea>/)
+    note.dataset.pin=slot[1]
+    note.value=slot[2].replace(/^\n/,'')
+  }})
+  dlg.open=true
+  dlg.querySelector=()=>null
+  const pin=state.measurements[0]
+  Object.assign(pin,{note:'\nFirst line',samples:[{}],tests:[],time:'2026-01-01'})
+  context.assess=()=>({})
+  context.pinDetails(pin)
+  await key(false,false)
+  assert.equal(writes.at(-1)[0],'\nFirst line')
   console.log('Pin notes survive keyboard Save, Save As and Open in Lab. Closed drafts stay closed.')
 })().catch(e=>{console.error(e);process.exitCode=1})

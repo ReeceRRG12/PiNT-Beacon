@@ -162,7 +162,7 @@ function pinDetails(m) {
     facts([['Avg RSSI',fmt(stats.rssi,' dBm')],['Avg SNR',fmt(stats.snr,' dB')],['Avg Tx PHY',fmt(mean(samples,'tx_rate'),' Mbps')],
       ['AP changes',stats.changes],['MCS mode',mode(samples,'mcs')],['MCS readings',samples.filter(s=>s.mcs!=null).length+' / '+samples.length],
       ['Streams',mode(samples,'nss')],['Width',fmt(last.width,' MHz')]])+
-    `<label>Field notes<textarea id="fieldnote" data-pin="${m.id}">${esc(m.note)}</textarea></label>
+    `<label>Field notes<textarea id="fieldnote" data-pin="${m.id}"></textarea></label>
     <h3>Test path at this pin</h3>
     ${desktop&&!prefs.training&&!isDemo()?`<div class="lab"><div class="row">
       ${btn('speed:'+m.id,'Quick · OpenSpeedTest','scan')}
@@ -170,6 +170,8 @@ function pinDetails(m) {
       ${btn('pathFlowPin:'+m.id,'Flow · Managed or external','lab')}</div></div>`:'<p>Simulated example. Live path testing is off.</p>'}
     <h3>Throughput history</h3>${rates||'<p>No completed local tests.</p>'}
     ${pathPinHistory(m)}${raw(sample,'Sample trace and test data')}`,btn('repeat:'+m.id,'Repeat sample','sync')+btn('note:'+m.id,'Save note','save','primary'),true)
+  // HTML parsing would drop a leading newline in textarea content.
+  $('#fieldnote').value=m.note??''
 }
 let quickPending
 function speedPrompt(m,run=null) {
