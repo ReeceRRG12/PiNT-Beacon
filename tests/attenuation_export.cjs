@@ -30,6 +30,12 @@ function records(text) {
     return Object.fromEntries(columns.map((k,i)=>[k,row[i]]))
   })
 }
+const distances={...p,pairs:[{...pair,dA:1,dB:1},{...pair,id:'other',dA:1,dB:3}]}
+for (const redact of [true,false]) {
+  const html=files.profile(distances,'html',redact)
+  assert.match(html,/5 GHz · Adjusted · [^<]*Results differ by more than 6 dB\./)
+  assert.match(html,/5 GHz · Observed · [^<]*Included pairs agree within 3 dB\./)
+}
 const before=JSON.stringify(p)
 for (const kind of ['csv','raw','html']) {
   const redacted=files.profile(p,kind)

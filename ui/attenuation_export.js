@@ -254,7 +254,8 @@ const AttFiles=(()=>{
       <h2>PiNT Beacon · Attenuation Profiler · ${mode}</h2>
       <h1>${esc(profile)}</h1><p>${esc(context.filter(Boolean).join(' · '))}</p>
       ${table(['GHz','Loss (dB)','Pairs','Excluded','Median','Min','Max','Spread','Stability'],lines)}
-      ${[...results].map(([band,[a]])=>`<p>${esc(band)} GHz · ${esc(a.reasons.join(' '))}</p>`).join('')}
+      ${[...results].map(([band,metrics])=>metrics.map((s,i)=>i&&!s.count?'':
+        `<p>${esc(band)} GHz · ${i?'Adjusted':'Observed'} · ${esc(s.reasons.join(' '))}</p>`).join('')).join('')}
       <p>Observed loss is the median reference RSSI minus the median obstructed RSSI. Each band uses the
       median of included paired losses. Negative loss means a stronger obstructed signal.
       Check reflections, orientation and geometry.</p>
