@@ -161,7 +161,7 @@ assert.equal(analyse(measured).mbps,null) // upload receiver may never borrow cl
 // Live clocks are never exact, so the outermost intervals can't be guaranteed.
 // Nothing else in the plan may be missing from a complete result.
 // Tail and timing take one value for both stations or one each. Jitter is in ms.
-function liveRun(index,rates,{duration=10,tail=0,late=0,skip=null,exact=false,timing=.3,jitter=0,interval=1}={}) {
+function liveRun(index,rates,{duration=10,tail=0,late=0,skip=null,exact=false,timing=.3,jitter=0,interval=1,split=false}={}) {
   const run=make(index), group=labId()
   run.config.simulated=exact
   for (const [i,{record:r}] of run.flow.records.entries()) {
@@ -175,6 +175,7 @@ function liveRun(index,rates,{duration=10,tail=0,late=0,skip=null,exact=false,ti
     Object.assign(r.clock,{method:'synthetic clock test',offset_ms:i?3:-2,uncertainty_ms:.2})
     Object.assign(r.config,{duration,interval})
     const edges=[...Array(duration+1).keys()].map(j=>j+jitter*((7*j+3*i*j)%5)/4000)
+    if (split) edges.splice(5,0,4.99)
     if (extra) edges.push(duration+extra)
     const mbps=rates[i], bytes=seconds=>Math.round(mbps*125000*seconds)
     r.intervals=edges.slice(1).map((end,j)=>({...r.intervals[0],start:edges[j],end,seconds:end-edges[j],
@@ -192,6 +193,12 @@ const liveTest={...labCopy(e),simulated:false,duration:10,runs:[liveRun(4,[80,90
 assert.equal(analyse(liveTest.runs[0]).count,8)
 assert.equal(flowSeries(liveTest).series.map(s=>s.median).join(),'170,200')
 assert.ok(Math.abs(flowSeries(liveTest).pairs[0].penalty-15)<1e-9)
+// Short intervals can align within 25 ms without sharing any certain time.
+for (const [late,count] of [[.015,5],[.009,5],[.008999,10]]) {
+  const row=analyse(liveRun(4,[80,90],{tail:.125,late,split:true}))
+  assert.equal(row.count,count,late)
+  assert.equal(row.partial,count===5,late)
+}
 const tailed=analyse(liveRun(4,[80,90],{tail:.125}))
 assert.equal([tailed.count,tailed.partial,tailed.mbps].join(),'9,false,170')
 for (const tail of [1.2,2.5,3])

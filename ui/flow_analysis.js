@@ -205,8 +205,12 @@ function flowMatch(out,entries,stations,toleranceMs) {
   // Compare each station's next interval. Every pass moves at least one station on.
   while (queues.every((q,i)=>next[i]<q.length)) {
     const rows=queues.map((q,i)=>q[next[i]])
-    if (!['a','b'].every(edge=>rows.every((r,i)=>rows.slice(0,i).every(s=>
-        Math.abs(r[edge]-s[edge])+r.error+s.error<=limit)))) {
+    // Even at the clock limits there must be positive overlap, as in Flow.
+    if (!rows.every((r,i)=>rows.slice(0,i).every(s=>{
+      const error=r.error+s.error
+      return Math.max(Math.abs(r.a-s.a),Math.abs(r.b-s.b))+error<=limit &&
+        Math.min(r.b-s.a,s.b-r.a)>error
+    }))) {
       // The one that ends first is over before any later interval starts.
       next[rows.indexOf(rows.reduce((x,y)=>y.b<x.b?y:x))]++
       continue
