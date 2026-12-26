@@ -52,9 +52,10 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(notices.read_text(encoding="utf-8").splitlines()[0], f"PiNT Beacon {version}")
         guide = notices.parent / "docs" / "spectrum.md"
         self.assertIn(rf".\PiNT-Beacon-{version}-Windows-AMD64.exe --training", guide.read_text(encoding="utf-8"))
+        numeric = (*map(int, version.split(".")), 0)
         for name in (package.NAME, f"PiNT-Beacon-{version}-Windows-AMD64"):
             resource = package.windows_version(self.output, name).read_text(encoding="utf-8")
-            self.assertIn("filevers=(0, 8, 6, 0), prodvers=(0, 8, 6, 0), flags=0", resource)
+            self.assertIn(f"filevers={numeric}, prodvers={numeric}, flags=0", resource)
             self.assertIn(f"StringStruct('OriginalFilename', '{name}.exe')", resource)
             for field in ("FileVersion", "ProductVersion"):
                 self.assertIn(f"StringStruct('{field}', '{version}')", resource)
