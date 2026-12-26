@@ -54,11 +54,17 @@ async function test() {
   assert.deepEqual(calls,[])
 
   session()
+  const lookup=context.$
+  run.observer=[{time:'original'}]
+  context.$=k=>k==='#fc-observe'?{checked:true}:lookup(k)
+  context.labPassiveReading=async()=>({time:'provisional'})
   savedOk=false
   await assert.rejects(invoke('Start'),/checkpoint/)
   assert.deepEqual(calls,[])
   assert.equal(run.flow.managedStarted,undefined)
   assert.equal(context.interval,15)
+  assert.deepEqual(run.observer,[{time:'original'}])
+  context.$=lookup
   context.dirty=false
   savedOk=directed=true
   session()

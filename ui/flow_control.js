@@ -264,13 +264,15 @@ async function flowControlAction(cmd,arg,e,run) {
         s.review=null
         s.observe=!!$('#fc-observe')?.checked
         dlg.close()
-        if (s.observe) s.run.observer.push(await labPassiveReading())
+        const reading=s.observe?await labPassiveReading():null
+        if (reading) s.run.observer.push(reading)
         // Even if the bridge reply is lost or Beacon exits, this attempt
         // cannot be started again after opening its checkpoint.
         s.run.flow.managedStarted=true
         await fcNote(s,'Start requested for '+s.assignments.filter(Boolean).length+' of '+s.assignments.length+' planned clients.')
         if (dirty || !saved) {
           s.run.notes.pop()
+          if (reading && s.run.observer.at(-1)===reading) s.run.observer.pop()
           delete s.run.flow.managedStarted
           throw Error('Could not save the checkpoint. No test started.')
         }
