@@ -222,7 +222,7 @@ function flowNamed(files,experiments,e) {
   const notes=read('notes')
   const said=notes.codes.length || experiments.some(exp=>matches(exp,notes).length)?notes:read('beacon_code')
   const targets=matches(e,said)
-  const other=targets.length?null:experiments.find(exp=>exp!==e && matches(exp,said).length)
+  const other=experiments.find(exp=>exp!==e && matches(exp,said).length)
   return {targets:new Set(targets),codes:said.codes,other}
 }
 function flowStage(files,experiments,e,run,mapping) {
@@ -271,7 +271,10 @@ function flowStage(files,experiments,e,run,mapping) {
         !prior.clients[id].run_id||prior.clients[id].run_id===group.clients[id].run_id)))
     throw Error('Conflicting group report. The original remains attached. Check the roster and recovery IDs.')
   if (!rows.length&&!group) return null
-  const initial=existing?.attempt??(targets.size===1?[...targets][0]:run)
+  const localCodes=new Set([...targets].map(r=>r.flow.code.toUpperCase()))
+  const conflict=targets.size>0 && (!!other || codes.some(code=>!localCodes.has(code)))
+  const ambiguous=targets.size>1 || conflict
+  const initial=existing?.attempt??(!ambiguous && targets.size===1?[...targets][0]:run)
   const attached=existing?.attempt.flow.records||[]
   const all=[...attached.map(x=>x.record),...rows],report=group||prior
   if (new Set(all.map(r=>r.endpoint_id)).size!==all.length || all.length>4)
@@ -286,7 +289,7 @@ function flowStage(files,experiments,e,run,mapping) {
   const target=!isolated&&initial && (existing || !initial.flow?.records.length&&!initial.flow?.group)?initial:null
   const slot=plan.schedule.find(s=>s.id===(target||targets.size===1&&initial)?.repetitionId) || flowPilot(plan)
   return {plan,isolated,run:target,rows,group,first,slot,duplicates,recovery,mapping,suggestions,
-    targets,codes,other,fixed:!!(existing||mapping),ambiguous:targets.size>1}
+    targets,codes,other,conflict,fixed:!!(existing||mapping),ambiguous}
 }
 function flowReview(files,e,run,mapping) {
   if (!files?.length) return
@@ -300,6 +303,9 @@ function flowReview(files,e,run,mapping) {
 // Files that name one attempt can still be mapped to another. Say so.
 function flowMismatch(p) {
   if (p.isolated) return ''
+  if (p.conflict) return p.other?
+    'These results also name an attempt from another experiment (“'+p.other.name+'”). Check the attempt before attaching them.':
+    'These results also name an unknown attempt code. Check the attempt before attaching them.'
   if (p.targets.size) {
     if (p.targets.has(p.run)) return ''
     const names=[...p.targets].map(r=>'#'+(p.plan.runs.indexOf(r)+1)+' · '+r.config.scenario.name+' · '+r.flow.code)
@@ -333,7 +339,7 @@ function flowMapping(p) {
     <p><b>${esc(plan.name)}</b> · ${esc(flowOrigin(first))} · ${rows.length} new · ${p.duplicates} already attached</p>
     <p>Experiment ${esc(first.experiment_id)} · group ${esc(first.group_id)} · code ${esc(first.beacon_code||'not supplied')}</p>
     ${p.isolated?alertBox('This creates a separate SIMULATED copy of the plan. Live measurements remain unchanged.'):''}
-    ${p.ambiguous?alertBox('Several run codes match. Confirm the exact attempt.'):''}
+    ${p.ambiguous?alertBox('Several attempts are named. Confirm the exact attempt.'):''}
     ${[flowMismatch(p),['cancelled','interrupted'].includes(run?.status)?'This attempt was '+run.status+', so its results stay out of comparisons. Choose a retrospective repetition to include them.':'']
       .filter(Boolean).map(alertBox).join('')}
     ${p.recovery?alertBox('Recovered group report. The earlier report will remain in the workspace.'):''}

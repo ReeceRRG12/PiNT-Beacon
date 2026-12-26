@@ -89,6 +89,13 @@ for (const changes of [{notes:'Door shut. '+one.flow.code.toLowerCase()+', repea
   assert.ok(ui.flowMismatch(p).includes('#1') && ui.flowMismatch(p).includes(one.flow.code))
 }
 assert.equal(stage2({notes:one.flow.code+' then '+two.flow.code}).ambiguous,true)
+for (const other of ['B-00000000',elsewhere.runs[0].flow.code,elsewhere.runs[0].id]) {
+  const p=stage2({notes:one.flow.code+' then '+other})
+  assert.equal(p.ambiguous,true)
+  assert.equal(p.run,two)
+  p.run=one
+  assert.match(ui.flowMismatch(p),/another experiment|unknown/)
+}
 assert.equal(stage2({notes:'No code'}).run,two)
 assert.equal(ui.flowMismatch(stage2({notes:'No code'})),'')
 assert.match(ui.flowMismatch(stage2({notes:'B-00000000'})),/B-00000000, which is not an attempt/)
