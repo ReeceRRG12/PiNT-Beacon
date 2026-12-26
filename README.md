@@ -1,12 +1,19 @@
-# PiNT Beacon 0.8.3
+# PiNT Beacon 0.8.4
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.3 · Seven fixes for Wi-Fi, surveys and the Profiler](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.3)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.3/PiNT-Beacon-0.8.3-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.3/PiNT-Beacon-0.8.3-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.3/PiNT-Beacon-0.8.3-Windows-AMD64.zip)
+**[Release v0.8.4 · AV video path testing in Lab](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.4)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.4/PiNT-Beacon-0.8.4-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.4/PiNT-Beacon-0.8.4-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.4/PiNT-Beacon-0.8.4-Windows-AMD64.zip)
 
-[Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
+[Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.8.4
+
+- Lab adds [AV video path](docs/av.md) for Crestron DM-NVX-363 profiles and custom bitrates. Choose a location, interface, peer, direction, headroom and ceiling. Check one profile or step up to a sustained confirmation.
+- Review maximum load and duration before authorising any traffic. Beacon runs one paced iPerf3 UDP stream with a supervised Flow AV peer. Stop, feedback limits and path checks protect each trial.
+- Inspect sender and receiver measurements, the worst interval, working bitrate, profile fit and changes in the selected Wi-Fi link. Export the original Flow AV result or share a redacted Beacon report.
+- Includes nine offline scenarios and a worked Wi-Fi example. The developing peer protocol has only been checked offline.
 
 ### Changes in 0.8.3
 
@@ -48,6 +55,10 @@ The default launch starts the live map. [Start with `--training`](docs/spectrum.
 Choose **Lab** to plan WLAN-001 experiments, time external workloads, import receiver measurements and compare results. Use `python app.py --lab` for a start without a scan or Wi-Fi permission request. **Load simulated example** works without accessories. See the [Lab guide and five-minute check](docs/lab.md) for the pilot, templates, CSV format, comparison method and printable exports.
 
 See the [iPerf3 guide and two-client walkthrough](docs/iperf3.md) for optional wired, TCP and UDP tests. Import JSON on either desktop without an executable. Live tests require a reviewed local route and explicit authorisation. Windows live testing is experimental and requires explicit opt-in. Demo and preview stay offline.
+
+### Check a video path
+
+Choose **Lab → AV video path → Example result** to see how loss at 700 Mbps and a clean 600 Mbps confirmation give a 485 Mbps working budget. This example uses fictional radio readings. See the [AV field guide](docs/av.md) for the peer requirements, trial rules and report options. Beacon runs the client itself. Survey scans never start a load test.
 
 ### Measure signal loss
 

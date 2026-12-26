@@ -13,6 +13,7 @@ function bssidKey(text) {
 }
 const api = () => window.pywebview.api
 const icons = {
+ video:"M3 5h12v14H3zM15 10l6-4v12l-6-4",
  signalLoss:'M3 18V6m4 9V9m5-6v18m5-8v-2m4 3v-4',
  spectrum:'M3 19h18M4 15v-2m4 2V7m4 8V4m4 11V9m4 6v-4',
  lab:'M9 3h6m-5 0v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M8 14h8',

@@ -127,9 +127,9 @@ def check_runtime(root):
     for relative in required:
         if not (root / relative).is_file():
             raise RuntimeError(f"Missing runtime file {relative}")
-    for source in (ROOT / "ui").iterdir():
+    for source in (ROOT / "ui").rglob("*"):
         if source.suffix in (".html", ".js", ".css", ".svg", ".json"):
-            if (root / "ui" / source.name).read_bytes() != source.read_bytes():
+            if (root / source.relative_to(ROOT)).read_bytes() != source.read_bytes():
                 raise RuntimeError(f"Bundled UI differs from {source.name}")
 
 

@@ -3,6 +3,7 @@ let labSelected, labRunId, labTab, labPending
 function labExperiment() { return doc.lab?.experiments.find(e=>e.id===labSelected) }
 function labReset(opened) {
   AttUI.reset()
+  AV.reset()
   flowPending=null
   ipReset()
   labSelected=labRunId=labPending=null
@@ -48,7 +49,11 @@ function labHome() {
       `<section class="panel lab-card flow-card"><div class="split"><div><h2>${icon('lab',22)} LAN speed test</h2>
         <p>Find a PiNT Flow server or enter its IP to measure upload and download.</p></div>
         ${btn('flowServer','Test a PiNT Flow server','right','primary')}</div></section>`:'')+
-    `<section class="panel lab-card"><div class="split"><div><h2>${icon('signalLoss',22)} Attenuation Profiler</h2>
+    `<section class="panel lab-card"><div class="split"><div><h2>${icon('video',22)} AV video path</h2>
+      <p>Check a DM-NVX-363 or custom bitrate with headroom at one location. Compare Wi-Fi readings during the test.</p></div>
+      <div class="row">${btn('avExample','Example result','history')}${desktop?btn('avOpen','AV video path','right','primary'):''}</div>
+      </div></section>
+    <section class="panel lab-card"><div class="split"><div><h2>${icon('signalLoss',22)} Attenuation Profiler</h2>
       <p>Compare one Wi-Fi radio on either side of a wall, door or deck. Keep the readings with your survey.</p></div>
       <div class="row">${btn('attExample','Simulated examples','history')}${btn('attHome','Attenuation Profiler','right','primary')}</div>
       </div></section>`+

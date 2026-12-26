@@ -49,6 +49,11 @@ def _eligible(value):
 def sources():
     """Only local adapter metadata, without route lookups or peer checks."""
     _library()
+    return local_sources()
+
+
+def local_sources(min_mtu=0):
+    """Used by the native picker and AV. No Flow library or discovery required."""
     try:
         import psutil
 
@@ -59,7 +64,8 @@ def sources():
                 if row.family == AF_INET and _eligible(row.address):
                     owners.setdefault(row.address, set()).add(name)
         return [dict(address=ip, interface=name) for ip, names in owners.items()
-                if len(names) == 1 for name in names if name and name in stats and stats[name].isup]
+                if len(names) == 1 for name in names if name and name in stats and stats[name].isup
+                and (not min_mtu or stats[name].mtu >= min_mtu)]
     except Exception:
         pass
     raise ValueError("Could not read local IPv4 addresses.")

@@ -216,6 +216,7 @@ function newSurvey() {
 async function perform(action, event) {
   const [cmd,arg] = action.split(':')
   if (cmd==='flowNativeStop') return flowNativeStop()
+  if (cmd==='avStop') return AV.stop()
   if (cmd==='cancel') {
     cancelled=true
     if (liveTools()) await api().cancel()
@@ -244,6 +245,7 @@ async function perform(action, event) {
     if (cmd==='page' && !await RF.leave()) return
   }
   if (cmd.startsWith('att')) return AttUI.action(cmd,arg,event)
+  if (cmd.startsWith('av')) return AV.action(cmd)
   if (cmd.startsWith('al')) return AttLibrary.action(cmd,arg)
   if (cmd.startsWith('flow')) return flowAction(cmd,arg)
   if (cmd.startsWith('path')) return pathAction(cmd,arg)
@@ -407,7 +409,7 @@ document.addEventListener('keydown',e=>{
     if (page==='spectrum') return RF.action('save').catch(failure)
     if (!flowControlOpen() || !e.shiftKey) save(e.shiftKey)
   }
-  if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise') && !$('#quick-authorise')) dlg.querySelector('footer .primary')?.click()
+  if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise') && !$('#quick-authorise') && !$('#av-authorise')) dlg.querySelector('footer .primary')?.click()
 })
 // A page can refuse only the first Esc on a dialog, so stop the key itself. If the
 // dialog closes in another way, bring back the only view with progress and Stop.

@@ -14,25 +14,31 @@ import webview
 
 from beacon import (VERSION, flow, flow_control, flow_discovery, flow_native, iperf, preferences,
                     reports, spectrum_usb, throughput, traces, updates, workspace)
+from beacon.av import live as av_live, path as av_path, plan as av_plan, report as av_report
+from beacon.av.fixtures import example as av_example
+from beacon.av.session import Session as AVSession
 
 UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
     scripts = ["radio", "demo", "core", "map", "survey", "review",
-               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test",
+               "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test", "av",
                "attenuation_model", "attenuation_capture", "attenuation_export", "attenuation_library",
                "attenuation_views", "attenuation",
                "flow_analysis", "flow_timeline", "flow_control", "flow_native", "flow", "flow_training", "flow_export",
                "spectrum", "spectrum_lessons", "spectrum_training", "spectrum_plot",
                "spectrum_trace", "spectrum_lab", "spectrum_files", "spectrum_usb", "spectrum_ui", "actions"]
     page = (UI / "index.html").read_text(encoding="utf-8")
+    kit = dict(profiles=av_plan.PROFILES, examples=av_plan.FIXTURES, changes=av_path.CHANGES,
+               sample=av_example())
+    constants = "const avKit = " + json.dumps(kit).replace("<", "\\u003c") + ";\n"
     return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
                                          for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css",
-                                                      "attenuation.css", "attenuation_library.css")))
+                                                      "attenuation.css", "attenuation_library.css", "av.css")))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
             .replace("/*PLATFORM*/", f"const desktop = {json.dumps(desktop)}, version = '{VERSION}';")
-            .replace("/*SCRIPTS*/", "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
+            .replace("/*SCRIPTS*/", constants + "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
 
 
 def collector():
@@ -87,6 +93,7 @@ class Desktop:
         self._demo = not live_map and not lab
         self._native_sources = {}
         self._native_cancel = None
+        self._av_review = self._av_active = self._av_last = None
         self._speed_start = threading.Lock()
         self._speeding = self._scanning = False
         self._smoke = smoke
@@ -175,7 +182,8 @@ class Desktop:
 
     def _test_busy(self):
         # Check and reserve under _files. Release it before any scan or transfer.
-        return bool(self._scanning or self._speeding or self._active or self._native_cancel or self._flow.running)
+        return bool(self._scanning or self._speeding or self._active or self._native_cancel
+                    or self._av_active or self._flow.running)
 
     def scan(self):
         self._require_live()
@@ -295,6 +303,7 @@ class Desktop:
         # below, which can wait or raise.
         self._closing = True
         self._cancel.set()
+        self._av_reset()
         active, native = self._active, self._native_cancel
         if active:
             active[1].cancel.set()
@@ -310,6 +319,110 @@ class Desktop:
                 # Quitting can end the process as soon as this returns.
                 if self._writing.acquire(timeout=30):
                     self._writing.release()
+
+    def _av_reset(self):
+        for entry in (self._av_review, self._av_active):
+            if entry:
+                entry[1].stop()
+        self._av_review = self._av_last = None
+
+    def av_sources(self):
+        with self._files:
+            self._native_ready()
+            return flow_native.local_sources(min_mtu=1228)
+
+    def av_review(self, request):
+        with self._files:
+            self._av_review = None
+            if self._closing or self._test_busy():
+                raise ValueError("Wait for the current scan or test to finish.")
+            settings = av_plan.Settings(**request["settings"])
+            scenario, reserve = request["scenario"], request["reserve"]
+            settings.rates(reserve)
+            receiver = route = engine = None
+            if scenario is None:
+                self._native_ready()
+                if request.get("control") is None:
+                    raise ValueError("Use a supervised Flow AV peer with a separate control port.")
+                if sys.platform == "win32" and request.get("experimental") is not True:
+                    raise ValueError("Opt in to experimental Windows live testing.")
+                route = av_path.review(request["source"], request["interface"], request["peer"],
+                                       request["port"], self.connection)
+                selected = None
+                if request.get("manual") is True:
+                    files = host().create_file_dialog(webview.FileDialog.OPEN)
+                    if not files:
+                        return None
+                    selected = Path(files if isinstance(files, str) else files[0])
+                binary = iperf.tool.inspect_tool(selected, request.get("experimental"), self._path)
+                receiver = av_live.Client(route, self.connection, binary, self._path, settings, request.get("control"))
+                engine = dict(version=binary["version"], path=binary["path"])
+            session = AVSession(settings, reserve, scenario, request["location"], receiver)
+            ticket = secrets.token_hex(16)
+            self._av_review = ticket, session, time.monotonic() + 120, self._path
+            return dict(ticket=ticket, plan=session.plan, route=route, engine=engine)
+
+    def av_run(self, ticket, approved, invitation=None):
+        with self._files:
+            review = self._av_review
+            if (not review or ticket != review[0] or approved is not True or self._closing
+                    or self._test_busy() or time.monotonic() >= review[2] or review[3] != self._path):
+                self._av_review = None
+                raise ValueError("Review and authorise the AV test again.")
+            session = review[1]
+            if session.receiver:
+                self._native_ready()
+            self._av_active = review
+            self._av_review = None
+            if self._closing:
+                session.stop()
+        try:
+            document = session.run(approved, tick=.06, invitation=invitation)
+            with self._files:
+                return self._av_store(document)
+        finally:
+            with self._files:
+                self._av_active = None
+
+    def av_progress(self, ticket):
+        entry = self._av_active
+        if entry and ticket == entry[0]:
+            return entry[1].progress
+
+    def av_stop(self, ticket):
+        for entry in (self._av_review, self._av_active):
+            if entry and ticket == entry[0]:
+                entry[1].stop()
+
+    def _av_store(self, document):
+        # Keep original numbers on the Python side, independent of UI display precision.
+        self._av_last = secrets.token_hex(16), document
+        return dict(key=self._av_last[0], document=document, budget=av_report.budget(document))
+
+    def av_import(self, location=""):
+        with self._files:
+            self._av_review = None
+            if self._av_active:
+                raise ValueError("Finish the current AV test first.")
+            raw = self._read_interchange("AV video path", "json")
+            if raw is not None:
+                return self._av_store(av_report.read(raw, location))
+
+    def av_export(self, key, shared, redact):
+        with self._files:
+            if not self._av_last or self._av_last[0] != key:
+                raise ValueError("Open the AV result again before exporting.")
+            doc = self._av_last[1]
+            contents = av_report.export(doc, shared is True, redact is not False)
+            name = "Flow AV" if shared else "Beacon AV"
+            if doc["result"]["source"] == "simulated":
+                name = "SIMULATED - " + name
+            path = pick("AV video path", ["json"], name + ".json")
+            if not path:
+                return False
+            with self._writing:
+                workspace.atomic(path, contents.encode("utf-8"))
+            return True
 
     def usb_ports(self):
         self._require_live()
@@ -486,6 +599,7 @@ class Desktop:
 
     def reset_file(self, mode="demo"):
         with self._files:
+            self._av_reset()
             self.flow_native_stop()
             self._demo = mode != "live"
             self._path = None
@@ -499,6 +613,7 @@ class Desktop:
                 if path.suffix.lower() != ".beacon":
                     raise ValueError("Open a .beacon document.")
                 doc = workspace.read(path)
+                self._av_reset()
                 self.flow_native_stop()
                 self._demo = doc["mode"] != "live"
                 self._review = None
@@ -519,6 +634,8 @@ class Desktop:
                 raise ValueError("Another survey was opened first. This one was not saved.")
             with self._writing:
                 workspace.atomic(path, data or workspace.serialise(doc))
+            if self._demo != (doc["mode"] != "live"):
+                self._av_reset()
             self._demo = doc["mode"] != "live"
             if self._demo:
                 self.flow_native_stop()
