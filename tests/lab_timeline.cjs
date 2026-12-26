@@ -16,3 +16,10 @@ assert.ok(tracks.has('Manual · latency'))
 r.samples.push({...r.summaries[0],value:5})
 assert.ok(!ui.flowTraces(r)[0].tracks.has('Manual · latency'))
 console.log('Loaded and idle CSV precedence matches Compare.')
+// A weekend external window takes only two readings, regardless of duration.
+const weekend=ui.labExternalRun(e,e.schedule[0],'2026-12-18T18:00:00Z','2026-12-21T06:00:00Z')
+weekend.samples=['2026-12-18T19:00:00Z','2026-12-21T05:00:00Z'].map(time=>
+  ({time,value:8,unit:'ms',metric:'latency',clientId:weekend.config.clients[0].id}))
+const trace=ui.flowTraces(weekend)[0]
+assert.equal(trace.hi,60*3600)
+assert.equal([...trace.tracks.get('CSV · latency').series.values()][0].length,2)

@@ -20,8 +20,12 @@ function flowTraces(run,iperf=[]) {
     groups.push(data)
     return data
   }
+  // Keep the guard against unrelated dates. An external survey window
+  // can legitimately span a weekend, beyond the ordinary two-day display.
+  const externalEnd=run.external?(flowMicros(run.end)-labStart)/1e6:0
+  const labLimit=Number.isFinite(externalEnd)?Math.max(172800,externalEnd):172800
   function add(g,name,units,station,start,end,value,kind='point',note='') {
-    if (![start,end].every(Number.isFinite) || end<start || Math.max(Math.abs(start),Math.abs(end))>172800 ||
+    if (![start,end].every(Number.isFinite) || end<start || (start< -172800 || end>(g.lab?labLimit:172800)) ||
         !(Number.isFinite(value) || (kind==='event' && typeof value==='string' && value))) return
     // One track holds points or windows, never both. The cursor reads them differently.
     if (g.tracks.has(name) && g.tracks.get(name).kind!==kind) name+=kind==='interval'?' · windows':' · points'
@@ -106,7 +110,7 @@ function flowTraces(run,iperf=[]) {
     }
     for (const n of run.notes) {
       const t=seconds(n.time)
-      const nearby=onController?t>=lab.lo-5 && t<=lab.hi+5:t>=0 && t<=172800 && (!Number.isFinite(end)||t<=end+1)
+      const nearby=onController?t>=lab.lo-5 && t<=lab.hi+5:t>=0 && t<=labLimit && (!Number.isFinite(end)||t<=end+1)
       if (nearby) add(lab,'Notes','','Lab',t,t,n.text,'event')
       else lab.clocks.push('Note outside the run · '+n.time+' · '+n.text)
     }
