@@ -54,6 +54,10 @@ assert.equal(analyse(separate).mbps,200)
 assert(Math.abs(flowSeries(e).pairs[0].penalty-15)<1e-9)
 assert.match(flowCompare(e),/\+15%/)
 assert.match(flowCompare(e),/SIMULATED/)
+const renamed=labCopy(e)
+renamed.scenarios.find(s=>s.id===renamed.runs[0].scenarioId).name='Updated plan only'
+assert.ok(!flowCompare(renamed).includes('Updated plan only'))
+assert.ok(flowCompare(renamed).includes(renamed.runs[0].config.scenario.name))
 const malicious=labCopy(e)
 malicious.runs[0].config.clients[0].name='Private <script>'
 malicious.runs[0].evidence='Private <script>'

@@ -323,7 +323,7 @@ function flowCompare(e,redact=null) {
   const {rows,series,pairs}=flowSeries(e)
   if (!rows.length) return ''
   const label=(list,id,type)=>redact?redact(type,id):list.find(item=>item.id===id)?.name||type
-  const name=r=>label(e.scenarios,r.scenarioId,'Scenario')
+  const name=r=>label([r.config.scenario],r.scenarioId,'Scenario')
   const value=(x,unit=' Mbps')=>Number.isFinite(x)?Number(x.toFixed(3))+unit:'Unavailable'
   const table=(title,headers,body)=>`<h3>${esc(title)}</h3><div class="lab-scroll" tabindex="0" role="region" aria-label="${esc(title)}">
     <table><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
