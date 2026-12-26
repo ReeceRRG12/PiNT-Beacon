@@ -478,7 +478,7 @@ class ReceiverTests(unittest.TestCase):
         self.assertIn("1200 B less", report.read(redacted)["result"]["trials"][0]["reason"])
 
     def test_unexplained_sender_gap_aborts_before_confirmation(self):
-        for rate, gaps in ((10, (7200,)), (10, (-1200,)), (10, (1,)), (10, (600, 600)),
+        for rate, gaps in ((10, (7200,)), (10, (-1200,)), (10, (1,)), (10, (600, 600)), (10, (1, -1)),
                            (1, (6000,))):  # 515 of 520 packets sampled, below 99% of scheduled bytes
             with self.subTest(rate=rate, gaps=gaps):
                 self.peer = self.join.return_value = MemoryPeer({})

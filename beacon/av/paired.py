@@ -199,9 +199,11 @@ class Evidence:
         sender = self.feeds[not self.receiver_is_peer]
         sampled = sum(row["bytes"] for row in sender.intervals)
         sent = client.end["sum_sent"]["bytes"]
+        size = TRANSPORT["payload_bytes"]
+        if any(row["bytes"] % size for row in sender.intervals):
+            return trial | dict(status="inconclusive", reason="Sender totals disagree. Partial datagram in interval.")
         if sampled == sent:
             return trial
-        size = TRANSPORT["payload_bytes"]
         gap = sent - sampled
         scheduled = self.rate * 1_000_000 * self.duration / 8
         if (
@@ -209,7 +211,6 @@ class Evidence:
             or gap < 0
             or gap % size
             or gap > size * len(sender.intervals)
-            or any(row["bytes"] % size for row in sender.intervals)
         ):
             return trial | dict(
                 status="inconclusive",
