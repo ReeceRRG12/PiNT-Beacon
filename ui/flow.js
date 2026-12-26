@@ -263,6 +263,10 @@ function flowStage(files,experiments,e,run,mapping) {
     rows.push(r)
   }
   if (existing&&existing.exp!==e) throw Error('This group already belongs to '+existing.exp.name+'. Open that experiment to review it.')
+  // An archive retry can remove a local warning after the group was
+  // attached. Retain the original snapshot and all its warnings.
+  if (mapping && prior && group && existing?.attempt===run && run.flow?.controllerLocal &&
+      flowSame({...prior,warnings:group.warnings},group)) group=null
   if (group&&flowSame(prior,group)) group=null
   const recovery=!!(prior&&group)
   if (recovery && !(flowSame(prior.expected,group.expected)&&prior.server_id===group.server_id&&

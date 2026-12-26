@@ -81,7 +81,10 @@ function fcRoster(s) {
     ${state.active&&state.cancelled?alertBox('Cancellation requested. Wait for the final client results.'):''}
     ${state.final&&!state.missing.length?'<p>Flow received final results from all selected clients. Check the wired server separately.</p>':
       state.started&&!state.active?alertBox('Review partial evidence. A controller stop or timeout cannot confirm remote termination. Check the endpoints locally.'):''}
-    ${state.warnings.map(alertBox).join('')}${rows.join('')}`
+    ${state.warnings.map(text=>alertBox(text.replace('Select it and use Recover last group to try again.',
+      'Review and attach the evidence, then save the workspace.'))).join('')}
+    ${(state.archive||[]).map(id=>`<p>${esc(id)} · ${fcButton('Archive:'+id,'Retry archive save')}</p>`).join('')}
+    ${rows.join('')}`
 }
 function flowControlPanel(e,run) {
   if (!fcAllowed(e)) return ''
@@ -302,6 +305,9 @@ async function flowControlAction(cmd,arg,e,run) {
       case 'flowControlRecover':
         if (!confirm('Request the missing result for '+group+' from '+arg+'? No test will start.')) return
         fcUpdate(s,await request('recover',{group,id:arg}))
+        break
+      case 'flowControlArchive':
+        fcUpdate(s,await request('archive',{group,id:arg}))
         break
       case 'flowControlResults': {
         const clients=ipClients(s.run.config,false)

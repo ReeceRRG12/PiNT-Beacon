@@ -158,4 +158,15 @@ for(const kind of ['html','csv']) {
 const managed=ui.labCopy(e)
 managed.runs[0].flow.group={expected:[],missing:[],server_id:'server',target_mbps:40,baseline_mbps:0,warnings:[]}
 assert.match(ui.labExport(managed,'csv',true),/Target 40 Mbps · Baseline unknown/)
+// Re-saving a local archive can remove its warning, without changing the
+// measured group. Never relax conflict checks on an ordinary file import.
+const local=ui.labCopy(field), own=local.runs[0]
+const prior={schema:'network.group/1',group_id:ui.labId(),source:'live',expected:[],missing:[],warnings:['Save failed']}
+Object.assign(own.flow,{controllerLocal:true,group:prior})
+const archived={...prior,warnings:[]}
+assert.equal(ui.flowStage([archived],[local],local,own,{}),null)
+assert.equal(ui.flowStage([{...archived,warnings:['Retry failed']}],[local],local,own,{}),null)
+assert.equal(prior.warnings[0],'Save failed')
+assert.throws(()=>ui.flowStage([archived],[local],local,own),/Conflicting group/)
+assert.throws(()=>ui.flowStage([{...archived,server_id:'different'}],[local],local,own,{}),/Conflicting group/)
 console.log('Offline Flow mapping, reimport, Training and both redacted reports passed.')

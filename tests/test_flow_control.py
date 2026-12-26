@@ -1,4 +1,4 @@
-"""Authenticated controller boundary tests. No sockets, Flow installation or engine."""
+"""Managed control boundary tests. Local library methods only, no sockets or engine."""
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -204,6 +204,38 @@ class ControllerTests(unittest.TestCase):
             measure.assert_not_called()
             self.assertTrue(desktop.flow_control("cancel", dict(group=GROUP))["cancelled"])
             self.c.cancel.assert_called_once()
+
+    def test_local_archive_retry_never_asks_a_peer_or_requires_reconnection(self):
+        from flow.control import Controller
+        self.call("open", **OPEN)
+        self.c.report = dict(expected=[A, B], missing=[B])
+        self.c.unsaved = {B: "Waiting for a peer"}
+        self.c.clients = [Mock(id=A, info=dict(name="Station", state="Missing"))]
+        self.c.records = {A: {"id": "saved-result", "outcome": "completed"}}
+        self.c.store.save.side_effect = [OSError("Full"), OSError("Full"), None]
+        self.c._note.side_effect = lambda *args: Controller._note(self.c, *args)
+        self.c._save.side_effect = lambda *args: Controller._save(self.c, *args)
+        self.c.recover.side_effect = lambda key: Controller.recover(self.c, key)
+        self.c._save(self.c.clients[0], self.c.records[A])
+        self.c.peers.return_value = []
+        self.assertEqual(self.call("status")["archive"], [A])
+        self.c.job = Mock()
+        self.c.job.is_alive.return_value = True
+        with self.assertRaises(ValueError):
+            self.call("archive", id=A, group=GROUP)
+        self.c.job = None
+        with self.assertRaises(ValueError):
+            self.session.request("archive", dict(id=A, group=GROUP), Path("other.beacon"))
+        for key, group in ((B, GROUP), (A, EXPERIMENT)):
+            with self.assertRaises(ValueError):
+                self.call("archive", id=key, group=group)
+        self.c.recover.assert_not_called()
+        for expected in ([A], []):
+            self.assertEqual(self.call("archive", id=A, group=GROUP)["archive"], expected)
+        self.assertEqual(self.c.store.save.call_count, 3)
+        self.c.clients[0].call.assert_not_called()
+        with self.assertRaises(ValueError):
+            self.call("archive", id=A, group=GROUP)
 
     def test_terminal_partial_group_and_recovery_only_by_current_id(self):
         self.call("open", **OPEN)

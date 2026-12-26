@@ -41,6 +41,10 @@ const session=()=> {
   vm.runInContext('flowSession=session',context)
 }
 async function test() {
+  Object.assign(context,{esc:String,alertBox:String,btn:(action,label)=>label+' '+action})
+  const roster=context.fcRoster({state:{...state,final:true,archive:['one']}})
+  assert.match(roster,/Retry archive save/)
+  assert.match(roster,/flowControlArchive:one/)
   context.desktop=false
   await invoke('Check')
   context.desktop=true

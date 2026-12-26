@@ -108,6 +108,13 @@ class Managed:
         self._control = control
         self._bind = bind
 
+    def _archive_pending(self, report):
+        # Some unsaved IDs are clients that have not returned a result.
+        # Only an already verified record can be retried without a peer.
+        c = self._controller
+        return [key for key in report.get("expected", [])
+                if key in c.records and key in c.unsaved]
+
     def _state(self):
         c = self._controller
         active = self.running
@@ -118,6 +125,7 @@ class Managed:
         return dict(bind=self._bind, port=c.port, state=c.status, peers=peers, active=active,
                     started=self._started, cancelled=self._cancelled, group=getattr(c, "group", ""),
                     missing=report.get("missing", []), final=bool(report),
+                    archive=self._archive_pending(report),
                     warnings=list(getattr(c, "warnings", []))[:32])
 
     def _prepare(self, data):
@@ -201,7 +209,7 @@ class Managed:
                 return self._state()
 
             _require(not self.running, "Wait for Flow to finish or request cancellation.")
-            if action in ("results", "recover"):
+            if action in ("results", "recover", "archive"):
                 _require(c.report and data.get("group") == c.group, "Select the last completed Flow group ID.")
                 if action == "results":
                     # Controller.job has exited. Keep exact run evidence without local captures.
@@ -220,6 +228,10 @@ class Managed:
             if action == "invite":
                 return c.invite()
             key = data.get("id")
+            if action == "archive":
+                _require(key in self._archive_pending(c.report), "No local save pending for this result.")
+                c.recover(key)
+                return self._state()
             peer = next((p for p in c.peers() if p["id"] == key), None)
             _require(peer, "Check the endpoint identity.")
             if action == "approve":
