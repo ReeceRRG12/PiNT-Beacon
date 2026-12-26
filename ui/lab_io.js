@@ -236,12 +236,13 @@ function labExport(e,kind,redact=false) {
   }
   for (const g of e.iperf?.groups||[]) {
     const code=alias('Test',g.code)
+    const original='Setup '+setupNumber(g.config)+' · '+(g.wired?'Wired':describe(g.config.scenario))
     const group={run_id:g.runId?alias('Run',g.runId):code,round:number(g.round),scenario_id:g.wired?'':id('Scenario',g.config.scenario)}
     const stations=g.wired?['wired']:g.config.clients.filter(c=>
       g.config.scenario[c.apId===g.config.aps[0].id?'loadA':'loadB']==='loaded').map(c=>c.id)
     const names=ids=>ids.map(v=>v==='wired'?'Wired':alias('Client',v)).join(', ')||'None'
     const complete=g.entries.filter(x=>x.status==='completed').map(x=>x.clientId)
-    write('Standard iPerf3',[code,g.runId && 'Lab attempt '+group.run_id,'Planned '+names(stations),
+    write('Standard iPerf3',[code,original,g.runId && 'Lab attempt '+group.run_id,'Planned '+names(stations),
       'Completed '+names(complete),'Missing '+names(stations.filter(v=>!complete.includes(v))),
       g.common?.reason && 'No combined window · '+free(g.common.reason)].filter(Boolean).join(' · '),group)
     for (const entry of g.entries) {

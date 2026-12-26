@@ -142,6 +142,23 @@ for (const kind of ['html','csv']) {
   assert.ok(!labExport(live,kind,false).includes('secret-log'))
 }
 
+// A standalone result still refers to its original setup after a plan edit.
+const past=structuredClone(live)
+past.runs=[]
+const group=past.iperf.groups[0]
+delete group.runId
+group.config.aps[0].width=40
+past.aps[0].width=80
+group.config.scenario.name='Private first run'
+for (const kind of ['html','csv']) {
+  const snapshot=labExport(past,kind,false)
+  assert.ok(snapshot.includes('40 MHz') && snapshot.includes('80 MHz'))
+  assert.ok(snapshot.includes('Setup 2 · Private first run'))
+  const hidden=labExport(past,kind,true)
+  assert.ok(hidden.includes('Setup 2 · Scenario '))
+  assert.ok(!hidden.includes('Private first run'))
+}
+
 // One name per run and station throughout a redacted report, even after the plan changes.
 const busy=labNew()
 busy.runs=[0,1,2].map(n=>labExternalRun(busy,busy.schedule[n],run.start,run.end))
