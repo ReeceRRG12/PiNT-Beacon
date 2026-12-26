@@ -69,7 +69,7 @@ The adaptive rate follows the input format. Fractional rates round up for budget
 
 Use **Import AV JSON** to review [Flow AV v1](../ui/av/result.schema.json) or a Beacon AV file. A label entered before importing a plain Flow report stays outside its measurements. A file's origin cannot be independently verified. An imported report never supplies a command or a test approval.
 
-- **Export Flow AV v1** preserves the original shared result, excluding Beacon radio readings and the location label. Live Flow v1 requires endpoint addresses, ports and a timestamp. Clear redaction only when sharing these is appropriate.
+- **Export Flow AV v1** excludes Beacon radio readings and the location label. Simulation exports keep the measurements. With redaction on, Beacon replaces free text and custom scenario names. Clear redaction to preserve the original descriptions. Live Flow v1 requires endpoint addresses, ports and a timestamp. Clear redaction only when sharing these is appropriate.
 - **Export Beacon JSON** saves a separate `beacon.av/1` file with the result, local reserve, location and any route and radio evidence. Redaction is on by default. It removes the location, timestamps and ports, replaces addresses and radio identifiers with consistent aliases, and removes arbitrary free text. Channel, signal, rates and trial measurements remain. Redacted live results use the Beacon format because Flow requires original endpoints.
 
 Export before replacing the result, changing workspace or quitting. The AV tool keeps the latest result in memory. Existing survey, Lab, iPerf3 and Flow network reports keep their formats.

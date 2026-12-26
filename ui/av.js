@@ -256,7 +256,7 @@ const AV = (() => {
         <small>${doc.redacted?'Redacted · ':''}${esc(doc.location||'Location unavailable')}</small></div>
       <h3 class="av-verdict">${verdict} · ${r.target_mbps} Mbps</h3>
       <p>${esc(profiles[s.profile])} · ${direction(r)} · Laptop at ${s.local} · iPerf3 ${r.iperf_direction}</p>
-      <div class="av-stats">${facts([['Working bitrate',mbps(r.recommended_mbps)],['Highest clean 30 s',mbps(r.highest_clean_mbps)],
+      <div class="av-stats">${facts([['Working bitrate',mbps(r.recommended_mbps)],['Confirmed rate (30 s)',mbps(r.highest_clean_mbps)],
         ['Clean 5 s probe',mbps(r.highest_clean_probe_mbps)],['Target headroom',format(r.headroom_percent,'%')]])}</div>
       <p>${esc(r.outcome)} · ${esc(r.reason)} ${r.ceiling_reached_cleanly?'Ceiling clean. The true limit remains unknown.':''}</p>
       <p>${s.mode==='quick'?'Quick check':'Stepped search'} · ${s.ceiling_mbps} Mbps ceiling · ${format(r.load_s,' s')} observed · ${mbps(r.confirmed_payload_mbps)} confirmed payload floor</p>
@@ -269,7 +269,7 @@ const AV = (() => {
       ${item.key?`<div class="av-share">
         ${check('redact','Redact location, addresses, AP identity, times and free text',true)}
         <div class="row">${btn('avBeacon','Export Beacon JSON','export')}${shared?btn('avFlow','Export Flow AV v1','export','',sim?'':'disabled'):''}</div>
-        <small>${shared?(sim?'Flow v1 exports the original simulation.':'Flow v1 requires the original addresses and timestamp. Clear redaction to export it.'):'This plan uses Beacon JSON.'} Beacon JSON includes optional location and path evidence. Export before replacing this result or closing Beacon.</small></div>`:''}
+        <small>${shared?(sim?'Flow v1 keeps the simulated measurements. Redaction removes free text and replaces custom scenario names.':'Flow v1 requires the original addresses and timestamp. Clear redaction to export it.'):'This plan uses Beacon JSON.'} Beacon JSON includes optional location and path evidence. Export before replacing this result or closing Beacon.</small></div>`:''}
       ${trials(doc)}
       <p>Rates in decimal Mbps. Clean requires ≥99% sent and received overall, ≥95% received per full interval, zero loss and ≤1 ms jitter. A final fragment under 50 ms counts with the last full interval for throughput. Its loss and jitter still count separately. Worst interval ranks loss, then jitter, then lowest throughput.</p>
     </div>`,btn('close','Done')+(desktop?btn('avOpen','New test','right','primary'):''),true)
