@@ -52,7 +52,7 @@ For each external receiver select **Edit summaries**. Enter a stable source ID p
 mode,run_id,client_id,start,end,time,metric,unit,source,value
 ```
 
-- The run and client IDs must match the saved run snapshot. A CSV may cover several completed runs in the current experiment. Include `SIMULATED` for simulated rows. An absent mode column means `LIVE`. Simulated and live results cannot be combined.
+- The run and client IDs must match the saved run snapshot. A CSV may cover several completed runs in the current experiment. The desktop app checks the complete survey against the 96 MiB limit before adding any rows. Include `SIMULATED` for simulated rows. An absent mode column means `LIVE`. Simulated and live results cannot be combined.
 - Use either `start` and `end`, or `time` for a point sample. Include seconds, up to three fractional digits and a zone, such as `2026-01-01T12:00:00.000Z`. Times must fall inside the measured window. Beacon normalises them to UTC.
 - Supply a source ID for each row. Duplicate client or AP, source, metric and time combinations are rejected. Blank values remain missing. Use non-negative numbers and percentages from 0 to 100. Limits are 8 MiB and 50,000 samples per import.
 

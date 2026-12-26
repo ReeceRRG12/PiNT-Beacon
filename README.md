@@ -8,6 +8,16 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
 
+### Changes in 0.8.7 (local review)
+
+- Survey saves keep edited pin notes, including a leading blank line, when you use a keyboard shortcut or open a test in Lab. Detailed times include the year and time zone. Search recognises equivalent spellings of accented names.
+- Lab checks that the survey can be saved before importing CSV readings. The timeline keeps late readings in long external runs and handles CSV and manual evidence separately for loaded and idle stations.
+- Flow flags mixed attempt codes and requires real overlap between receiver intervals. Comparisons use recorded scenario names and identify the contributing runs. Standalone iPerf3 reports include their original settings.
+- Managed Flow handles lost Start replies without sending the request again. Failed checkpoints discard provisional readings. You can retry a local history save even after a client disconnects.
+- AV rejects scored imports without enough sender evidence and treats partial datagrams as inconclusive even when totals balance. The result identifies the confirmed rate and explains how redaction changes simulation exports.
+- Attenuation reports explain observed and distance-adjusted stability separately. Closing Beacon keeps transfers cancelled even if another request reaches the bridge late.
+- The checks below cover every page suite. Both Windows version fields are checked against the pinned Beacon version.
+
 ### Changes in 0.8.6
 
 - Beacon now uses PiNT Flow 0.6.7 for LAN tests, managed control and AV. A stalled peer can no longer keep a LAN speed test open past its time limit or after **Stop**.
@@ -80,13 +90,13 @@ Choose **Simulated examples → Concrete wall → View** for a worked 18 dB exam
 
 ### Test a PiNT Flow server
 
-On the other computer, start a [PiNT Flow 0.5 server](https://github.com/ReeceRRG12/PiNT-Flow/releases/tag/v0.5) with **Advertise via mDNS** enabled. In Beacon, open **Lab → Test a PiNT Flow server**. Select your local interface and choose **Find servers**. Pick the matching address to use the advertised port and test mode. For Flow 0.4 or a network without multicast, choose **Enter IP manually**.
+On the other computer, start a [PiNT Flow 0.6.7 server](https://github.com/ReeceRRG12/PiNT-Flow/releases/tag/v0.6.7) with **Advertise via mDNS** enabled. In Beacon, open **Lab → Test a PiNT Flow server**. Select your local interface and choose **Find servers**. Pick the matching address to use the advertised port and test mode. For Flow 0.4 or a network without multicast, choose **Enter IP manually**.
 
 Searching leaves the server’s test slot free. Check the destination on a trusted network, confirm authorisation and choose **Start speed test**. Windows also requires experimental live testing opt-in. The test sends uncapped TCP traffic for ten seconds each way and may slow other traffic. Use **Stop** to end it early or select a **Limited test** server for a short, capped diagnostic. See the [Flow guide](docs/flow.md).
 
 Both the macOS and Windows packages include iPerf3 3.22.2. For a stock test, select **Use iPerf3 instead** and enter the server’s LAN IPv4 address and port, usually 5201. On Windows, tick **Enable experimental Windows live test** before **Review test**. Save the workspace when prompted, check the route and authorise **Start**. To change the defaults, choose **Customise**. On Windows, tick **Enable experimental Windows live test** in the custom settings before review. No executable picker is needed unless you choose an override. Running from source requires a separate client on both platforms.
 
-A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline PiNT Flow Beta 4 records. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional managed control.
+A standard server test needs no pairing. For a simulated four-station comparison, open **Lab → Flow Training**. In a desktop experiment, choose **Flow → Import Flow results** to attach offline `network.run/1` records, including older Beta 4 results. Use a survey pin or **Runs → Test path** for an authorised test. The [Flow field guide](docs/flow.md) covers server setup, external observation and optional managed control.
 
 ## Personal settings
 
@@ -139,7 +149,7 @@ The editable starting points are −67 dBm for signal and secondary coverage and
 
 ## Data, sharing and updates
 
-`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. On macOS, saving keeps an existing file’s group, permissions and access rules, and follows a symbolic link to the original. Beacon does not replace a read-only file. Use **Save as** to keep your changes in another file. A file last saved by v0.7.0 or earlier can be opened only by the account that saved it, until you change its permissions in Finder. Keep a backup before a long survey. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
+`.beacon` is versioned, unencrypted JSON containing the drawings, positions, case notes, radio observations, thresholds and test history. Workspaces are capped at 96 MiB. The application saves via a temporary file in the destination folder. On macOS, saving keeps an existing file’s group, permissions and access rules, and follows a symbolic link to the original. Beacon does not replace a read-only file. Use **Save as** to keep your changes in another file. A file last saved by v0.7.0 or earlier can be opened only by the account that saved it, until you change its permissions in Finder. Keep a backup before a long survey. Edit a survey in one window at a time. A second copy can overwrite newer edits. Opening a document leaves capture and scanning idle. Selecting Survey resumes the live link display. The optional Lab section contains experiments and run evidence. Demo readings remain separate.
 
 - **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
@@ -174,6 +184,18 @@ Before each release, check that the standalone Windows command in [Launch Traini
 python -m pip install -r requirements-build.txt
 python -m unittest discover -s tests -v
 node tests/analysis.cjs
+node tests/av_feedback.cjs
+node tests/map_search.cjs
+node tests/survey_edits.cjs
+node tests/survey_time.cjs
+node tests/lab_import.cjs
+node tests/lab_timeline.cjs
+node tests/spectrum_lab.cjs
+node tests/spectrum_lessons.cjs
+node tests/spectrum_plot.cjs
+node tests/spectrum_reference.cjs
+node --expose-gc tests/spectrum_soak.cjs
+node tests/spectrum_trace.cjs
 node tests/lab_plan.cjs
 node tests/lab_run.cjs
 node tests/lab_compare.cjs

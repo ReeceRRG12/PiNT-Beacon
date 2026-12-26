@@ -2,7 +2,7 @@
 
 Use this test to answer a question at a particular spot. Can this path carry the selected video load with room to spare? Beacon uses synthetic UDP traffic. A wireless result applies only to that wireless path. It cannot qualify a separate wired NVX installation or certify a codec, picture quality, multicast forwarding or switch behaviour.
 
-**Test status.** Beacon 0.8.5 has been checked offline against the [Flow 0.6.7 AV v1 kit](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.6.7/flow/av/v1) with simulated iPerf3 events. Flow’s **AV video path → Live peer** is in beta. Live interoperability, adapter behaviour and actual pacing still need field validation.
+**Test status.** The local Beacon 0.8.7 candidate has been checked offline against the [Flow 0.6.7 AV v1 kit](https://github.com/ReeceRRG12/PiNT-Flow/tree/v0.6.7/flow/av/v1) with simulated iPerf3 events. Flow’s **AV video path → Live peer** is in beta. Live interoperability, adapter behaviour and actual pacing still need field validation.
 
 ## Read an example without sending traffic
 
@@ -41,7 +41,7 @@ A changed route, AP, SSID, band or channel, an ambiguous association or a missin
 - Both ends monitor sender pacing and receiver loss. Two consecutive intervals of at least 1% loss or zero delivery stop the run. Missing feedback or peer activity for two seconds, conflicting endpoints or conflicting verdicts prevent a recommendation. A full sender interval over its elapsed-time allowance by more than 0.5% plus one datagram trips the pacing guard.
 - Beacon compares the peer’s final byte count, packet count and role with the client’s copy. It checks the peer’s receiver summary on upload and its sender summary on download. Missing or conflicting counters make the trial inconclusive.
 - iPerf3 can finish a send while it resets an interval counter. The interval samples can then add up to less than the final sender total. Beacon shows the difference in bytes, including in redacted reports. It allows at most one 1,200-byte datagram per sender interval in aggregate, provided each sample contains whole datagrams and the samples cover at least 99% of scheduled bytes. Larger gaps, partial datagrams and overcounts are inconclusive. No missing bytes are added to the receiver’s measurements.
-- Clean requires at least 99% of the requested rate sent and received overall, at least 95% received in each full interval, zero lost packets and jitter at most 1 ms throughout. Below-target sender performance is inconclusive. Loss up to 0.1% or jitter above 1 through 2 ms is borderline if other checks pass. The worst interval ranks loss, then jitter, then lowest throughput.
+- Clean requires at least 99% of the requested rate sent and received overall, at least 95% received in each full interval, zero lost packets and jitter at most 1 ms throughout. Below-target sender performance is inconclusive. Beacon rejects imported clean, borderline or failed trials if the sender rate is missing or below 99% of the request. Loss up to 0.1% or jitter above 1 through 2 ms is borderline if other checks pass. The worst interval ranks loss, then jitter, then lowest throughput.
 - A closing fragment under 50 ms near the scheduled end is checked with the last full interval for throughput. Its loss and jitter count separately. A download may have up to 5 ms of extra sender time with a corresponding bounded packet count, only with full, lossless receiver coverage and consistent totals. The report discloses unmatched packets and gives no throughput credit for them.
 
 ## Interpret the budget
