@@ -58,10 +58,11 @@ def _trials(result, reserve):
         if status in TERMINAL:
             _check(i == len(result["trials"]) - 1 and result["outcome"] in TERMINAL)
             break
-        _check(observed == duration)
+        _check(observed == duration and trial["sender_mbps"] is not None
+               and trial["sender_mbps"] >= rate * .99)
         if status == "clean":
             fragment = worst["start_s"] >= duration - .05 and worst["end_s"] - worst["start_s"] < .05
-            _check(trial["sender_mbps"] >= rate * .99 and trial["receiver_mbps"] >= rate * .99
+            _check(trial["receiver_mbps"] >= rate * .99
                    and worst["receiver_mbps"] is not None and (fragment or worst["receiver_mbps"] >= rate * .95))
         try:
             expected = steps.send(status)

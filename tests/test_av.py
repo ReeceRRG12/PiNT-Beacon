@@ -176,6 +176,14 @@ class AV(unittest.TestCase):
         self.assertEqual([t["status"] for t in r["trials"][-3:]], ["borderline", "clean", "clean"])
         self.assertEqual((r["highest_clean_probe_mbps"], r["highest_clean_mbps"]), (300, 200))
 
+    def test_borderline_import_needs_sender_evidence(self):
+        raw = json.loads((plan.KIT / "edge-result.json").read_text())
+        trial = next(t for t in raw["trials"] if t["status"] == "borderline")
+        for rate in (None, trial["requested_mbps"] * .98):
+            trial["sender_mbps"] = rate
+            with self.subTest(rate=rate), self.assertRaises(ValueError):
+                report.read(json.dumps(raw))
+
     def test_import_check_and_no_hidden_execution(self):
         raw = (plan.KIT / "edge-result.json").read_text()
         doc = report.read(raw, "Stage left")
