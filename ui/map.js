@@ -22,7 +22,7 @@ function radios() {
   return (scan()?.radios || []).map((r,id)=>({...r,id})).filter(r=>band==='all' || r.band===band)
     .map(r=>({...r,colour:radioColour(r)}))
     .filter(r=>prefs.minRssi==null || (Number.isFinite(r.rssi) && r.rssi>=prefs.minRssi))
-    .filter(r=>[r.ssid,r.bssid,r.channel,r.security,r.phy,r.frequency].join(' ').toLowerCase().includes(search.toLowerCase()))
+    .filter(r=>searchText([r.ssid,r.bssid,r.channel,r.security,r.phy,r.frequency].join(' ')).includes(searchText(search)))
 }
 function mapPage() {
   if (isDemo() && !recent()) return heading('Frequency map',demoNotice,btn('demo','Load demo','map','primary'))

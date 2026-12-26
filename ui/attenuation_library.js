@@ -78,10 +78,10 @@ const AttLibrary=(()=>{
     </article>`
   }
   function list() {
-    const needle=options.query.trim().toLowerCase()
+    const needle=searchText(options.query.trim())
     const all=materials().map((m,i)=>({m,i})).filter(({m})=>
       (!options.category || m.category===options.category) &&
-      [label(m),m.location,m.construction,m.description,m.notes].join(' ').toLowerCase().includes(needle))
+      searchText([label(m),m.location,m.construction,m.description,m.notes].join(' ')).includes(needle))
       .map(item=>({...item,...rows(item.m)}))
       .filter(({values})=>!options.band || values.some(s=>s.band===options.band))
     all.sort(({m:a},{m:b})=>options.sort==='name'?a.name.localeCompare(b.name,'en-GB'):

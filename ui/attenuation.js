@@ -84,7 +84,7 @@ const AttUI=(()=>{
     const known=connected || (snapshot||recent())?.link
     const rows=radios().flatMap((r,i)=>{
       if ((frequency && r.band!==frequency) || (network && (r.ssid||'')!==network.slice(1)) ||
-        ![r.ssid,r.bssid,r.channel,r.vendor].join(' ').toLowerCase().includes(filter.toLowerCase())) return []
+        !searchText([r.ssid,r.bssid,r.channel,r.vendor].join(' ')).includes(searchText(filter))) return []
       const associated=!profile?.simulated && known?.status==='connected' && address(r) && address(r)===address(known) && r.band===known.band
       const canSelect=identifiable(r) && (liveTools() || isDemo() || profile?.simulated)
       const controls=canSelect?btn('attPick:'+i,isDemo()||profile?.simulated?'Simulate':'Use scan','right'):'Identity missing'

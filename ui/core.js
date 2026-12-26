@@ -2,6 +2,8 @@ const $ = selector => document.querySelector(selector)
 const $$ = selector => [...document.querySelectorAll(selector)]
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const fmt = (v,unit='') => v == null || v === '' ? '–' : esc(v)+unit
+// Normalise for search only. Original SSIDs and notes remain distinct.
+const searchText = value => value.normalize('NFC').toLowerCase()
 const dateTime = (v, full=false) => new Date(v).toLocaleString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit',...(full?{day:'numeric',month:'short'}:{})})
 const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
