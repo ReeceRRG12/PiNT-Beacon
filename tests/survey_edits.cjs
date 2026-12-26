@@ -1,0 +1,32 @@
+// Run the real keyboard and history handlers with an in-memory save bridge.
+const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm')
+const handlers=[], writes=[]
+const dlg={open:true,addEventListener(){},close(){this.open=false}}
+const note={value:'edited',dataset:{pin:'7'}}
+const state={mode:'live',measurements:[{id:7,note:'before'}],lab:{experiments:[{id:'lab',runs:[{id:'trial'}]}]}}
+const context=vm.createContext({desktop:true,state,window:{addEventListener(){}},
+  document:{querySelector:s=>s==='#dialog'?dlg:s==='#fieldnote'?note:{href:''},
+    addEventListener:(key,fn)=>{if (key==='keydown') handlers.push(fn)}},
+  bridge:()=>({save:(snapshot,as)=>{writes.push([snapshot.measurements[0].note,as]);return true}}),
+  labActive:null,AttUI:{running:()=>false},flowControlOpen:()=>false,
+  labExperiment:()=>null,labChoose:()=>dlg.close(),draw(){}})
+context.window.pywebview={api:context.bridge()}
+for (const name of ['core','survey','path_test','actions'])
+  vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),context)
+vm.runInContext('doc=state; saved=true; draw=header=()=>{}; toast=x=>{throw Error(x)}',context)
+async function key(mac,as) {
+  for (const handler of handlers) handler({key:'s',metaKey:mac,ctrlKey:!mac,shiftKey:as,preventDefault(){}})
+  await vm.runInContext('saveQueue',context)
+}
+;(async()=>{
+  await key(true,false)
+  note.value='second'
+  await key(false,true)
+  note.value='lab edit'
+  await context.pathAction('pathFlowView','lab.trial')
+  await vm.runInContext('saveQueue',context)
+  note.value='stale'
+  await key(false,false)
+  assert.deepEqual(writes,[['edited',false],['second',true],['lab edit',false],['lab edit',false]])
+  console.log('Pin notes survive keyboard Save, Save As and Open in Lab. Closed drafts stay closed.')
+})().catch(e=>{console.error(e);process.exitCode=1})

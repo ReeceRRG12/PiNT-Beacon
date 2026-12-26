@@ -145,6 +145,14 @@ async function capture(point) {
   } catch(e) {toast(e.message)}
   finally {clearInterval(tick);endBusy();draw()}
 }
+function keepFieldNote(autoSave=true) {
+  const field=dlg.open && $('#fieldnote')
+  const pin=field && measure(field.dataset.pin)
+  if (pin && pin.note!==field.value) {
+    pin.note=field.value
+    changed(autoSave)
+  }
+}
 function pinDetails(m) {
   const stats=assess(m,doc.limits)
   const samples=m.samples, last=samples.at(-1)
@@ -154,7 +162,7 @@ function pinDetails(m) {
     facts([['Avg RSSI',fmt(stats.rssi,' dBm')],['Avg SNR',fmt(stats.snr,' dB')],['Avg Tx PHY',fmt(mean(samples,'tx_rate'),' Mbps')],
       ['AP changes',stats.changes],['MCS mode',mode(samples,'mcs')],['MCS readings',samples.filter(s=>s.mcs!=null).length+' / '+samples.length],
       ['Streams',mode(samples,'nss')],['Width',fmt(last.width,' MHz')]])+
-    `<label>Field notes<textarea id="fieldnote">${esc(m.note)}</textarea></label>
+    `<label>Field notes<textarea id="fieldnote" data-pin="${m.id}">${esc(m.note)}</textarea></label>
     <h3>Test path at this pin</h3>
     ${desktop&&!prefs.training&&!isDemo()?`<div class="lab"><div class="row">
       ${btn('speed:'+m.id,'Quick · OpenSpeedTest','scan')}

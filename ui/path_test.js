@@ -156,20 +156,21 @@ async function pathAction(cmd,arg) {
   switch (cmd) {
     case 'pathSaveProfile': case 'pathForgetProfile': return pathSaveProfile(cmd==='pathForgetProfile')
     case 'pathPin': {
-      if ($('#fieldnote').value!==pin.note) {pin.note=$('#fieldnote').value;changed()}
+      keepFieldNote()
       const p=pin.iperf?.at(-1)?.profile || {port:5201,preset:'tcp',direction:'download',streams:1,warmup:2,duration:10,size:1200,rate:10}
       return modal('Standard iPerf3 · #'+pin.id+' · '+pin.room,
         '<div class="lab">'+ipControls(p,true,false,pin)+'</div>',btn('pin:'+pin.id,'Back'),true)
     }
     case 'pathReview': case 'pathSelect': return ipReview(null,cmd==='pathSelect',pin)
     case 'pathFlowPin':
-      if ($('#fieldnote').value!==pin.note) {pin.note=$('#fieldnote').value;changed()}
+      keepFieldNote()
       return modal('Flow · #'+pin.id,`<p>Create a fresh Lab pilot with one loaded station on AP A. Verify the planned AP before testing. Use Flow control when available or import results from Flow.</p>
         <label>Planned band${select('path-band',[['5','5 GHz'],['2.4','2.4 GHz']],pin.samples.at(-1).band,'Planned band')}</label>
         <p>WLAN-001 covers 2.4 and 5 GHz. Use standard iPerf3 for a 6 GHz survey.</p>`,
         btn('pin:'+pin.id,'Back')+btn('pathPrepare:'+pin.id,'Prepare Lab attempt','lab','primary'))
     case 'pathPrepare': return pathPinFlow(pin)
     case 'pathFlowView': {
+      keepFieldNote()
       const [experimentId,runId]=arg.split('.')
       const experiment=doc.lab.experiments.find(item=>item.id===experimentId)
       page='lab'

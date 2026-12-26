@@ -334,12 +334,12 @@ async function perform(action, event) {
     case 'refresh': await refresh();break
     case 'pin': if(event.shiftKey) prepareSample(m);else pinDetails(m);break
     case 'repeat':
-      if ($('#fieldnote').value!==m.note) {m.note=$('#fieldnote').value;changed()}
+      keepFieldNote()
       prepareSample(m);break
     case 'note': m.note=$('#fieldnote').value;changed();dlg.close();break
     case 'speed': {
       if (isDemo()) return modal('Live survey required','<p>Speed tests send real traffic to a server. Start a live survey and capture a measurement to attach the results.</p>',btn('live','New live survey','plus','primary'))
-      if ($('#fieldnote').value!==m.note) {m.note=$('#fieldnote').value;changed()}
+      keepFieldNote()
       speedPrompt(m);break
     }
     case 'test': if (desktop && !isDemo()) return speedReview(m); break
@@ -407,7 +407,10 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
     if (AttUI.running()) return toast('Finish or cancel the capture before saving.')
     if (page==='spectrum') return RF.action('save').catch(failure)
-    if (!flowControlOpen() || !e.shiftKey) save(e.shiftKey)
+    if (!flowControlOpen() || !e.shiftKey) {
+      keepFieldNote(false)
+      save(e.shiftKey)
+    }
   }
   if (e.key==='Enter' && dlg.open && e.target.nodeName==='INPUT'&&!working && !$('#ip-authorise') && !$('#quick-authorise') && !$('#av-authorise')) dlg.querySelector('footer .primary')?.click()
 })

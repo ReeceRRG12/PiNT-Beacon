@@ -138,11 +138,11 @@ async function checking(title,message,work) {
     } else endBusy()
   }
 }
-function changed() {
+function changed(autoSave=true) {
   revision++
   dirty=true
   header()
-  if (saved) return save()
+  if (saved && autoSave) return save()
 }
 function save(as=false) {
   const rev=revision, current=generation
