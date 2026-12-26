@@ -415,8 +415,14 @@ def exercise(window, backend, failures):
                   $('#rf-plot').dispatchEvent(new PointerEvent(type,{clientX:x,clientY,bubbles:true}))
                   return $('#rf-cursor').textContent
                 }
+                // A slow first repaint may have dropped early rows from the bounded history.
+                // Check those rows too, then sample below the tone to keep five numeric checks.
+                const oldest=RF.player.analyser.history[0].t
+                const readings=[0,1,2,3,4].map(up=>move('pointermove',y-up))
+                const expired=readings.filter(text=>text.includes('No longer shown')).length
+                for (let down=1;down<=expired;down++) readings.push(move('pointermove',y+down))
                 window.live={mean:$('#rf-mean').textContent,average:RF.player.analyser.average[158],newest:RF.player.analyser.newest.t,
-                  readings:[0,1,2,3,4].map(up=>move('pointermove',y-up)),now:move('pointerleave',y),steady:steady(16)}
+                  oldest,readings,now:move('pointerleave',y),steady:steady(16)}
                 draw(...args)
               }})()''' % loud)
             start(backend.enumerations)
@@ -437,12 +443,22 @@ def exercise(window, backend, failures):
             # On a busy machine, the loud snapshot can leave the average before the page first draws it.
             expected = average(-117.5) if live['newest'] - 1612 * 12406 / 2e7 < .5 else -117.5
             assert live['mean'] == 'Average · 807 snapshots over 0.5 s' and abs(live['average'] - expected) < 1e-9, live
+            measured = 0
             for i, text in enumerate(live['readings']):
+                gone = re.fullmatch(r'([\d.]+) to ([\d.]+) s · [\d.]+ MHz · No longer shown · bin 15[78]', text)
+                if gone:
+                    # The cursor rounds seconds to three decimal places. The tone and
+                    # replacement rows must always have real readings.
+                    assert 0 < i < 5 and float(gone[1]) < float(gone[2]) <= live['oldest'] + .0005, live
+                    continue
+                measured += 1
                 reading = re.fullmatch(r'([\d.]+) to ([\d.]+) s · ([\d.]+ MHz) · highest (-[\d.]+) dB relative of (\d+) snapshots · bin (\d+)', text)
                 # A pixel can hold two bins on a sharp screen. Away from the loud snapshot they are equal, and the first is named.
                 assert reading and (reading.group(3, 4, 6) == ('2439.34375 MHz', '-22.5', '158') if i == 0
                                     else reading[4] in ('-22.5', '-117.5') and reading[6] in ('157', '158')), live
+                assert float(reading[1]) >= live['oldest'] - .0005, live
                 assert abs((float(reading[2]) - float(reading[1])) * 1612 - int(reading[5])) < 5, live
+            assert measured == 5, live
             click('rf:recent')
             check("RF.player.source.meta?.origin==='physical' && !SpectrumFiles.locked", 30)
             whole(1612 * 12406 / 2e7, 158, -117.5)

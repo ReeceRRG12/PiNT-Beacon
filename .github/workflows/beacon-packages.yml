@@ -17,6 +17,8 @@ jobs:
     name: Test and package on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows
     strategy:
       fail-fast: false
       matrix:
@@ -62,9 +64,13 @@ jobs:
           fi
       - name: Verify packages and run the offline demo checks
         timeout-minutes: 10
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows
         run: python .github/verify_packages.py
+      - name: Verify the offline desktop walkthroughs
+        timeout-minutes: 10
+        run: python .github/verify_packages.py --walkthroughs
+      - name: Check Spectrum fixtures and standalone previews
+        timeout-minutes: 10
+        run: python .github/verify_packages.py --spectrum-and-previews
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Beacon-${{ matrix.runner }}-${{ github.sha }}

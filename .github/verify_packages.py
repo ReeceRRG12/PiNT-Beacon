@@ -109,11 +109,18 @@ def main():
                 check_mac(Path(mount))
             finally:
                 run("/usr/bin/hdiutil", "detach", mount)
-    for script in sorted((ROOT / "tests").glob("*_smoke.py")):
-        run(sys.executable, script, timeout=180)
-    for script in ("flow_smoke.py", "attenuation_smoke.py"):
-        run(sys.executable, ROOT / "tests" / script, "--preview")
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--walkthroughs"]:
+        for script in sorted((ROOT / "tests").glob("*_smoke.py")):
+            if script.name != "spectrum_smoke.py":
+                run(sys.executable, script, timeout=180)
+    elif sys.argv[1:] == ["--spectrum-and-previews"]:
+        run(sys.executable, ROOT / "tests/spectrum_smoke.py", timeout=180)
+        for script in ("flow_smoke.py", "attenuation_smoke.py"):
+            run(sys.executable, ROOT / "tests" / script, "--preview")
+    elif len(sys.argv) == 1:
+        main()
+    else:
+        raise SystemExit("Unknown verification stage")
