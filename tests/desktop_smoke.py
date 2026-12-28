@@ -14,10 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
 from beacon import workspace
 
+MONTEREY = "--monterey" in sys.argv
+
 
 class Fixture(app.Desktop):
     def preferences(self):
-        return {"platform": sys.platform, "updates": False}
+        return {"platform": sys.platform, "updates": False, "pdfImportLimit": workspace.pdf_import_limit()}
 
     def connection(self, sampling=False):
         return {"time": "2026-11-01T12:00:00Z", "ssid": "Test <lab>", "status": "connected",
@@ -56,7 +58,13 @@ def exercise(window, folder, failures):
         until("document.querySelectorAll('#beacons tbody tr').length === 9")
         assert js("getComputedStyle(document.querySelector('header')).display === 'flex'")
         # Ready for a screen reader before the first message, but not in sight or in the way.
-        assert js("[$('#toast').matches(':popover-open'),...['opacity','pointerEvents'].map(k=>getComputedStyle($('#toast'))[k])]") == [True, "0", "none"]
+        assert js("['opacity','pointerEvents'].map(k=>getComputedStyle($('#toast'))[k])") == ["0", "none"]
+        if MONTEREY:
+            assert js("!$('#toast').showPopover && prefs.pdfImportLimit.includes('macOS 13')")
+            js("toast('Ready')")
+            until("getComputedStyle($('#toast')).opacity==='1' && $('#toast').innerText==='Ready'")
+        elif js("!!$('#toast').showPopover"):
+            assert js("$('#toast').matches(':popover-open')")
         assert js("getComputedStyle(document.querySelector('#chart')).display === 'flex'")
         click("band:2.4")
         until("document.querySelectorAll('#beacons tbody tr').length === 6")
@@ -71,6 +79,8 @@ def exercise(window, folder, failures):
         click("review:case")
         click("export:html")
         until("!document.querySelector('dialog').open")
+        if MONTEREY:
+            until("$('#toast.show')?.innerText==='Report saved.' && getComputedStyle($('#toast')).visibility==='visible'")
         assert 'DEMO DATA' in (folder / "fixture.html").read_text(encoding="utf-8")
         click("project")
         click("save")
@@ -97,6 +107,10 @@ def exercise(window, folder, failures):
         click("new")
         until("doc.mode==='live' && link.ssid==='Test <lab>'")
         click("import")
+        if workspace.pdf_import_limit():
+            until("!$('#pdfpage') && dlg.innerText.includes('PNG or JPEG in Preview')")
+        else:
+            until("!!$('#pdfpage')")
         click("choose")
         until("!!document.querySelector('#drawing img')")
         js("duration=5; prepareSample({plan_id:planId, x:.4, y:.2})")
@@ -130,7 +144,11 @@ def exercise(window, folder, failures):
         js("dlg.style.maxHeight=''")
         assert js("[$('#target').value, $('dialog .failure').innerText.includes('private address'), dlg.open]") == ["http://203.0.113.9", True, True]
         js("window.pywebview.api.speed_review=review; toast('Visible')")
-        assert js("$('#toast').matches(':popover-open') && getComputedStyle($('#toast')).display!=='none'")
+        if js("!!$('#toast').showPopover"):
+            assert js("$('#toast').matches(':popover-open') && getComputedStyle($('#toast')).display!=='none'")
+        else:
+            until("dlg.querySelector('.dialog-toast')?.innerText==='Visible' && "
+                  "getComputedStyle($('.dialog-toast')).opacity==='1' && $('.dialog-toast').offsetWidth>0")
         field("#target", "http://example.test")
         click("test:1")
         until("!!$('#quick-authorise') && !working")
@@ -247,12 +265,23 @@ if __name__ == "__main__":
         folder = Path(root)
         Image.new("RGB", (100, 50), "white").save(folder / "fixture.png")
         def picker(title, extensions, name=None):
+            if title == "Floor plan":
+                assert ("pdf" in extensions) == (not workspace.pdf_import_limit())
             return folder / ("fixture." + extensions[0])
         failures = []
         # WebView2 sends no scroll or dialog close events to a hidden window, so on Windows show it off screen.
         place = dict(x=-4000, y=0, focus=False) if sys.platform == "win32" else dict(hidden=True)
-        with patch.object(app, "pick", picker), patch.object(app, "collector", side_effect=AssertionError):
-            window = webview.create_window("PiNT fixture", html=app.render(), js_api=Fixture(),
+        with patch.object(app, "pick", picker), patch.object(app, "collector", side_effect=AssertionError), \
+                patch.object(workspace, "platform", wraps=workspace.platform) as platform:
+            html = app.render()
+            if MONTEREY:
+                platform.mac_ver.return_value = ("12.3",)
+                # A hidden WKWebView may suspend the fade. Check the final styles directly.
+                html = html.replace("</style>", "#toast,.dialog-toast{transition:none}</style>", 1)
+                # Simulate the missing API before the first line of Beacon's script runs.
+                html = html.replace('<div id="toast" role="status" popover="manual">', '<div id="toast" role="status">')
+                html = html.replace("'use strict';", "'use strict'; delete HTMLElement.prototype.showPopover;", 1)
+            window = webview.create_window("PiNT fixture", html=html, js_api=Fixture(),
                                            width=980, height=700, **place)
             webview.start(exercise, (window, folder, failures))
         if failures:

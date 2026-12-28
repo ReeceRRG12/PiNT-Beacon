@@ -89,6 +89,8 @@ for (const changes of [{notes:'Door shut. '+one.flow.code.toLowerCase()+', repea
   assert.ok(ui.flowMismatch(p).includes('#1') && ui.flowMismatch(p).includes(one.flow.code))
 }
 assert.equal(stage2({notes:one.flow.code+' then '+two.flow.code}).ambiguous,true)
+assert.equal(stage2({notes:one.flow.code+','+two.flow.code}).ambiguous,true)
+assert.equal(stage2({notes:'x'+one.flow.code+' '+one.flow.code+'9'}).targets.size,0)
 for (const other of ['B-00000000',elsewhere.runs[0].flow.code,elsewhere.runs[0].id]) {
   const p=stage2({notes:one.flow.code+' then '+other})
   assert.equal(p.ambiguous,true)

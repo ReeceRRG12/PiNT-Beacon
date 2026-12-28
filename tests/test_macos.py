@@ -61,6 +61,16 @@ class MacCollector(unittest.TestCase):
                 patch.object(subprocess, "run", side_effect=fast_helper):
             self.assertEqual(macos.scan(), [])
 
+    def test_location_settings_by_macos_version(self):
+        for version, path in (("12.3", "System Preferences > Security & Privacy > Privacy"),
+                              ("13.0", "System Settings > Privacy & Security"),
+                              ("27.3", "System Settings > Privacy & Security")):
+            with self.subTest(version=version), patch.object(macos.platform, "mac_ver", return_value=(version,)), \
+                    patch.object(macos, "_read", return_value={"permission": "denied"}):
+                self.assertIn(path + " > Location Services", macos.request_permission()["message"])
+                with self.assertRaisesRegex(RuntimeError, path):
+                    macos.scan()
+
     def test_unavailable_is_distinct_from_disconnected(self):
         with patch.object(macos, "_read", side_effect=[RuntimeError("No adapter"),
                                                       {"status": "disconnected"}]):

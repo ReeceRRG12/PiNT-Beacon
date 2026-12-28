@@ -15,8 +15,6 @@ from .ie import frequency, parse_ies, planned_center
 
 _APP = "PiNT Beacon Radio.app"
 _ROOT = Path(__file__).resolve().parents[1]
-_SETTINGS = ("Allow PiNT Beacon Radio in System Settings > Privacy & Security > "
-             "Location Services to identify Wi-Fi networks.")
 _BUILD_LOCK = threading.Lock()
 _READ_LOCK = threading.Lock()
 
@@ -90,17 +88,23 @@ def _read(command: str, timeout: int) -> dict:
     return result
 
 
+def _location_settings():
+    path = ("System Preferences > Security & Privacy > Privacy" if platform.mac_ver()[0].startswith("12.")
+            else "System Settings > Privacy & Security")
+    return f"Allow PiNT Beacon Radio in {path} > Location Services to identify Wi-Fi networks."
+
+
 def request_permission() -> dict:
     result = _read("permission", 70)
     result["message"] = ("Wi-Fi identification allowed." if result["permission"] == "authorised"
-                         else _SETTINGS)
+                         else _location_settings())
     return result
 
 
 def _permission_hint(state):
     if state == "not determined":
         return "Request Wi-Fi access in Beacon to let Location Services reveal network identities."
-    return _SETTINGS
+    return _location_settings()
 
 
 def _radio(row: dict) -> dict:

@@ -1,12 +1,19 @@
-# PiNT Beacon 0.8.7
+# PiNT Beacon 0.8.8 (in development)
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.8.7 · Survey saves and measurement evidence](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.7)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.zip)
+**[Published release v0.8.7 · Survey saves and measurement evidence](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.7)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.zip)
 
 [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.8.8
+
+- The Apple Silicon build targets **macOS Monterey 12.3** with the same Python runtime. The bundled iPerf3 client now targets 12.3 too. The public 0.8.7 DMG still requires macOS 26.
+- On Monterey, import PNG and JPEG floor plans. Direct PDF import needs macOS 13 or later. To use a PDF on Monterey, export the page as an image in Preview first. Plans already saved in surveys still open.
+- Older WebKit versions can start the app, show status messages over open dialogues and match Flow attempt codes. Location Services guidance now uses Monterey’s System Preferences path.
+- Packaging checks the minimum macOS version of every native binary. The [Mac compatibility notes](docs/macos.md) explain how the same two packages are checked on an older runner and which tests need a real Mac.
 
 ### Changes in 0.8.7
 
@@ -54,7 +61,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 | Platform | Requirements | Getting started |
 | --- | --- | --- |
-| macOS | Apple Silicon, macOS 26.0 or later | Open the DMG, drag **PiNT Beacon** into **Applications** and eject the disk image. Launch the app from Applications. |
+| macOS | Apple Silicon, macOS 12.3 or later for the 0.8.8 candidate (13+ for PDF import). The 0.8.7 download requires 26+. | Open the DMG, drag **PiNT Beacon** into **Applications** and eject the disk image. Launch the app from Applications. |
 | Windows | Windows 11 x64 with Microsoft Edge WebView2 | Run the standalone EXE. If you prefer the ZIP, extract the whole folder and open `PiNT Beacon.exe` inside it. |
 
 The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
@@ -124,7 +131,7 @@ Use the gear in the top right to switch between **Midnight**, **Daylight** and *
 ### Survey
 
 - See the current association, RSSI, noise, SNR, channel and width, PHY, security, Tx/Rx rates, MCS, streams and interface details where available. The capture records a timestamped trace and counts observed BSSID transitions. A change alone cannot measure roam duration or establish why a call dropped.
-- Import several PDF pages or PNG/JPEG drawings. Each plan is stored as an image up to 4096 pixels on its longest side. Drawings stay as PNG. A large photo or scan is stored as JPEG, and Beacon 0.8.0 and earlier cannot open a survey that contains one. Use Fit, zoom, scroll or right-drag. Select a pin or table row to inspect samples, edit a note or run a speed test. Shift-click a pin to repeat at the same coordinates. **Remove plan** takes a drawing out of the survey. Its measurements stay but lose their place on the plan.
+- Import PNG/JPEG drawings or PDF pages (PDF import requires macOS 13+ on Mac). Each plan is stored as an image up to 4096 pixels on its longest side. Drawings stay as PNG. A large photo or scan is stored as JPEG, and Beacon 0.8.0 and earlier cannot open a survey that contains one. Use Fit, zoom, scroll or right-drag. Select a pin or table row to inspect samples, edit a note or run a speed test. Shift-click a pin to repeat at the same coordinates. **Remove plan** takes a drawing out of the survey. Its measurements stay but lose their place on the plan.
 - A user-started test sends payload to an authorised [OpenSpeedTest server](https://github.com/openspeedtest/Speed-Test#server-requirements). Use a wired LAN endpoint such as `http://192.168.1.20:3000`. Beacon’s own single-stream HTTP client measures payload throughput, median HTTP latency and successive latency variation. It applies no overhead correction. Expect different numbers from a multi-stream browser test. Each direction is limited to 128 MiB of measured payload or roughly five seconds, with additional time possible for socket operations. If the upload fails, Beacon keeps the latency and download results and shows the reason. Cancellation takes effect between operations. Closing Beacon also cancels the test.
 - The system route may use Ethernet or a VPN. The history records Wi-Fi context before and after every completed test. It flags a change, or says when Beacon could not check for one. Throughput stays separate from negotiated link rate and live interface traffic.
 
@@ -163,7 +170,7 @@ Use one editor at a time on shared or synchronised folders. The local save lock 
 
 ## Run from source
 
-Use CPython 3.14.11 on both platforms. Choose x64 on Windows 11. On macOS, install the Xcode Command Line Tools. Source builds use the OS web view and native radio APIs. A physical Wi-Fi adapter is required for live telemetry. VMs frequently expose only Ethernet.
+Use CPython 3.14.11 on both platforms. Choose x64 on Windows 11. For a full Mac build, use Apple Silicon on macOS 13 or later with the Xcode Command Line Tools. The pinned PDFium wheel needs 13 even though the packaged app can skip it on Monterey. Source builds use the OS web view and native radio APIs. A physical Wi-Fi adapter is required for live telemetry. VMs frequently expose only Ethernet.
 
 **macOS**
 
@@ -227,7 +234,7 @@ python package.py
 python app.py --preview dist/Preview.html
 ```
 
-The desktop checks use simulated readings. The live map check waits for a real 15-second timer and writes preferences to a temporary directory.
+The desktop checks use simulated readings. On a Mac, run `python tests/desktop_smoke.py --monterey` to exercise the fallback for older WebKit and the image-only floor plan picker. The live map check waits for a real 15-second timer and writes preferences to a temporary directory.
 
 On macOS, `python package.py` verifies and compiles the [included iPerf3 source](vendor/README.md) and produces an app, ZIP and DMG. Run `python package.py --dmg-only` to package the existing app into a fresh disk image. On Windows, `python package.py --onefile` verifies the bundled x64 client and its runtime and produces both the ZIP and standalone EXE. Output goes into `dist/` with checksums. Distribute the licence and third-party notices alongside the standalone EXE.
 

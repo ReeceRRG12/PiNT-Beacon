@@ -1,6 +1,7 @@
 """Package assembly with temporary fixtures and mocked macOS tools only."""
 import plistlib
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -45,7 +46,8 @@ class PackagingTests(unittest.TestCase):
 
     def test_current_release_metadata(self):
         version = package.VERSION
-        self.assertEqual(version, "0.8.7")
+        self.assertEqual(version, "0.8.8")
+        self.assertEqual(package.MAC_MINIMUM, "12.3")
         self.assertEqual(package.mac_versions(version),
                          {"CFBundleShortVersionString": version, "CFBundleVersion": version})
         notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.txt"
@@ -116,7 +118,8 @@ class PackagingTests(unittest.TestCase):
         app = self.output / "PiNT Beacon.app"
         (app / "Contents").mkdir(parents=True)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleIdentifier": package.IDENTIFIER, **package.mac_versions("0.4.0")}))
+            "CFBundleIdentifier": package.IDENTIFIER, "LSMinimumSystemVersion": package.MAC_MINIMUM,
+            **package.mac_versions("0.4.0")}))
         with patch.object(package, "VERSION", "0.4.0-beta.1"), self.assertRaisesRegex(RuntimeError, "match"):
             package.mac_image(app, self.output / "beta.dmg")
 
@@ -129,11 +132,45 @@ class PackagingTests(unittest.TestCase):
         run.assert_not_called()
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS package layout")
+    def test_mac_minima_cover_extensionless_files_and_only_exempt_lazy_pdfium(self):
+        # Real, minimal Mach-O headers. No code is compiled or run.
+        def binary(name, major, minor=0, cpu=0x100000C, link_pdf=False):
+            path = self.output / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            commands = struct.pack("<6I", 0x32, 24, 1, major << 16 | minor << 8, 0, 0)
+            if link_pdf:
+                commands += struct.pack("<6I24s", 0xC, 48, 24, 0, 0, 0, b"@rpath/libpdfium.dylib")
+            path.write_bytes(struct.pack("<8I", 0xFEEDFACF, cpu, 0, 2, 1 + link_pdf,
+                                         len(commands), 0, 0) + commands)
+
+        binary("MacOS/PiNT Beacon", 11)
+        binary("Frameworks/Python.framework/Versions/3.14/Python", 11)
+        binary("Helpers/PiNT Beacon Radio.app/Contents/MacOS/BeaconRadio", 12)
+        binary("Helpers/iperf3", 12, 3)
+        binary(package.PDF_LIBRARY, 13)
+        binary("Frameworks/plugin", 12, 3)
+        with patch("builtins.print"):
+            minima = package.check_mac_minima(self.output)
+        self.assertEqual(len(minima), 6)
+        self.assertEqual(minima["Frameworks/plugin"], "12.3")
+        self.assertEqual(minima[package.PDF_LIBRARY], "13.0")
+        for kwargs, reason in [({"minor": 4}, "above"), ({"cpu": 0x1000007}, "arm64"),
+                               ({"link_pdf": True}, "links directly")]:
+            binary("Frameworks/plugin", 12, **kwargs)
+            with self.assertRaisesRegex(RuntimeError, reason):
+                package.check_mac_minima(self.output)
+        binary("Frameworks/plugin", 11)
+        binary(package.PDF_LIBRARY, 13, 1)
+        with self.assertRaisesRegex(RuntimeError, "above"):
+            package.check_mac_minima(self.output)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS package layout")
     def test_image_only_uses_a_clean_copy_and_keeps_prior_outputs(self):
         app = self.output / "PiNT Beacon.app"
         (app / "Contents").mkdir(parents=True)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
-            "CFBundleIdentifier": package.IDENTIFIER, **package.mac_versions(package.VERSION)}))
+            "CFBundleIdentifier": package.IDENTIFIER, "LSMinimumSystemVersion": "12.3",
+            **package.mac_versions(package.VERSION)}))
         (app / ".DS_Store").write_bytes(b"original metadata")
         calls = []
 
@@ -152,9 +189,11 @@ class PackagingTests(unittest.TestCase):
                 args[-1].write_bytes(b"fixture image")
 
         with patch.object(sys, "argv", ["package.py", "--dmg-only"]), \
+                patch.object(package, "check_mac_minima") as minima, \
                 patch.object(package.subprocess, "run", side_effect=tool), \
                 patch.object(package, "freeze") as freeze, patch("builtins.print"):
             package.main()
+            minima.assert_called_once_with(app / "Contents")
             freeze.assert_not_called()
         self.assertEqual(calls.count(("/usr/bin/codesign", "--verify")), 2)
         self.assertEqual(calls[-1], ("/usr/bin/hdiutil", "verify"))

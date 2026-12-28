@@ -4,7 +4,7 @@
 
 The unmodified [ESnet iPerf3 3.22.2 source archive](https://downloads.es.net/pub/iperf/iperf-3.22.2.tar.gz) is stored here so Mac packaging can run offline. Its SHA-256 is `b9c1cc6c7e16152e0fff7921bd3a88d9d242c4670edf4df6ef815e89d9b260a4`.
 
-`package.py` verifies the archive before extraction. It uses the Xcode Command Line Tools to compile the client for macOS 26.0 with static libiperf and without OpenSSL. The standard Flow server path uses ordinary iPerf3. Authenticated Flow control is separate.
+`package.py` verifies the archive before extraction. It uses the Xcode Command Line Tools to compile the client for Apple Silicon on macOS 12.3 with static libiperf and without OpenSSL. The standard Flow server path uses ordinary iPerf3. Authenticated Flow control is separate.
 
 The build signs `Contents/Helpers/iperf3`, records its digest in the app's signed property list and copies the full upstream licence to `Contents/Resources/iPerf3-LICENSE.txt`. There is no installation step or runtime download.
 

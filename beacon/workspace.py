@@ -7,6 +7,7 @@ import io
 import json
 import math
 import os
+import platform
 import re
 import secrets
 import stat
@@ -22,6 +23,17 @@ from . import attenuation, iperf_tool, lab
 
 MAX_SIZE = 96 * 1024 * 1024
 _IMAGES = ("data:image/png;base64,iVBOR", "data:image/jpeg;base64,/9j/")
+PDF_MACOS_MAJOR = 13
+
+
+def pdf_import_limit():
+    """The bundled PDFium is loaded only for new PDF imports on supported systems."""
+    if sys.platform == "darwin":
+        major = platform.mac_ver()[0].split(".")[0]
+        if not major.isdecimal() or int(major) < PDF_MACOS_MAJOR:
+            return (f"PDF import needs macOS {PDF_MACOS_MAJOR} or later. "
+                    "Export the page as PNG or JPEG in Preview, then choose that image.")
+    return ""
 
 
 def validate(doc):
@@ -300,6 +312,8 @@ def drawing(path, page):
     if path.stat().st_size > 128 * 1024 * 1024:
         raise ValueError("Drawing file exceeds 128 MiB.")
     if path.suffix.lower() == ".pdf":
+        if message := pdf_import_limit():
+            raise ValueError(message)
         import pypdfium2 as pdf
         with closing(pdf.PdfDocument(path)) as document:
             if type(page) is not int or not 1 <= page <= len(document):

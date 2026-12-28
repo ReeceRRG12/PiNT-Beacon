@@ -26,6 +26,10 @@ DIST = ROOT / "dist"
 NAME = "PiNT Beacon"
 IDENTIFIER = "com.pinetworktools.beacon"
 MAC = sys.platform == "darwin"
+# Monterey 12.3 ships WebKit 15.4, including native modal dialogues.
+MAC_MINIMUM = "12.3"
+PDF_LIBRARY = "Frameworks/pypdfium2_raw/libpdfium.dylib"
+RADIO_APP = "Helpers/PiNT Beacon Radio.app"
 IPERF_SOURCE = "iperf-3.22.2"
 IPERF_SHA256 = "b9c1cc6c7e16152e0fff7921bd3a88d9d242c4670edf4df6ef815e89d9b260a4"
 WINDOWS_ENGINE_SHA256 = "cdaf34edcadd6d3fa8122091b757d7e3422262f915f910ce91f170456ba046bb"
@@ -152,8 +156,8 @@ def mac_iperf(contents):
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
             source.extractall(folder, filter="data")
         root = Path(folder) / IPERF_SOURCE
-        env = {**os.environ, "CC": "/usr/bin/clang", "MACOSX_DEPLOYMENT_TARGET": "26.0",
-               "CFLAGS": "-O2 -mmacosx-version-min=26.0"}
+        env = {**os.environ, "CC": "/usr/bin/clang", "MACOSX_DEPLOYMENT_TARGET": MAC_MINIMUM,
+               "CFLAGS": f"-O2 -mmacosx-version-min={MAC_MINIMUM} -Werror=unguarded-availability"}
         subprocess.run(["./configure", "--without-openssl", "--disable-shared"],
                        cwd=root, env=env, check=True)
         subprocess.run(["/usr/bin/make", "-C", "src", "-j4", "iperf3"], cwd=root, env=env, check=True)
@@ -170,8 +174,57 @@ def mac_iperf(contents):
     return target
 
 
+def check_mac_minima(contents):
+    """Inspect the actual arm64 load commands, including extensionless binaries."""
+    from macholib import mach_o
+    from macholib.MachO import MachO
+    from beacon.workspace import PDF_MACOS_MAJOR
+
+    required = {f"MacOS/{NAME}", f"{RADIO_APP}/Contents/MacOS/BeaconRadio", "Helpers/iperf3",
+                "Frameworks/Python.framework/Versions/3.14/Python", PDF_LIBRARY}
+    target = (*map(int, MAC_MINIMUM.split(".")), 0)
+    # PyInstaller targets a single architecture. Never take the lowest of several slices.
+    magic = {mach_o.MH_MAGIC, mach_o.MH_MAGIC_64, mach_o.MH_CIGAM, mach_o.MH_CIGAM_64,
+             mach_o.FAT_MAGIC, mach_o.FAT_MAGIC_64, mach_o.FAT_CIGAM, mach_o.FAT_CIGAM_64}
+    minima = {}
+    for path in sorted(contents.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        name = path.relative_to(contents).as_posix()
+        with path.open("rb") as stream:
+            if int.from_bytes(stream.read(4), "big") not in magic:
+                if path.suffix in {".so", ".dylib"} or name in required:
+                    raise RuntimeError(f"Expected a Mach-O binary at {name}")
+                continue
+        headers = MachO(str(path)).headers
+        if len(headers) != 1 or mach_o.CPU_TYPE_NAMES.get(headers[0].header.cputype) != "ARM64":
+            raise RuntimeError(f"Expected a thin arm64 binary at {name}")
+        header = headers[0]
+        versions = []
+        for cmd, info, _ in header.commands:
+            if cmd.cmd == mach_o.LC_VERSION_MIN_MACOSX:
+                versions.append(info.version)
+            elif cmd.cmd == mach_o.LC_BUILD_VERSION and info.platform == mach_o.PLATFORM_MACOS:
+                versions.append(info.minos)
+        if len(versions) != 1 or not versions[0]:
+            raise RuntimeError(f"Missing or ambiguous macOS minimum at {name}")
+        raw = versions[0]
+        minimum = (raw >> 16, (raw >> 8) & 255, raw & 255)
+        # The only permitted exception is loaded by workspace.drawing after its OS check.
+        if any(Path(lib).name == "libpdfium.dylib" for _, _, lib in header.walkRelocatables()):
+            raise RuntimeError(f"{name} links directly to optional PDFium")
+        limit = (PDF_MACOS_MAJOR, 0, 0) if name == PDF_LIBRARY else target
+        if minimum > limit:
+            raise RuntimeError(f"{name} requires macOS {minimum}, above {limit}")
+        minima[name] = ".".join(map(str, minimum if minimum[2] else minimum[:2]))
+    missing = required - minima.keys()
+    if missing:
+        raise RuntimeError(f"Missing Mac binaries: {sorted(missing)}")
+    print(f"Checked {len(minima)} arm64 binaries for macOS {MAC_MINIMUM} (PDF import from {PDF_MACOS_MAJOR}).")
+    return minima
+
+
 def mac_bundle(staging, archive):
-    from PyInstaller.utils.osx import macosx_version_min
     from beacon.flow_discovery import SERVICE_TYPE
     from beacon.macos import prepare
 
@@ -181,18 +234,12 @@ def mac_bundle(staging, archive):
     helper = prepare()
     shutil.copytree(helper, contents / "Helpers" / helper.name)
     client = mac_iperf(contents)
-    if macosx_version_min(str(client)) > (26, 0, 0):
-        raise RuntimeError("Bundled iPerf3 must run on macOS 26.0.")
-    binaries = [p for p in contents.rglob("*") if not p.is_symlink() and p.is_file()
-                and (p.suffix in {".dylib", ".so"} or p.name in {NAME, "Python", "BeaconRadio", "iperf3"})]
-    minimum = max(macosx_version_min(str(path)) for path in binaries)
-    target = ".".join(map(str, minimum if minimum[2] else minimum[:2]))
-    print(f"Minimum macOS version from bundled binaries: {target}")
+    check_mac_minima(contents)
     info = contents / "Info.plist"
     settings = plistlib.loads(info.read_bytes())
     settings.update(**mac_versions(VERSION),
                     BeaconIperfSHA256=sha256(client),
-                    LSMinimumSystemVersion=target, NSHighResolutionCapable=True,
+                    LSMinimumSystemVersion=MAC_MINIMUM, NSHighResolutionCapable=True,
                     NSBonjourServices=[SERVICE_TYPE.removesuffix(".local.")],
                     NSLocalNetworkUsageDescription="Find PiNT Flow servers on your local network "
                                                    "and run tests against the server you choose.")
@@ -226,7 +273,8 @@ def add_documents(archive, *, windows):
 def mac_image(app, image):
     """Create a compressed, read-only image from a copy of a signed app."""
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    expected = {"CFBundleIdentifier": IDENTIFIER, **mac_versions(VERSION)}
+    expected = {"CFBundleIdentifier": IDENTIFIER, "LSMinimumSystemVersion": MAC_MINIMUM,
+                **mac_versions(VERSION)}
     if any(info.get(key) != value for key, value in expected.items()):
         raise RuntimeError("The application does not match this PiNT Beacon release.")
     verify = ["/usr/bin/codesign", "--verify", "--deep", "--strict"]
@@ -329,6 +377,7 @@ def main():
         staging = Path(folder)
         image = staging / f"{stem}.dmg"
         if args.dmg_only:
+            check_mac_minima(DIST / f"{NAME}.app" / "Contents")
             mac_image(DIST / f"{NAME}.app", image)
             publish_outputs([image])
             return

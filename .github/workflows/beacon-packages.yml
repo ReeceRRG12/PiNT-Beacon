@@ -29,16 +29,20 @@ jobs:
     steps:
       - name: Keep tracked bytes identical on both platforms
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14.11'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Install the pinned runtime and build dependencies
+      - &dependencies
+        name: Install the pinned runtime and build dependencies
         run: |
           python -m venv .venv
           if [[ "$RUNNER_OS" == "Windows" ]]; then
@@ -51,9 +55,12 @@ jobs:
           # Installing by package name keeps the build directory out of bundled metadata.
           python -m pip install --no-index --no-deps --force-reinstall --find-links vendor pint-flow==0.6.7
           python -m pip check
-      - name: Check Python, Flow and offline test suites
+      - &suites
+        name: Check Python, Flow and offline test suites
         timeout-minutes: 10
-        run: python .github/offline.py
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then sw_vers && uname -m; fi
+          python .github/offline.py
       - name: Build both formats
         timeout-minutes: 10
         run: |
@@ -62,13 +69,16 @@ jobs:
           else
             python package.py
           fi
-      - name: Verify packages and run the offline demo checks
+      - &packages
+        name: Verify packages and run the offline demo checks
         timeout-minutes: 10
         run: python .github/verify_packages.py
-      - name: Verify the offline desktop walkthroughs
+      - &desktop
+        name: Verify the offline desktop walkthroughs
         timeout-minutes: 10
         run: python .github/verify_packages.py --walkthroughs
-      - name: Check Spectrum fixtures and standalone previews
+      - &spectrum
+        name: Check Spectrum fixtures and standalone previews
         timeout-minutes: 10
         run: python .github/verify_packages.py --spectrum-and-previews
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -83,3 +93,26 @@ jobs:
             dist/PiNT-Beacon-*.exe
             dist/SHA256SUMS.txt
             dist/Preview.html
+
+  older-mac:
+    name: Run the macOS 26 packages on macOS 15
+    needs: verify
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *python
+      - *node
+      - *dependencies
+      - *suites
+      # Exercise the very same signed app on the older OS, without rebuilding it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Beacon-macos-26-${{ github.sha }}
+          path: dist
+      - *packages
+      - *desktop
+      - *spectrum

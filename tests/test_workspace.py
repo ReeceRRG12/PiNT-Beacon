@@ -88,6 +88,34 @@ class Documents(unittest.TestCase):
                 self.doc["spectrum"] = index
                 workspace.serialise(self.doc)
 
+    def test_monterey_imports_images_and_reopens_plans_without_loading_pdfium(self):
+        file = self.folder / "plan.PDF"
+        file.write_bytes(b"should not be rendered")
+        desktop = app.Desktop(smoke=True)
+        with patch.object(workspace, "sys", platform="darwin"), \
+                patch.object(workspace.platform, "mac_ver", return_value=("12.3",)), \
+                patch.dict(sys.modules, {"pypdfium2": None}), patch.object(app, "pick", return_value=file) as pick:
+            self.assertIn("PNG or JPEG", desktop.preferences()["pdfImportLimit"])
+            with self.assertRaisesRegex(ValueError, "macOS 13"):
+                desktop.import_plan(1)
+            pick.assert_called_once_with("Floor plan", ["png", "jpg", "jpeg"])
+            for extension in ("png", "jpeg"):
+                pick.return_value = file.with_suffix("." + extension)
+                Image.new("RGB", (80, 40)).save(pick.return_value)
+                plan = desktop.import_plan(1)
+                self.doc["plans"] = [dict(plan, id="A", page=2)]
+                survey = self.folder / "with-plan.beacon"
+                survey.write_bytes(workspace.serialise(self.doc))
+                self.assertEqual(workspace.read(survey)["plans"], self.doc["plans"])
+        for version in ("13.0", "26.0", "27.3"):
+            with patch.object(workspace, "sys", platform="darwin"), \
+                    patch.object(workspace.platform, "mac_ver", return_value=(version,)), \
+                    patch.object(app, "pick", return_value=None) as pick:
+                self.assertFalse(workspace.pdf_import_limit())
+                desktop.import_plan(1)
+                self.assertIn("pdf", pick.call_args.args[1])
+
+    @unittest.skipIf(workspace.pdf_import_limit(), "PDFium requires macOS 13 or later")
     def test_pdf_page(self):
         file = self.folder / "plan.pdf"
         Image.new("RGB", (110, 70), "white").save(

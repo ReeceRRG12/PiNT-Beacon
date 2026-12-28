@@ -103,13 +103,27 @@ function modal(title, content, buttons='',wide=false) {
 }
 function toast(text) {
   const box=$('#toast')
-  // The top layer is the only place a dialog doesn't cover. Last shown is on top.
-  if (box.matches(':popover-open')) box.hidePopover()
-  box.showPopover()
+  let copy
+  if (box.showPopover) {
+    // Reopen above any modal that was shown more recently.
+    if (box.matches(':popover-open')) box.hidePopover()
+    box.showPopover()
+  } else {
+    // Before WebKit 17, a modal covers even fixed elements outside it.
+    $('.dialog-toast')?.remove()
+    if (dlg.open) {
+      copy=document.createElement('div')
+      copy.className='dialog-toast show'
+      copy.setAttribute('role','status')
+      dlg.append(copy)
+      copy.textContent=text
+    }
+  }
+  // A busy dialogue can close immediately after reporting its result.
   box.textContent = text
   box.classList.add('show')
   clearTimeout(nextToast)
-  nextToast = setTimeout(()=>box.classList.remove('show'),4900)
+  nextToast = setTimeout(()=>{box.classList.remove('show');copy?.remove()},4900)
 }
 function alertBox(message) {
   return `<div class="notice">${icon('info')}<span>${esc(message)}</span></div>`

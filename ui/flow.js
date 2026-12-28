@@ -214,7 +214,9 @@ function flowNamed(files,experiments,e) {
   const read=key=>{
     const text=files.filter(r=>!r.redacted).map(r=>String(r[key]||'')).join(' ').toUpperCase()
     // Read a code with something added to it too, such as B-1234ABCD_repeat.
-    const codes=[...new Set(text.match(/(?<![A-Z0-9])B-[0-9A-F]{8}(?![A-Z0-9])/g))]
+    // Capture the code after its boundary. Older WebKit cannot parse lookbehind.
+    const found=text.matchAll(/(?:^|[^A-Z0-9])(B-[0-9A-F]{8})(?![A-Z0-9])/g)
+    const codes=[...new Set(Array.from(found,m=>m[1]))]
     return {codes,words:new Set([...codes,...text.split(/[^A-Z0-9_-]+/)])}
   }
   const matches=(exp,{words})=>exp.runs.filter(run=>run.flow &&

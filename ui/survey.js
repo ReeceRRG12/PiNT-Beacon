@@ -13,7 +13,7 @@ function surveyPage() {
         ${doc.measurements.filter(m=>m.plan_id===planId).map(m=>btn('pin:'+m.id,m.id,'','pin '+(assess(m,doc.limits).weak.length?'warn':''),
           `style="left:${m.x*100}%;top:${m.y*100}%" title="${esc(m.room)} · Shift-click to repeat"`)).join('')}
       </div></div><div class="legend">Click to sample · Select a pin to inspect · Shift-click to repeat · Right-drag to pan</div>`:
-        empty('Add a PDF page, PNG or JPEG to place numbered pins. You can also capture by room alone.')}
+        empty(`Add a ${prefs.pdfImportLimit?'PNG or JPEG':'PDF page, PNG or JPEG'} to place numbered pins. You can also capture by room alone.`)}
     </section>
     <section class="panel list"><div class="split listhead"><h2>Measurements <span>${doc.measurements.length}</span></h2>
     <div class="row">${btn('export:csv','CSV','export')}${btn('export:xlsx','Excel','export')}</div></div>
@@ -242,7 +242,7 @@ function removePlan() {
   draw()
 }
 async function importPlan() {
-  const pageNo=Number($('#pdfpage').value)
+  const pageNo=Number($('#pdfpage')?.value ?? 1)
   const name=$('#planname').value.trim()
   busy('Importing plan','Rendering the drawing locally…',false)
   try {

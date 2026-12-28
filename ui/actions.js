@@ -350,7 +350,12 @@ async function perform(action, event) {
       speedPrompt(m);break
     }
     case 'test': if (desktop && !isDemo()) return speedReview(m); break
-    case 'import': modal('Import floor plan',`<label>Floor name<input id="planname" placeholder="Use filename" maxlength="100"></label><label>PDF page<input type="number" id="pdfpage" min="1" value="1"></label><p>Choose a PDF, PNG or JPEG. A rendered copy of this page stays with the survey.</p>`,btn('choose','Choose file','folder','primary'));break
+    case 'import':
+      modal('Import floor plan',`<label>Floor name<input id="planname" placeholder="Use filename" maxlength="100"></label>
+        ${prefs.pdfImportLimit?alertBox(prefs.pdfImportLimit):
+          '<label>PDF page<input type="number" id="pdfpage" min="1" value="1"></label><p>Choose a PDF, PNG or JPEG. A rendered copy of this page stays with the survey.</p>'}`,
+        btn('choose','Choose file','folder','primary'))
+      break
     case 'choose': return importPlan()
     case 'minus': case 'plus': case 'fit': zoom=cmd==='fit'?1:Math.min(5,Math.max(.5,zoom+(cmd==='plus' ? .25 : -.25)));$('.viewport').fit();break
     case 'dropPlan': if (plan()) removePlanDialog();break
@@ -430,7 +435,7 @@ dlg.addEventListener('close',()=>{if (heldDialog() && !dlg.open) dlg.showModal()
 window.addEventListener('resize',()=>{if ($('#chart')) plot(radios());$('.viewport')?.fit()})
 async function start() {
   // A screen reader can miss a message in a box that only just appeared, so show it empty and invisible.
-  $('#toast').showPopover()
+  $('#toast').showPopover?.()
   prefs={...defaults,...(desktop?await api().preferences():{})}
   document.documentElement.dataset.theme=prefs.theme
   if (desktop && prefs.training) {

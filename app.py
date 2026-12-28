@@ -115,6 +115,7 @@ class Desktop:
         return {**({} if self._smoke else preferences.load()),
                 "updates": not self._smoke and updates.preference().exists(), "lab": self._lab,
                 "training": self._training, "platform": sys.platform, "liveMap": self._live_map,
+                "pdfImportLimit": workspace.pdf_import_limit(),
                 "flowOffline": self._smoke or self._training or flow_native.offline(),
                 "iperfBundled": iperf.tool.has_bundle(),
                 "iperfPicker": bool(self._iperf_folder)}
@@ -596,7 +597,10 @@ class Desktop:
 
     def import_plan(self, page):
         with self._files:
-            path = pick("Floor plan", ["png", "jpg", "jpeg", "pdf"])
+            formats = ["png", "jpg", "jpeg"]
+            if not workspace.pdf_import_limit():
+                formats.append("pdf")
+            path = pick("Floor plan", formats)
             if path:
                 return workspace.drawing(path, page)
 
@@ -724,6 +728,11 @@ def main():
         if getattr(sys, "frozen", False) and any(Path(sys._MEIPASS).glob("pint_flow-*.dist-info")):
             flow_control._library()
             from zeroconf.asyncio import AsyncServiceBrowser, AsyncZeroconf
+        if sys.platform == "darwin":
+            if "pypdfium2_raw" in sys.modules:
+                raise RuntimeError("PDFium must not load during startup.")
+            if not workspace.pdf_import_limit():
+                import pypdfium2  # Check the optional library in the frozen app.
     backend = Desktop(args.smoke, not args.demo, args.lab, args.training, args.iperf_folder)
     window = webview.create_window("PiNT Beacon", html=render(), js_api=backend, width=1370,
                                    height=920, min_size=(940, 675), text_select=True,
@@ -742,7 +751,7 @@ def main():
                     result.append(window.evaluate_js(
                         "getComputedStyle(document.querySelector('header')).display === 'flex' && "
                         "getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() !== '' && "
-                        "document.querySelectorAll('tbody tr').length > 0"))
+                        "isDemo() && document.querySelectorAll('tbody tr').length > 0"))
                     break
         finally:
             window.destroy()

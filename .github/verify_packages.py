@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -43,6 +44,8 @@ def demo(exe):
 
 
 def check_mac(folder):
+    from beacon import macos
+
     app = folder / "PiNT Beacon.app"
     contents = app / "Contents"
     runtime = contents / "Frameworks"
@@ -52,14 +55,26 @@ def check_mac(folder):
     assert info["CFBundleIdentifier"] == package.IDENTIFIER
     for key, value in package.mac_versions(package.VERSION).items():
         assert info[key] == value
-    assert info["LSMinimumSystemVersion"] == "26.0"
+    assert info["LSMinimumSystemVersion"] == package.MAC_MINIMUM == "12.3"
+    radio = contents / package.RADIO_APP
+    helper = plistlib.loads((radio / "Contents/Info.plist").read_bytes())
+    assert helper["LSMinimumSystemVersion"] == "12.0"
+    assert helper["NSLocationUsageDescription"] and helper["NSLocationWhenInUseUsageDescription"]
+    assert info["NSLocalNetworkUsageDescription"] and "_pint-flow._tcp" in info["NSBonjourServices"]
     assert info["BeaconIperfSHA256"] == package.sha256(contents / "Helpers/iperf3")
     python = runtime / "Python.framework/Versions/3.14/Resources/Info.plist"
     assert plistlib.loads(python.read_bytes())["CFBundleVersion"] == "3.14.11"
     exe = contents / "MacOS/PiNT Beacon"
-    for binary in (exe, contents / "Helpers/iperf3", contents / "Helpers/PiNT Beacon Radio.app/Contents/MacOS/BeaconRadio"):
-        run("/usr/bin/lipo", binary, "-verify_arch", "arm64")
+    minima = package.check_mac_minima(contents)
+    for name, minimum in minima.items():
+        print(f"arm64 macOS {minimum}  {name}")
+    # These commands exit before any interface access, consent request or traffic.
+    with patch.object(macos, "prepare", return_value=radio):
+        assert macos._read("version", 20) == {"version": "0.1"}
+    version = subprocess.check_output([contents / "Helpers/iperf3", "--version"], text=True, timeout=15)
+    assert version.split()[:2] == ["iperf", package.IPERF_SOURCE.removeprefix("iperf-")]
     demo(exe)
+    return minima
 
 
 def check_windows(folder):
@@ -97,7 +112,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         if package.MAC:
             run("/usr/bin/ditto", "-x", "-k", archive, tmp)
-            check_mac(Path(tmp))
+            zip_minima = check_mac(Path(tmp))
         else:
             with zipfile.ZipFile(archive) as bundle:
                 bundle.extractall(tmp)
@@ -106,7 +121,7 @@ def main():
         with tempfile.TemporaryDirectory() as mount:
             run("/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, DIST / (STEM + ".dmg"))
             try:
-                check_mac(Path(mount))
+                assert check_mac(Path(mount)) == zip_minima
             finally:
                 run("/usr/bin/hdiutil", "detach", mount)
 
@@ -116,6 +131,8 @@ if __name__ == "__main__":
         for script in sorted((ROOT / "tests").glob("*_smoke.py")):
             if script.name != "spectrum_smoke.py":
                 run(sys.executable, script, timeout=180)
+        if package.MAC:
+            run(sys.executable, ROOT / "tests/desktop_smoke.py", "--monterey", timeout=180)
     elif sys.argv[1:] == ["--spectrum-and-previews"]:
         run(sys.executable, ROOT / "tests/spectrum_smoke.py", timeout=180)
         for script in ("flow_smoke.py", "attenuation_smoke.py"):
