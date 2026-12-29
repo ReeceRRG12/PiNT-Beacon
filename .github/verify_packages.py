@@ -43,7 +43,7 @@ def demo(exe):
     run(exe, "--smoke")
 
 
-def check_mac(folder):
+def check_mac(folder, *, launch=True):
     from beacon import macos
 
     app = folder / "PiNT Beacon.app"
@@ -68,6 +68,8 @@ def check_mac(folder):
     minima = package.check_mac_minima(contents)
     for name, minimum in minima.items():
         print(f"arm64 macOS {minimum}  {name}")
+    if not launch:
+        return minima
     # These commands exit before any interface access, consent request or traffic.
     with patch.object(macos, "prepare", return_value=radio):
         assert macos._read("version", 20) == {"version": "0.1"}
@@ -118,12 +120,20 @@ def main():
                 bundle.extractall(tmp)
             check_windows(Path(tmp))
     if package.MAC:
-        with tempfile.TemporaryDirectory() as mount:
+        # Launch Services can fail to start the nested helper on a read-only
+        # volume. Verify the mounted payload too, then test the documented
+        # installation path in a private directory after ejecting the image.
+        with tempfile.TemporaryDirectory() as mount, tempfile.TemporaryDirectory() as tmp:
+            installed = Path(tmp) / "Applications"
+            installed.mkdir()
             run("/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, DIST / (STEM + ".dmg"))
             try:
-                assert check_mac(Path(mount)) == zip_minima
+                assert check_mac(Path(mount), launch=False) == zip_minima
+                for name in ["PiNT Beacon.app", *(p.name for p in package.release_documents())]:
+                    run("/usr/bin/ditto", Path(mount) / name, installed / name)
             finally:
                 run("/usr/bin/hdiutil", "detach", mount)
+            assert check_mac(installed) == zip_minima
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ a file is a different number.
 The build checks the architecture and minimum of every Mach-O file by content,
 including files without an extension. Only `Frameworks/pypdfium2_raw/libpdfium.dylib`
 may exceed 12.3, and no other binary may link to it. The verifier prints each
-path and minimum from the extracted ZIP and mounted DMG and compares both lists.
+path and minimum from the extracted ZIP, mounted DMG and copied app and compares all three lists.
 On Monterey the import dialogue explains how to export a page in Preview. The
 picker offers PNG and JPEG and the backend rejects a PDF before importing PDFium.
 Previously rendered pages are stored as images, so reopening a survey has no
@@ -91,6 +91,9 @@ dependencies with CPython 3.14.11 and Node 24, and runs these stages with
 1. `python .github/offline.py` checks Python, OpenSSL and the Flow wheel, then runs the Python and page suites.
 2. Download the Mac artifact for this commit and run `python .github/verify_packages.py`.
    Check both hashes, signatures, metadata, notices, UI files and all native minima.
+   Copy the app and notices from the read-only DMG to a temporary Applications folder
+   and eject the image before launch. Launch Services has intermittently failed to
+   start the radio helper directly from the mounted image during automated checks.
    Ask the radio helper for its version through Launch Services and iPerf3 for its
    version only. Compare each preview with source and open each packaged app with
    the built-in demo. Check the chart and table.

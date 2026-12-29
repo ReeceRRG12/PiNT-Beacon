@@ -14,6 +14,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 - Survey connections, pins and walk readings can show details from a matching earlier scan. The scan comparison and attenuation radio picker also show AP details. No extra scan, association or network lookup is required.
 - Reopen existing surveys to decode their saved scan data. CSV and Excel beacon rows add separate identity and source columns. The printable handover continues to omit these identifiers.
 - The offline example includes named and unnamed radios. Try searching for **Loft-01** or **Summit S6**. Real adapter and AP checks are still pending.
+- Mac package checks verify the mounted DMG and launch a copy after ejection. The radio helper can fail to start directly from the disk image. Open Beacon from Applications.
 
 ### Changes in 0.8.9
 
@@ -214,6 +215,7 @@ python -m unittest discover -s tests -v
 node tests/analysis.cjs
 node tests/av_feedback.cjs
 node tests/map_search.cjs
+node tests/identity.cjs
 node tests/survey_edits.cjs
 node tests/stale_save.cjs
 node tests/survey_time.cjs
