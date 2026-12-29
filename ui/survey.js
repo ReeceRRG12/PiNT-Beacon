@@ -84,6 +84,7 @@ function connectionModal() {
 }
 function prepareSample(point={}) {
   if (working || walkSession) return
+  if (requestingPermission) return toast('Wait for the Wi-Fi access request to finish.')
   if (prefs.training && !isDemo()) return toast(trainingNotice)
   if (isDemo() && !recent()?.link) return toast(demoNotice)
   const m = point.id?point:null
@@ -104,7 +105,7 @@ async function readLink(sampling=false) {
   return {...base,rssi,snr:Number.isFinite(base.noise)?rssi-base.noise:null,time:clock()}
 }
 async function refresh() {
-  if (working || polling || refreshing || walkMode) return
+  if (working || polling || refreshing || walkMode || requestingPermission) return
   const current=generation
   polling=true
   try {

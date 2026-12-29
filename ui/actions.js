@@ -14,11 +14,42 @@ function liveTools() {
   return desktop && !prefs.training && !isDemo()
 }
 const trainingNotice='Training is offline. Load demo for simulated readings or open Beacon normally for live tools.'
+let requestingPermission=false
 function permissionDialog() {
+  if (requestingPermission) return toast('A Wi-Fi access request is still pending.')
   modal('Wi-Fi permissions',`<p>${prefs.platform==='darwin'?
     'Allow PiNT Beacon Radio in Location Services so macOS can return the SSID, BSSID and nearby beacons. Beacon does not request coordinates.':
     'Enable Location services and desktop app access in Windows Settings to read network identifiers.'}</p>
     <p id="permissionStatus">${esc(link.message)}</p>`,btn('settingsOS','System settings')+(prefs.platform==='darwin'?btn('request','Request access','wifi','primary'):''))
+}
+async function requestWifiAccess() {
+  const status=$('#permissionStatus'),owner=generation,origin=page
+  if (requestingPermission || !dlg.open || !status) return
+  // Each modal replaces the status node. A dismissed prompt must never take
+  // over a later dialogue, even if it is another request in the same survey.
+  const active=()=>dlg.open && $('#permissionStatus')===status && generation===owner &&
+    page===origin && liveTools() && !working && !walkSession
+  const button=dlg.querySelector('[data-action="request"]')
+  if (!button) return
+  requestingPermission=true
+  button.disabled=true
+  let access
+  try {
+    access=await api().permission()
+  } catch (e) {
+    if (active()) throw e
+    return
+  } finally {
+    requestingPermission=false
+    button.disabled=false
+  }
+  if (!active()) return
+  status.textContent=access.message
+  if (access.permission==='authorised' && page==='map' && error) {
+    dlg.close()
+    if (!doc.scans.length) setIntervalSeconds(15)
+    await scanNow()
+  } else await refresh()
 }
 const defaults={theme:'midnight',band:'auto',minRssi:null,duration:10}
 let preferenceQueue=Promise.resolve()
@@ -81,7 +112,7 @@ async function download() {
 let refreshing=false
 let timedScans=[]
 function mayRefresh() {
-  return !walkSession && !labActive && interval>0 && !working && !dlg.open && page==='map' &&
+  return !requestingPermission && !walkSession && !labActive && interval>0 && !working && !dlg.open && page==='map' &&
     (!doc.scans.length || scanIndex===doc.scans.length-1)
 }
 function setIntervalSeconds(seconds) {
@@ -150,6 +181,7 @@ function redrawAfterScan() {
   $('#beacons').scrollLeft=left
 }
 async function scanNow(auto=false, requestAccess=false) {
+  if (requestingPermission) return toast('Wait for the Wi-Fi access request to finish.')
   if (walkSession || polling) {
     if (!auto) toast('Wait for the current radio reading or walk to finish.')
     return
@@ -328,16 +360,7 @@ async function perform(action, event) {
     case 'theme': updatePreferences({theme:arg});break
     case 'reset-settings': updatePreferences(defaults);settingsDialog();break
     case 'permission': permissionDialog();break
-    case 'request': {
-      const access=await api().permission()
-      if ($('#permissionStatus')) $('#permissionStatus').textContent=access.message
-      if (access.permission==='authorised' && page==='map' && error && !isDemo()) {
-        dlg.close()
-        if (!doc.scans.length) setIntervalSeconds(15)
-        await scanNow()
-      } else await refresh()
-      break
-    }
+    case 'request': return requestWifiAccess()
     case 'settingsOS': await api().settings();break
     case 'updates': {
       busy('Checking releases','Looking for a compatible stable version…',false)

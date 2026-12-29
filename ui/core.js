@@ -13,6 +13,17 @@ function bssidKey(text) {
   if (/^[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}$/.test(key)) return key.match(/[0-9a-f]{2}/g).join(':')
   return key.replaceAll('-',':')
 }
+// A locally administered unicast address is still usable for comparison.
+// Keep this rule in step with _observed_ap in beacon/reports.py.
+function radioBssid(r) {
+  const raw=r?.bssid
+  if (typeof raw!=='string' || (raw.includes(':') && raw.includes('-'))) return ''
+  const key=bssidKey(raw)
+  return /^[\da-f][02468ace](?::[\da-f]{2}){5}$/.test(key) && key!=='00:00:00:00:00:00'?key:''
+}
+function observedAP(r) {
+  return r?.status==='connected' && !r.link_warning && r.freshness!=='cached'?radioBssid(r):''
+}
 const api = () => window.pywebview.api
 const icons = {
  video:"M3 5h12v14H3zM15 10l6-4v12l-6-4",

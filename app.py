@@ -98,6 +98,7 @@ class Desktop:
         self._av_review = self._av_active = self._av_last = None
         self._speed_start = threading.Lock()
         self._speeding = self._scanning = False
+        self._requesting_permission = False
         self._smoke = smoke
         self._path = self._revision = None
         # The page's number for the survey that belongs to _path.
@@ -165,9 +166,25 @@ class Desktop:
     def cancel(self):
         self._cancel.set()
 
+    def _radio_collector(self):
+        # A worker may have been queued behind another read when the window closed.
+        # Check inside _radio, without making shutdown wait for a consent prompt.
+        if self._closing:
+            raise ValueError("PiNT Beacon is closing.")
+        return collector()
+
     def permission(self):
         self._require_live()
-        return collector().request_permission()
+        with self._files:
+            if self._test_busy():
+                raise ValueError("Wait for the current Wi-Fi request or test to finish.")
+            self._requesting_permission = True
+        try:
+            with self._radio:
+                return self._radio_collector().request_permission()
+        finally:
+            with self._files:
+                self._requesting_permission = False
 
     def settings(self):
         self._require_live()
@@ -179,15 +196,16 @@ class Desktop:
     def connection(self, sampling=False):
         self._require_live()
         with self._radio:
+            source = self._radio_collector()
             if sys.platform == "darwin":
-                radio = collector().connection(profile=sampling)
+                radio = source.connection(profile=sampling)
             else:
-                radio = collector().connection()
+                radio = source.connection()
             return {**radio, "time": throughput.now()}
 
     def _test_busy(self):
         # Check and reserve under _files. Release it before any scan or transfer.
-        return bool(self._scanning or self._speeding or self._active or self._native_cancel
+        return bool(self._scanning or self._requesting_permission or self._speeding or self._active or self._native_cancel
                     or self._av_active or self._flow.running)
 
     def scan(self):
@@ -198,7 +216,7 @@ class Desktop:
             self._scanning = True
         try:
             with self._radio:
-                return {"radios": collector().scan(), "time": throughput.now()}
+                return {"radios": self._radio_collector().scan(), "time": throughput.now()}
         finally:
             with self._files:
                 self._scanning = False
@@ -744,6 +762,8 @@ def main():
             flow_control._library()
             from zeroconf.asyncio import AsyncServiceBrowser, AsyncZeroconf
         if sys.platform == "darwin":
+            if getattr(sys, "frozen", False):
+                collector().check_helper()
             if "pypdfium2_raw" in sys.modules:
                 raise RuntimeError("PDFium must not load during startup.")
             if not workspace.pdf_import_limit():

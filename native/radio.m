@@ -22,8 +22,6 @@
 static NSString *permission(BOOL request) {
     // A new helper can see NotDetermined until Core Location has delivered
     // the app's existing authorisation on the main run loop.
-    [NSApplication sharedApplication];
-    [NSApp finishLaunching];
     if (![CLLocationManager locationServicesEnabled]) return @"disabled";
     RadioAuthorisation *observer = [RadioAuthorisation new];
     CLLocationManager *manager = [CLLocationManager new];
@@ -259,6 +257,10 @@ static NSDictionary *run(NSString *command) {
 
 int main(int argc, const char **argv) {
     @autoreleasepool {
+        // Complete the same AppKit launch even for the short version check.
+        // Only run() decides whether to touch Core Location or CoreWLAN.
+        [NSApplication sharedApplication];
+        [NSApp finishLaunching];
         NSDictionary *result = run(argc > 1 ? @(argv[1]) : @"");
         NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
         if (!data) return 1;

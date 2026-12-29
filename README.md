@@ -1,12 +1,21 @@
-# PiNT Beacon 0.9.0
+# PiNT Beacon 0.9.1
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Record your laptop’s connection as you walk a floor plan, take stationary samples, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.9.0 · Access point details](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.0)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.0/PiNT-Beacon-0.9.0-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.0/PiNT-Beacon-0.9.0-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.0/PiNT-Beacon-0.9.0-Windows-AMD64.zip)
+**[Release v0.9.1 · Mac radio and survey fixes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.1)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.1/PiNT-Beacon-0.9.1-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.1/PiNT-Beacon-0.9.1-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.1/PiNT-Beacon-0.9.1-Windows-AMD64.zip)
 
 [Walk a floor plan](docs/walking-survey.md) · [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.9.1
+
+- **PiNT Beacon Radio** now finishes Mac app startup before answering the quick version check. Beacon gives a late reply up to half a second to finish within the existing timeout. Only a failed version check with no reply can retry once. Scans, connection readings and permission prompts are never repeated by the launcher.
+- A missing reply now shows the launch status and how to reopen Beacon from Applications. [Mac package checks](docs/macos.md#verification) exercise the bundled helper directly from the read-only DMG, the extracted ZIP and the copy after ejection. The verifier gives macOS time to release a busy image.
+- If the Mac launcher times out, Beacon checks once for a complete reply already on disk. Queued radio work stops when Beacon closes.
+- **Request access** accepts one click while waiting. Dismissing the dialogue or changing surveys prevents a late reply from starting a scan. Timed surveys wait for the request to finish before you can start them.
+- Pausing a walk during a slow save now saves the latest marks and pause once the write finishes. Finish and Save As keep the final snapshot without duplicating the save.
+- Walks, stationary samples and reports count AP changes only between consecutive, reliable connected readings. **Compare scans** flags cached and ambiguous records instead of giving them a potentially misleading AP name.
 
 ### Changes in 0.9.0
 

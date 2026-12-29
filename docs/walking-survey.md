@@ -25,11 +25,14 @@ Select a walk on its floor. Numbered squares show taps. Dots between them are es
 
 - Choose **RSSI** or **SNR** to apply the survey target to individual readings. **Edit targets** also changes the thresholds used by stationary checks. Missing fields stay blank in the CSV. Some adapters never report noise or SNR.
 - A cross indicates a reported disconnection. A gap symbol flags missing evidence at a route boundary. An unavailable query or more than 2.5 seconds between readings can break a leg. Beacon leaves estimates off that leg. The timeline retains each observation and any unplaced tail.
-- A diamond marks a change between consecutive known connected BSSIDs. A triangle is an operator mark. Check nearby events and connection details on the timeline. Neither alone establishes roam duration or the cause of an interruption. The route says nothing about unvisited areas.
+- A diamond marks a change between consecutive known connected BSSIDs. A missing, invalid or cached address, a disconnection or a link warning breaks the comparison. The same rule applies to stationary samples and reports. Original readings stay available for review.
+- A triangle is an operator mark. Check nearby events and connection details on the timeline. Neither symbol alone establishes roam duration or the cause of an interruption. The route says nothing about unvisited areas.
 
 ## Save and share
 
-The desktop app checks space before starting. A saved workspace checkpoints about every 15 seconds during recording, on pause and at finish. A slow write may delay a checkpoint. A crash can lose changes since the last successful save. Reopened checkpoints show **Interrupted** and stay idle. If another editor changes the file, **Save As** keeps your draft in a copy. Finish before using **Reopen**, which discards unsaved edits after confirmation.
+The desktop app checks space before starting. A saved workspace checkpoints about every 15 seconds during recording, on pause and at finish. If you pause during a slow save, Beacon waits for that write and then saves the latest marks and pause together. Check the save status before closing. A crash can lose changes since the last successful save.
+
+Reopened checkpoints show **Interrupted** and stay idle. If another editor changes the file, **Save As** keeps your draft in a copy. Finish before using **Reopen**, which discards unsaved edits after confirmation.
 
 A walk is limited to two hours. A workspace holds up to 64 walks, 256 segments, 3,000 taps and dropout marks combined and 18,000 readings. Recording finishes automatically near the 96 MiB file limit or at a capture limit. Save and start another survey if needed. Beacon keeps any plan referenced by a walk. Older surveys open without conversion. Use 0.8.9 or later to inspect walks.
 

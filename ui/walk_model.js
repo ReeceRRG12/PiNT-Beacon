@@ -45,7 +45,7 @@ const WalkModel=(()=>{
         const r=row.radio
         if (row.ms-last.ms>gapMs) gap(row,'No readings')
         else if (r.status==='unavailable') gap(row,'Link unavailable')
-        const ap=r.status==='connected' && r.bssid?bssidKey(r.bssid):''
+        const ap=observedAP(r)
         const e=add('Reading',row,{change:!!(ap && previousAP && ap!==previousAP)})
         previousAP=ap
         last=row

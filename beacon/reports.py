@@ -76,14 +76,31 @@ def _stats(samples):
     }
 
 
+def _observed_ap(sample):
+    """Match the survey's observedAP rule. Raw samples are exported separately."""
+    value = sample.get("bssid")
+    if (sample.get("status") != "connected" or sample.get("link_warning")
+            or sample.get("freshness") == "cached" or not isinstance(value, str)):
+        return None
+    key = value.lower()
+    if re.fullmatch(r"[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}", key):
+        key = ":".join(re.findall(r"[0-9a-f]{2}", key))
+    elif ":" not in key:
+        key = key.replace("-", ":")
+    if key != "00:00:00:00:00:00" and re.fullmatch(r"[0-9a-f][02468ace](?::[0-9a-f]{2}){5}", key):
+        return key
+    return None
+
+
 def _poll(poll, plans):
     samples, tests = poll.get("samples", []), poll.get("tests", [])
     last = samples[-1] if samples else {}
     plan = plans.get(poll.get("plan_id"), {})
     tx, mcs = _numbers(samples, "tx_rate"), _numbers(samples, "mcs")
     rssi = _numbers(samples, "rssi")
-    bssids = [s["bssid"].lower() for s in samples if isinstance(s.get("bssid"), str) and s["bssid"]]
-    changes = sum(a != b for a, b in zip(bssids, bssids[1:])) if bssids else None
+    observed = [_observed_ap(s) for s in samples]
+    bssids = [key for key in observed if key]
+    changes = sum(a != b for a, b in zip(observed, observed[1:]) if a and b) if bssids else None
     trace_keys = ("time", "bssid", "rssi", "snr", "mcs", "nss", "tx_rate", "rx_rate")
     return {
         "Pin": poll.get("id"), "Room": poll.get("room"), "Time (UTC)": poll.get("time"),

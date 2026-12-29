@@ -1,5 +1,6 @@
 """macOS Wi-Fi reads through a separately signed CoreWLAN helper app."""
 import json
+import logging
 import platform
 import re
 import shutil
@@ -61,32 +62,115 @@ def prepare() -> Path:
     return app
 
 
+def _reply(output: Path, deadline: float) -> dict | None:
+    """Allow a late helper to finish writing if open lost its wait on the process."""
+    end = min(deadline, time.monotonic() + 0.5)
+    while True:
+        data = output.read_bytes()
+        if data:
+            try:
+                result = json.loads(data)
+            except ValueError:
+                pass  # The helper may still be writing a partial JSON document.
+            else:
+                if not isinstance(result, dict) or not result:
+                    raise RuntimeError("PiNT Beacon Radio returned an invalid reply.")
+                return result
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            if data:
+                raise RuntimeError("PiNT Beacon Radio returned an unreadable reply.")
+            return None
+        time.sleep(min(0.05, remaining))
+
+
+def _launch_detail(launcher: subprocess.CompletedProcess) -> tuple[str, bool]:
+    # Never put raw launcher output (which can include local paths) in a survey.
+    detail = f"open exit {launcher.returncode}"
+    error = launcher.stderr or b""
+    if b"Unable to block on application" in error:
+        # open can report this warning even with a zero exit status.
+        return detail + ", lost process wait", True
+    code = re.search(rb"\bCode=(-?[0-9]{1,10})\b", error)
+    if code:
+        detail += f", macOS code {code[1].decode('ascii')}"
+    return detail, launcher.returncode != 0
+
+
+def _completed_reply(output: Path, command: str) -> dict | None:
+    """The waiter timed out. Check once for a completed reply without extending the deadline."""
+    try:
+        result = _reply(output, 0)
+    except (OSError, RuntimeError):
+        return None
+    if not result:
+        return None
+    if isinstance(result.get("error"), str) and result["error"]:
+        return result
+    if command == "connection" and result.get("status") in ("connected", "disconnected", "unavailable"):
+        return result
+    if command == "version" and isinstance(result.get("version"), str) and result["version"]:
+        return result
+    if command == "scan" and "networks" in result:
+        rows = result["networks"]
+        return result if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
+    # A scan with access withheld deliberately returns just the permission state.
+    state = result.get("permission")
+    if command in ("permission", "scan") and state in ("disabled", "denied", "restricted", "not determined"):
+        return result
+    if command == "permission" and state == "authorised":
+        return result
+    return None
+
+
 def _read(command: str, timeout: int) -> dict:
     # Use Launch Services for a distinct, consistent macOS privacy identity.
     args = ["/usr/bin/open", "-W", "-n"]
     if command != "permission":
         args.append("-g")
     app = prepare()
+    deadline = time.monotonic() + timeout
+    # A failed launch with no output does not prove the helper never ran.
+    # Only the inert version check is safe to repeat.
+    attempts = 2 if command == "version" else 1
     try:
-        with tempfile.TemporaryDirectory() as folder:
-            output = Path(folder) / "result.json"
-            output.touch(mode=0o600)
-            # A short-lived helper can finish before open -W attaches to its
-            # PID. The complete reply in this private file is authoritative.
-            launcher = subprocess.run([*args, "--stdout", str(output), str(app), "--args", command],
-                                      check=False, capture_output=True, timeout=timeout)
-            reply = output.read_bytes()
-            if not reply:
-                launcher.check_returncode()
-            result = json.loads(reply)
+        for attempt in range(attempts):
+            with tempfile.TemporaryDirectory() as folder:
+                output = Path(folder) / "result.json"
+                output.touch(mode=0o600)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(args, timeout)
+                try:
+                    launcher = subprocess.run([*args, "--stdout", str(output), str(app), "--args", command],
+                                              check=False, capture_output=True, timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    result = _completed_reply(output, command)
+                    if result is None:
+                        raise
+                else:
+                    # A complete reply wins even when open -W missed the helper's exit.
+                    result = _reply(output, deadline)
+            if result is not None:
+                if result.get("error"):
+                    raise RuntimeError(result["error"])
+                return result
+            detail, failed = _launch_detail(launcher)
+            if attempt + 1 == attempts or not failed or time.monotonic() >= deadline:
+                raise RuntimeError(f"PiNT Beacon Radio did not reply ({detail}). "
+                                   "If running from a disk image, copy Beacon to Applications, "
+                                   "eject the image and reopen Beacon from Applications.")
+            logging.getLogger(__name__).warning("Radio version check had no reply (%s). Retrying once.", detail)
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("PiNT Beacon Radio timed out. Check Wi-Fi and Location Services.") from exc
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
-        raise RuntimeError("PiNT Beacon Radio could not complete the request. "
-                           "Check macOS privacy and application permissions.") from exc
-    if result.get("error"):
-        raise RuntimeError(result["error"])
-    return result
+        raise RuntimeError("PiNT Beacon Radio timed out.") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("Could not launch PiNT Beacon Radio or read its reply.") from exc
+
+
+def check_helper():
+    """Exercise the bundled launch path without reading Wi-Fi or requesting access."""
+    if _read("version", 20) != {"version": "0.1"}:
+        raise RuntimeError("Unexpected PiNT Beacon Radio version.")
 
 
 def _location_settings():

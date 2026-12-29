@@ -6,6 +6,7 @@ for (const name of ['core','lab_io','demo','walk_model','walk_report']) run(fs.r
 const w=env.exampleWalk({ssid:'=test',status:'connected',noise:-95,bssid:'02:00:00:00:00:01'},
   {bssid:'02:00:00:00:00:02'})
 const s=w.segments[0]
+s.readings[2].radio.bssid='00:00:00:00:00:00'
 s.readings[7].radio={status:'disconnected'}
 s.readings[22].radio={status:'unavailable',message:'Permission denied'}
 s.taps.pop()
@@ -17,6 +18,7 @@ assert.match(html,/&lt;office&gt;/)
 assert.match(html,/Disconnected/)
 assert.match(html,/Link unavailable/)
 assert.match(html,/Observed AP change/)
+assert.match(html,/1 AP changes/)
 assert.match(html,/Marked dropout/)
 assert.doesNotMatch(html,/02:00:00|private-image|<office>/)
 const lines=report.csv().slice(1).trim().split('\r\n')
@@ -34,5 +36,7 @@ assert.equal(readings[20].Placement,'Unplaced')
 assert.equal(readings[20]['Estimated X'],'')
 assert.equal(readings[20]['Tap X'],'')
 assert.equal(readings[18]['Observed AP change'],'Yes')
+assert.equal(readings[2].BSSID,'00:00:00:00:00:00')
+assert.equal(readings.filter(r=>r['Observed AP change']==='Yes').length,1)
 assert.equal(JSON.stringify(env.data),original)
 console.log('Walk CSV and printable handover keep source, events, privacy, missing fields and unplaced readings.')

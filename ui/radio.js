@@ -14,8 +14,16 @@ function address(r) {
   return typeof r?.bssid === 'string' ? r.bssid.toLowerCase() : ''
 }
 function transitions(samples) {
-  const known = samples.map(address).filter(Boolean)
-  return known.length ? known.slice(1).filter((v,i) => known[i] !== v).length : null
+  let previous='',changes=null
+  for (const sample of samples) {
+    const key=observedAP(sample)
+    if (key) {
+      changes??=0
+      if (previous && previous!==key) changes++
+    }
+    previous=key
+  }
+  return changes
 }
 function mode(samples, key) {
   const counts = new Map()

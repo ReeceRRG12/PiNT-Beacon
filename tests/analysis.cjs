@@ -2,8 +2,9 @@
 const fs = require('node:fs')
 const vm = require('node:vm')
 const assert = require('node:assert/strict')
-const survey = {}
-vm.runInNewContext(fs.readFileSync(__dirname + '/../ui/radio.js','utf8'), survey)
+const survey = vm.createContext({document:{querySelector:()=>({href:''})}})
+for (const name of ['core','radio'])
+  vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),survey)
 const {assess, compare, overlaps, secondary, transitions} = survey
 const limits={rssi:-67,snr:25,secondary:-67}
 const r={status:'connected',bssid:'AA',ssid:'Lab',band:'5',rssi:-67,snr:25,frequency:5180,center:5210,width:80}
@@ -13,7 +14,14 @@ assert.equal(assess({samples:[r]},limits).status,'Pass')
 assert.equal(assess({samples:[{...r,snr:null}]},limits).status,'Incomplete')
 assert.equal(assess({samples:[{...r,rssi:-72}]},limits).status,'Review')
 assert.equal(transitions([{bssid:null}]),null)
-assert.equal(transitions([{bssid:'aa'},r,{bssid:'BB'},{bssid:'bb'}]),1)
+assert.equal(transitions([{bssid:'aa'},r,{bssid:'BB'},{bssid:'bb'}]),null)
+const a={...r,bssid:'02:ab:00:00:00:01'},b={...r,bssid:'02:ab:00:00:00:02'}
+assert.equal(transitions([a,{...a,bssid:'02AB.0000.0001'},{...a,bssid:'02-AB-00-00-00-01'},b]),1)
+for (const uncertain of [{bssid:'00:00:00:00:00:00'},{bssid:'01:23:45:67:89:ab'},{bssid:'hidden'},
+                          {bssid:null},{link_warning:'Uncertain'},{status:'disconnected'},{freshness:'cached'}]) {
+  assert.equal(transitions([a,{...b,...uncertain},a]),0)
+  assert.equal(transitions([a,{...b,...uncertain},b]),0)
+}
 assert.equal(secondary(first,limits).status,'Review')
 assert.equal(secondary(second,limits).best.bssid,'DD')
 assert.equal(secondary({link:r,radios:[r]},limits).status,'Unseen')

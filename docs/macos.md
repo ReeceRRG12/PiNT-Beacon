@@ -1,4 +1,4 @@
-# Beacon 0.8.8 on Apple Silicon
+# Beacon on Apple Silicon
 
 **Target macOS Monterey 12.3 or later.** Direct PDF floor plan import needs macOS 13.
 This is a build target pending checks on older Macs. The 0.8.7 downloads require macOS 26.
@@ -79,6 +79,35 @@ macOS 13 arm64 PDFium wheel.
   Downloads use TLS and macOS quarantine attributes. These paths retain their existing
   behaviour and still need device and shared-folder checks.
 
+## Radio helper startup
+
+Open the DMG, copy **PiNT Beacon** to **Applications**, eject the image and
+open the copy. If the helper reports a missing reply, include the launch
+status when reporting the problem. A launch failure alone says nothing
+about your Location Services grant.
+
+Beacon starts its signed helper through Launch Services. The old version
+check could finish before `open -W` began waiting for it. From 0.9.1 the
+helper completes AppKit startup for every command. The version check
+still returns before any location or Wi-Fi access.
+
+Beacon accepts a complete reply even if the launcher reports a wait error.
+It allows up to half a second for an empty or incomplete reply to finish
+within the original timeout. Only a failed launch or lost wait with no
+reply can trigger one fresh version check. A scan, connection reading or
+access request runs at most once per call. Diagnostics omit raw launcher
+output and local paths.
+
+If the launcher times out, Beacon reads the private reply file once before
+cleanup. It uses a complete reply already on disk. Missing or partial data
+still produces a timeout. Closing Beacon prevents queued radio requests from
+starting. A request already running in macOS may take time to finish.
+
+While **Request access** is pending, you can dismiss Beacon's dialogue.
+The macOS permission prompt may still need a response. A late answer cannot
+start a scan from a dismissed dialogue. Wait for the request to finish
+before starting a walk or a stationary capture.
+
 ## Verification
 
 The [package workflow](../.github/workflows/beacon-packages.yml) runs on a push to a
@@ -91,12 +120,12 @@ dependencies with CPython 3.14.11 and Node 24, and runs these stages with
 1. `python .github/offline.py` checks Python, OpenSSL and the Flow wheel, then runs the Python and page suites.
 2. Download the Mac artifact for this commit and run `python .github/verify_packages.py`.
    Check both hashes, signatures, metadata, notices, UI files and all native minima.
-   Copy the app and notices from the read-only DMG to a temporary Applications folder
-   and eject the image before launch. Launch Services has intermittently failed to
-   start the radio helper directly from the mounted image during automated checks.
-   Ask the radio helper for its version through Launch Services and iPerf3 for its
-   version only. Compare each preview with source and open each packaged app with
-   the built-in demo. Check the chart and table.
+   Test the extracted ZIP and the read-only DMG. Copy the app and notices from the
+   DMG to a temporary Applications folder, eject the image and repeat on the copy.
+   The verifier retries a busy ejection twice without forcing it. For each copy,
+   compare its preview with source, check the iPerf3 version and run the hidden
+   demo. The packaged Mac app locates its own radio helper and asks for its
+   version through Launch Services before checking the chart and table.
 3. `python .github/verify_packages.py --walkthroughs` runs the offline desktop fixtures
    and repeats the survey with popovers disabled and Monterey’s PDF restriction.
 4. `python .github/verify_packages.py --spectrum-and-previews` checks Spectrum and

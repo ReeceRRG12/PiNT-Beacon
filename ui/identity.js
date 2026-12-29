@@ -36,12 +36,31 @@ function apDetails(r) {
   ])}<p>Names, make and model are advertised by the device. The OUI identifies the registered address owner and can differ from the make.</p></section>`
 }
 
+// Compare scans keeps an associated cached row for presence. Its old name
+// and any name chosen by duplicate row order must not look like fresh evidence.
+function comparisonAP(snapshot) {
+  const seen=new Set(),duplicates=new Set()
+  for (const r of snapshot.radios) {
+    const key=radioBssid(r)
+    if (seen.has(key)) duplicates.add(key)
+    seen.add(key)
+  }
+  return r=>{
+    const key=radioBssid(r)
+    if (!key) return '<small>Uncertain BSSID</small>'
+    if (duplicates.has(key)) return '<small>Ambiguous BSSID</small>'
+    if (r.link_warning) return '<small>Uncertain BSSID</small>'
+    if (!heard(r)) return '<small>Older reading</small>'
+    if (r.ap_identity?.conflicts) return '<small>Conflicting data</small>'
+    return apCell(r)
+  }
+}
+
 // Select only evidence available at the time. Missing and ambiguous readings
 // never inherit an identity from another BSSID, SSID, band or earlier scan.
 function apAt(link,time) {
-  const key=address(link)
-  if (typeof time!=='string' || link?.status!=='connected' || link.link_warning || !/^[\da-f][02468ace](?::[\da-f]{2}){5}$/.test(key) ||
-      key==='00:00:00:00:00:00') return ''
+  const key=observedAP(link)
+  if (typeof time!=='string' || !key) return ''
   const when=Date.parse(time)
   let selected, latest=-Infinity, tied=false
   for (const snapshot of doc.scans) {
@@ -52,7 +71,7 @@ function apAt(link,time) {
     latest=t
   }
   if (!selected || tied) return ''
-  const matches=selected.radios.filter(r=>address(r)===key)
+  const matches=selected.radios.filter(r=>radioBssid(r)===key)
   const r=matches[0]
   if (matches.length!==1 || !heard(r) || r.link_warning || r.ap_identity?.conflicts) return ''
   for (const field of ['band','channel','ssid','interface']) {

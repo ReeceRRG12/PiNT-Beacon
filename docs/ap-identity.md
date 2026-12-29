@@ -28,6 +28,8 @@ In the **demo**, search the 5 GHz band for **Loft-01** to see a Ruckus-format na
 
 Version 1 surveys retain the original `ie_hex` from the operating system. Reopening a survey recalculates the display from available evidence. Older files without that evidence can still show a prefix owner. Scan comparison still matches by BSSID. The name does not affect AP change counts, signal, channel calculations or position estimates.
 
+In **Compare scans**, an associated radio can still appear when its only reading is cached. The Access point column shows **Older reading** in that case. **Ambiguous BSSID** means more than one row in that scan has the address. Beacon withholds the name in both cases and keeps the original rows for inspection.
+
 The survey CSV and the **Beacons** sheet in Excel append AP name, WPS device name, advertised make, model, model number, BSSID OUI registrant, field sources and conflicts. Review these files and the original survey before sharing. Names can reveal locations, and raw bytes can include other device identifiers. The printable HTML summary and Walk CSV gain no AP identity fields.
 
 ### Evidence and limits

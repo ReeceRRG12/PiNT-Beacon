@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm')
 const context=vm.createContext({document:{querySelector:()=>({href:''})}})
 const run=code=>vm.runInContext(code,context)
-for (const file of ['radio','core','identity','map']) run(fs.readFileSync(__dirname+'/../ui/'+file+'.js','utf8'))
+for (const file of ['radio','core','identity','map','review']) run(fs.readFileSync(__dirname+'/../ui/'+file+'.js','utf8'))
 run(`
   const identity={name:'Café <img src=x> "Display"',device:'WPS name',make:'MakeCo',model:'A20',number:'N1',
     sources:{name:'Ruckus',device:'WPS',make:'WPS',model:'WPS',number:'WPS'},oui:'RegisteredCo'}
@@ -43,6 +43,22 @@ for (const rows of ['[]','[peer]','[row,row]',"[{...row,freshness:'cached'}]",
   assert.equal(run('doc.scans=[history,{time:observation,radios:'+rows+'}]; apAt(current,later)'),'')
 }
 assert.equal(run('doc.scans=[history,history]; apAt(current,observation)'),'')
+run("const before={...row,ap_identity:{name:'Baseline-name'}},after={...row,ap_identity:{name:'New-name'}}")
+run("doc.scans=[{time:earlier,radios:[before]},{time:later,link:current,radios:[after]}];fromIndex=0;toIndex=1")
+assert.match(run('comparison()'),/New-name/)
+const compared=rows=>run('doc.scans[1].radios='+rows+';comparison()')
+assert.match(compared('[]'),/Baseline-name/)
+assert.match(compared("[{...after,freshness:'unknown'}]"),/New-name/)
+for (const [rows,marker] of [
+  ["[{...after,freshness:'cached'}]",/Older reading/],
+  ["[after,before]",/Ambiguous BSSID/],["[before,after]",/Ambiguous BSSID/],
+  ["[{...after,link_warning:'Uncertain'}]",/Uncertain BSSID/],
+  ["[{...after,ap_identity:{name:'New-name',conflicts:['make']}}]",/Conflicting data/]
+]) {
+  const html=compared(rows)
+  assert.match(html,marker)
+  assert.doesNotMatch(html,/New-name|Baseline-name/)
+}
 for (const bssid of ['00:00:00:00:00:00','01:23:45:67:89:ab','ff:ff:ff:ff:ff:ff','foo']) {
   context.key=bssid
   assert.equal(run("doc.scans=[{time:earlier,radios:[{...row,bssid:key,ap_identity:identity}]}]; apAt({...current,bssid:key},observation)"),'')

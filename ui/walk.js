@@ -1,7 +1,7 @@
 // The Survey plan owns the viewport. Only its transparent overlay and readout
 // change as evidence arrives, so a slow radio or autosave cannot move a tap.
 const Walk=(()=>{
-  let current,view,selected,correcting,heartbeat,checkpoint,lastSave,pending=0,metric='rssi'
+  let current,view,selected,correcting,heartbeat,lastSave,pending=0,metric='rssi'
   const walks=()=>doc.walks||[]
   const seconds=ms=>(ms/1000).toFixed(3).replace(/\.?0+$/,'')+' s'
   function reset() {
@@ -87,6 +87,7 @@ const Walk=(()=>{
   }
   async function start() {
     if (walkSession || !plan() || !walkMode) return
+    if (requestingPermission) return toast('Wait for the Wi-Fi access request to finish.')
     if (!isDemo() && !liveTools()) return toast(trainingNotice)
     if (isDemo() && !WalkModel.validRadio(recent()?.link)) return toast(demoNotice)
     busy('Preparing walk','Checking space for readings in this survey…',false)
@@ -110,6 +111,28 @@ const Walk=(()=>{
     } finally {endBusy()}
     draw()
   }
+  async function checkpoint(c) {
+    // Coalesce evidence while a write or Save As is pending. Snapshot only
+    // once the destination is settled, including any intervening pause.
+    if (c.checkpointWaiting) return
+    c.checkpointWaiting=true
+    const owner=generation
+    let tail
+    do {
+      tail=saveQueue
+      await tail
+    } while (owner===generation && tail!==saveQueue)
+    c.checkpointWaiting=false
+    if (owner!==generation || !saved || !dirty || saveConflict) return
+    if (walkSession!==c) {
+      // Only a first Save As can leave Finish without a queued snapshot.
+      // Arming another walk doesn't change the document until its first tap.
+      if (c.unsavedFinish===revision && !walkSession?.part) save()
+      return
+    }
+    lastSave=c.elapsed
+    save()
+  }
   function update(c,what) {
     if (walkSession!==c) return
     const ended=what==='done'
@@ -120,6 +143,10 @@ const Walk=(()=>{
       selectWalk(c.part?c.walk:null)
       if (c.part) {
         changed()
+        if (!saved) {
+          c.unsavedFinish=revision
+          checkpoint(c)
+        }
         toast(c.walk.finish.reason==='limit'?'Walk ended safely at the capture limit. Save and start another survey.':
           'Walk finished. '+(saved?'Check the save status before closing.':'Save the survey to keep it.'))
       }
@@ -129,10 +156,7 @@ const Walk=(()=>{
     if (what==='pause' || what==='evidence') {
       revision++
       if (!dirty) {dirty=true;header()}
-      if (saved && !saveConflict && !checkpoint && (what==='pause' || c.elapsed-lastSave>=15000)) {
-        lastSave=c.elapsed
-        checkpoint=save().finally(()=>{checkpoint=null})
-      }
+      if (what==='pause' || (saved && !saveConflict && c.elapsed-lastSave>=15000)) checkpoint(c)
       view=WalkModel.derive(c.walk,true)
       pending=view.samples.filter(e=>e.placement==='Pending').length
       paint()

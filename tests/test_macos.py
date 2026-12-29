@@ -61,6 +61,136 @@ class MacCollector(unittest.TestCase):
                 patch.object(subprocess, "run", side_effect=fast_helper):
             self.assertEqual(macos.scan(), [])
 
+    def test_late_reply_uses_the_same_private_file_without_relaunching(self):
+        output = None
+
+        def lost_wait(args, **kwargs):
+            nonlocal output
+            output = Path(args[args.index("--stdout") + 1])
+            return subprocess.CompletedProcess(args, 1, stderr=b"Unable to block on applications")
+
+        writes = iter([b'{"networks":', b'{"networks":[]}'])
+        with patch.object(macos, "prepare", return_value="example.app"), \
+                patch.object(subprocess, "run", side_effect=lost_wait) as launch, \
+                patch.object(macos.time, "sleep", side_effect=lambda _: output.write_bytes(next(writes))):
+            self.assertEqual(macos.scan(), [])
+        launch.assert_called_once()
+        self.assertFalse(output.parent.exists())
+
+    def test_empty_failed_version_retries_once_with_private_output_and_one_deadline(self):
+        files, budgets = [], []
+
+        def version(args, **kwargs):
+            path = Path(args[args.index("--stdout") + 1])
+            self.assertEqual(args[-2:], ["--args", "version"])
+            if files:
+                self.assertFalse(files[0].exists())
+                self.assertNotEqual(path.parent, files[0].parent)
+                path.write_bytes(b'{"version":"0.1"}')
+            files.append(path)
+            budgets.append(kwargs["timeout"])
+            return subprocess.CompletedProcess(args, 1, stderr=b"/private/Example Code=-10810")
+
+        with patch.object(macos, "prepare", return_value="example.app"), \
+                patch.object(subprocess, "run", side_effect=version), \
+                self.assertLogs(macos.__name__, "WARNING") as log:
+            self.assertEqual(macos._read("version", 20), {"version": "0.1"})
+        self.assertEqual(len(files), 2)
+        self.assertTrue(0 < budgets[1] < budgets[0] <= 20)
+        self.assertFalse(any(p.parent.exists() for p in files))
+        self.assertIn("macOS code -10810", log.output[0])
+        self.assertNotIn("/private", log.output[0])
+
+    def test_missing_reply_never_repeats_a_radio_or_permission_request(self):
+        for command in ("scan", "permission", "connection", "version"):
+            with self.subTest(command=command), patch.object(macos, "prepare", return_value="example.app"), \
+                    patch.object(macos, "_reply", return_value=None), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                        [], 1, stderr=b"Unable to block on application /private/Example")) as launch, \
+                    patch.object(macos.logging, "getLogger"):
+                with self.assertRaisesRegex(RuntimeError, "open exit 1, lost process wait") as error:
+                    macos._read(command, 20)
+                self.assertIn("Applications", str(error.exception))
+                self.assertNotIn("/private", str(error.exception))
+                self.assertEqual(launch.call_count, 2 if command == "version" else 1)
+
+    def test_zero_exit_with_lost_wait_and_no_reply_retries_version_only(self):
+        warning = subprocess.CompletedProcess([], 0, stderr=b"Unable to block on application")
+        with patch.object(macos, "prepare", return_value="example.app"), \
+                patch.object(macos, "_reply", side_effect=[None, {"version": "0.1"}, None]), \
+                patch.object(subprocess, "run", return_value=warning) as launch, \
+                self.assertLogs(macos.__name__, "WARNING"):
+            macos.check_helper()
+            with self.assertRaisesRegex(RuntimeError, "lost process wait"):
+                macos.scan()
+        self.assertEqual([call.args[0][-1] for call in launch.call_args_list], ["version", "version", "scan"])
+        with patch.object(macos, "_read", return_value={"version": "unexpected"}):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected PiNT Beacon Radio version"):
+                macos.check_helper()
+
+    def test_version_does_not_replay_errors_invalid_data_timeouts_or_successful_empty_launch(self):
+        for data, code, message in [(b'{"error":"declined"}', 1, "declined"),
+                                    (b'{"version":', 1, "unreadable"),
+                                    (b'[]', 1, "invalid"),
+                                    (b'', 0, "did not reply"),
+                                    (None, 1, "timed out")]:
+            def run(args, **kwargs):
+                if data is None:
+                    raise subprocess.TimeoutExpired(args, 1)
+                Path(args[args.index("--stdout") + 1]).write_bytes(data)
+                return subprocess.CompletedProcess(args, code)
+
+            with self.subTest(data=data), patch.object(macos, "prepare", return_value="example.app"), \
+                    patch.object(subprocess, "run", side_effect=run) as launch:
+                with self.assertRaisesRegex(RuntimeError, message):
+                    macos._read("version", 2)
+                launch.assert_called_once()
+
+    def test_timeout_checks_private_reply_once_before_cleanup_without_relaunch(self):
+        for command, payload, error in [
+                ("version", {"version": "0.1"}, None),
+                ("connection", {"status": "disconnected"}, None),
+                ("permission", {"permission": "authorised"}, None),
+                ("scan", {"networks": []}, None),
+                ("scan", {"permission": "denied"}, None),
+                ("scan", {"error": "Adapter unavailable"}, "Adapter unavailable"),
+                ("version", b"", "timed out"),
+                ("version", b'{"version":', "timed out"),
+                ("connection", {"version": "0.1"}, "timed out"),
+                ("permission", {"permission": ""}, "timed out"),
+                ("scan", {"permission": "authorised"}, "timed out"),
+                ("scan", {"networks": [None]}, "timed out"),
+                ("permission", [], "timed out")]:
+            outputs = []
+
+            def timeout(args, **kwargs):
+                output = Path(args[args.index("--stdout") + 1])
+                outputs.append(output)
+                output.write_bytes(payload if isinstance(payload, bytes) else json.dumps(payload).encode())
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+            with self.subTest(command=command, payload=payload), \
+                    patch.object(macos, "prepare", return_value="example.app"), \
+                    patch.object(subprocess, "run", side_effect=timeout) as launch, \
+                    patch.object(macos.time, "sleep", side_effect=AssertionError("Extra wait")):
+                if error:
+                    with self.assertRaisesRegex(RuntimeError, error):
+                        macos._read(command, 10)
+                else:
+                    self.assertEqual(macos._read(command, 10), payload)
+                launch.assert_called_once()
+                self.assertFalse(outputs[0].parent.exists())
+
+    def test_no_retry_or_extra_wait_after_deadline(self):
+        with patch.object(macos, "prepare", return_value="example.app"), \
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as launch, \
+                patch.object(macos.time, "monotonic", side_effect=[0, 0, 2, 2, 2]), \
+                patch.object(macos.time, "sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "did not reply"):
+                macos._read("version", 2)
+        launch.assert_called_once()
+        sleep.assert_not_called()
+
     def test_location_settings_by_macos_version(self):
         for version, path in (("12.3", "System Preferences > Security & Privacy > Privacy"),
                               ("13.0", "System Settings > Privacy & Security"),

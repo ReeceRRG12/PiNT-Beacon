@@ -33,6 +33,40 @@ class ShutdownTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         return stopped
 
+    def test_queued_radio_calls_recheck_shutdown_after_acquiring_the_lock(self):
+        for method in ("connection", "scan", "permission"):
+            desktop = app.Desktop(lab=True)
+            with self.subTest(method=method), patch.object(app, "collector") as radio, \
+                    patch.object(desktop, "_radio") as lock:
+                lock.__enter__.side_effect = desktop._shutdown
+                with self.assertRaisesRegex(ValueError, "closing"):
+                    getattr(desktop, method)()
+                lock.__enter__.assert_called_once()
+                radio.assert_not_called()
+                self.assertFalse(desktop._test_busy())
+
+    def test_permission_is_exclusive_and_released_on_failure(self):
+        def during_permission():
+            self.assertTrue(self.app._radio.locked())
+            with self.assertRaisesRegex(ValueError, "Wait"):
+                self.app.permission()
+            with self.assertRaisesRegex(RuntimeError, "Wait"):
+                self.app.scan()
+            raise RuntimeError("Fixture failed")
+
+        with patch.object(app, "collector") as radio:
+            request = radio.return_value.request_permission
+            request.side_effect = during_permission
+            with self.assertRaisesRegex(RuntimeError, "Fixture failed"):
+                self.app.permission()
+            request.assert_called_once()
+            radio.return_value.scan.assert_not_called()
+            self.assertFalse(self.app._test_busy())
+            request.side_effect = None
+            request.return_value = {"permission": "authorised"}
+            self.assertEqual(self.app.permission(), request.return_value)
+            self.assertFalse(self.app._test_busy())
+
     def test_close_cancels_a_speed_test(self):
         self.assertEqual(self.close_during(lambda: self.app.speed("http://192.0.2.1")), [True])
 

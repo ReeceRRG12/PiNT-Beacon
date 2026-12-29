@@ -43,10 +43,10 @@ def as_csv(workspace):
 class ReportTests(TestCase):
     def setUp(self):
         self.samples = [
-            {"bssid": "AA", "mcs": 0, "rssi": -73, "tx_rate": 72.2, "nss": 1},
-            {"bssid": "aa", "mcs": 4, "rssi": -63, "tx_rate": 100, "nss": 2},
+            {"status": "connected", "bssid": "02:AA:00:00:00:01", "mcs": 0, "rssi": -73, "tx_rate": 72.2, "nss": 1},
+            {"status": "connected", "bssid": "02:bb:00:00:00:02", "mcs": 4, "rssi": -63, "tx_rate": 100, "nss": 2},
             {"bssid": None, "mcs": None, "rssi": None},
-            {"bssid": "BB", "mcs": 4, "rssi": -59, "tx_rate": 120, "ssid": "=1+1"},
+            {"status": "connected", "bssid": "02:bb:00:00:00:02", "mcs": 4, "rssi": -59, "tx_rate": 120, "ssid": "=1+1"},
         ]
         self.tests = [
             {"provider": "OpenSpeedTest", "download": 50, "changed": True,
@@ -66,6 +66,24 @@ class ReportTests(TestCase):
                  "channel_utilisation": 22.9, "extra": [123]},
             ]}, {"radios": []}],
         }
+
+    def test_ap_changes_require_consecutive_reliable_connected_addresses(self):
+        a, b = self.samples[:2]
+        for middle in [{"bssid": None}, {"bssid": "00:00:00:00:00:00"}, {"bssid": "01:00:00:00:00:01"},
+                       {"bssid": "masked"}, {"bssid": "02:bb-00:00:00:02"}, {"link_warning": "Uncertain"},
+                       {"freshness": "cached"}, {"status": "disconnected"}, {"status": "unavailable"}]:
+            for last in (a, b):
+                with self.subTest(middle=middle, last=last):
+                    self.pin["samples"] = [a, {**b, **middle}, last]
+                    first = as_csv(self.workspace)[0]
+                    self.assertEqual(first["AP changes"], "0")
+                    self.assertEqual(json.loads(first["Samples JSON"]), self.pin["samples"])
+        self.pin["samples"] = [a, dict(a, bssid="02aa.0000.0001"), dict(a, bssid="02-AA-00-00-00-01"), b]
+        self.assertEqual(as_csv(self.workspace)[0]["AP changes"], "1")
+        self.pin["samples"] = [a, dict(b, link_warning="Uncertain"), a]
+        book = load_workbook(BytesIO(xlsx_report(self.workspace)))
+        self.assertEqual(row(book["Index"])["AP changes"], 0)
+        book.close()
 
     def test_access_point_columns_from_legacy_evidence_are_literal(self):
         raw = "dd08001392033d312b32dd0c0050f2041023000457617665"

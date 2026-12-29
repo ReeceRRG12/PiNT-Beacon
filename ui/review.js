@@ -45,6 +45,7 @@ function comparison() {
   if (doc.scans.length<2) return `<section class="panel content">${empty('Two scans are needed. Repeat a scan after a change, or in a second room.',btn('page:map','Frequency map','map'))}</section>`
   const chosen=[fromIndex,toIndex].map(i=>doc.scans[i])
   const list=compare(...chosen)
+  const [baselineAP,latestAP]=chosen.map(comparisonAP)
   const older=chosen.reduce((n,s)=>n+s.radios.length-present(s).length,0)
   const channel = r=>r?fmt(r.band,' GHz')+' · '+fmt(r.channel)+' / '+fmt(widthText(r),' MHz'):'–'
   const options=scanChoices()
@@ -53,7 +54,7 @@ function comparison() {
     <p>Matched by BSSID. Rows without a BSSID are excluded. Changed covers SSID, channel, width, centre, band or security, where both scans reported it. Signal change is shown separately.${older?' '+older+(older===1?' older entry':' older entries')+' not heard during the scans left out.':''}</p>
     ${fromIndex===toIndex?alertBox('Choose two different scans.'):`<div class="scroll"><table><thead><tr><th>Network</th><th>BSSID</th><th>Access point</th><th>Baseline</th><th>Comparison</th><th>RSSI change</th><th>Observation</th></tr></thead>
     <tbody>${list.map(({first,last,delta,change},i)=>`<tr data-action="diff:${i}"><td><button class="cell">${esc(label(last||first))}</button></td><td class="mono">${esc((first||last).bssid)}</td>
-      <td>${apCell(last||first)}</td><td>${channel(first)}</td><td>${channel(last)}</td><td>${delta>0?'+':''}${fmt(delta,' dB')}</td><td>${change}</td></tr>`).join('')}</tbody></table></div>`}
+      <td>${last?latestAP(last):baselineAP(first)}</td><td>${channel(first)}</td><td>${channel(last)}</td><td>${delta>0?'+':''}${fmt(delta,' dB')}</td><td>${change}</td></tr>`).join('')}</tbody></table></div>`}
     </section>`
 }
 const questions=[['symptom','What happened, where and when?'],['device','Affected device and application'],['expected','Expected behaviour'],['tried','Checks already tried or changes made']]
