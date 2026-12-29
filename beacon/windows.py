@@ -11,6 +11,7 @@ import threading
 import time
 
 from .ie import frequency, parse_ies, planned_center
+from .identity import MAX_IE_BYTES
 
 
 # Fixed sizes match wlanapi.h, including WCHAR on non-Windows fixture hosts.
@@ -203,6 +204,27 @@ def _links(data):
     return result
 
 
+def _ie_ranges(data, entries_end, total):
+    """Accept only disjoint payloads, even when looking up just one BSSID."""
+    spans = []
+    for pos in range(8, entries_end, C.sizeof(_Bss)):
+        offset, length = struct.unpack_from("<II", data, pos + _Bss.ie_offset.offset)
+        start = pos + offset
+        if 0 < length <= MAX_IE_BYTES and entries_end <= start and start + length <= total:
+            spans.append((start, start + length, pos))
+    # No byte can be attributed to more than one entry. Skip both sides of
+    # an overlap without dropping unrelated entries, regardless of order.
+    spans.sort()
+    accepted = {}
+    previous_end = entries_end
+    for i, (start, end, pos) in enumerate(spans):
+        next_start = spans[i + 1][0] if i + 1 < len(spans) else total
+        if previous_end <= start and end <= next_start:
+            accepted[pos] = slice(start, end)
+        previous_end = max(previous_end, end)
+    return accepted
+
+
 def _parse_bss(data, name, match=None):
     """Decode a bounded copy. IE offsets are relative to each BSS entry."""
     if len(data) < 8:
@@ -213,17 +235,16 @@ def _parse_bss(data, name, match=None):
     if not entries_end <= total <= len(data):
         raise OSError("Incomplete Windows BSS list.")
     radios = []
+    ranges = _ie_ranges(data, entries_end, total)
     for pos in range(8, entries_end, size):
         entry = _Bss.from_buffer_copy(data, pos)
         bssid = bytes(entry.bssid).hex(":")
         if match and match != bssid:
             continue
-        start = pos + entry.ie_offset
-        end = start + entry.ie_size
-        ies = data[start:end] if entries_end <= start <= end <= total and entry.ie_size <= 65535 else b""
+        ies = data[ranges[pos]] if pos in ranges else b""
         mhz = entry.frequency_khz // 1000
         band, channel = _channel(mhz)
-        radio = parse_ies(ies, channel, band)
+        radio = parse_ies(ies, channel, band, bssid)
         if not radio["security"]:
             radio["security"] = "Protected" if entry.capabilities & 0x10 else "Open"
         # WLAN_RATE_SET documents the size in bytes, each rate is a USHORT.

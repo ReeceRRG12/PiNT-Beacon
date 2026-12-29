@@ -67,6 +67,17 @@ def exercise(window, folder, failures):
         elif js("!!$('#toast').showPopover"):
             assert js("$('#toast').matches(':popover-open')")
         assert js("getComputedStyle(document.querySelector('#chart')).display === 'flex'")
+        assert js("!JSON.stringify(doc).includes('ap_identity') && !!recent().radios[0].ie_hex")
+        for term, count in (("Northline", 2), ("Summit S6", 2), ("Loft-01", 1), ("", 9)):
+            field("#search", term)
+            js("$('#search').dispatchEvent(new Event('input',{bubbles:true}))")
+            until(f"document.querySelectorAll('#beacons tbody tr').length === {count}")
+        click("sort:apName")
+        click("radio:0")
+        until("dlg.open && !!$('.ap-details')")
+        ap = js("$('.ap-details').innerText")
+        assert all(value in ap for value in ("WPS", "Reception", "Northline", "Summit", "S6", "Unknown"))
+        click("close")
         click("band:2.4")
         until("document.querySelectorAll('#beacons tbody tr').length === 6")
         click("band:6")
@@ -85,13 +96,17 @@ def exercise(window, folder, failures):
         html = (folder / "fixture.html").read_text(encoding="utf-8")
         assert "DEMO DATA" in html and "SIMULATED · Walk 1" in html
         assert "Observed AP change" in html and "Marked dropout" in html and "02:4a:be" not in html
+        assert "Northline" not in html and "Loft-01" not in html
         click("project")
         click("save")
         until("saved && !dirty")
         demo = workspace.read(folder / "fixture.beacon")
         assert demo["mode"] == "demo"
+        radio = demo["scans"][-1]["radios"][0]
+        assert "ap_identity" not in radio and radio["ie_hex"]
         # The unequal demo uses the same projection and controls as a new walk.
         click("page:survey")
+        assert "Northline" in js("$('.ap-reading').innerText")
         click("walk:mode")
         until("$('#walk-route')?.width>300 && $('#walk-inspect')?.innerText.includes('At tap time')")
         js("""window.point=(x,y,type='tap')=>{
@@ -107,9 +122,11 @@ def exercise(window, folder, failures):
             image.click()
         }; point(.4125,.44)""")
         assert "5 s · Reading" in js("$('#walk-inspect').innerText")
+        assert "Reception" in js("$('#walk-inspect .ap-reading').innerText")
         js("""$('#walk-seek').value=WalkModel.derive(doc.walks[0]).events.findIndex(e=>e.row.ms===20000)
               $('#walk-seek').dispatchEvent(new Event('input'))""")
         assert "20 s · Reading" in js("$('#walk-inspect').innerText")
+        assert "Meeting-Room" in js("$('#walk-inspect .ap-reading').innerText")
         js("""{const r=$('#drawing img').getBoundingClientRect()
              point(.675+17/r.width,.44+.38*8/20-12/r.height)}""")
         assert "18 s · Reading · AP change" in js("$('#walk-readout').textContent")
@@ -180,6 +197,7 @@ def exercise(window, folder, failures):
         click("project")
         click("open")
         until("!working && page==='map' && !walkSession && !dirty")
+        assert js("recent().radios[0].ap_identity.make==='Northline' && !JSON.stringify(doc).includes('ap_identity')")
         click("page:survey")
         click("walk:mode")
         until("!!$('#walk-seek') && !walkSession")

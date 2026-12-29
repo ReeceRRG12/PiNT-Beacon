@@ -73,6 +73,9 @@ function example() {
     })
   }))
   doc.walks=[exampleWalk(link,radios[4])]
+  for (const snapshot of doc.scans) {
+    for (const [i,fields] of Object.entries(demoBeacons)) Object.assign(snapshot.radios[i],fields)
+  }
   return doc
 }
 

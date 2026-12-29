@@ -1,12 +1,19 @@
-# PiNT Beacon 0.8.9
+# PiNT Beacon 0.9.0
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Record your laptop’s connection as you walk a floor plan, take stationary samples, map nearby beacons and hand the evidence to another engineer.
 
-**[Published release v0.8.9 · Walking surveys](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.9)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.9/PiNT-Beacon-0.8.9-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.9/PiNT-Beacon-0.8.9-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.9/PiNT-Beacon-0.8.9-Windows-AMD64.zip)
+**[Release v0.9.0 · Access point details](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.0)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.0/PiNT-Beacon-0.9.0-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.0/PiNT-Beacon-0.9.0-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.0/PiNT-Beacon-0.9.0-Windows-AMD64.zip)
 
 [Walk a floor plan](docs/walking-survey.md) · [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.9.0
+
+- **Frequency map** shows [access point details](docs/ap-identity.md) alongside SSID and BSSID. Search for an advertised AP or device name, make, model, model number or registered address owner. Select a row to see the source of each field, unknowns and conflicting values.
+- Survey connections, pins and walk readings can show details from a matching earlier scan. The scan comparison and attenuation radio picker also show AP details. No extra scan, association or network lookup is required.
+- Reopen existing surveys to decode their saved scan data. CSV and Excel beacon rows add separate identity and source columns. The printable handover continues to omit these identifiers.
+- The offline example includes named and unnamed radios. Try searching for **Loft-01** or **Summit S6**. Real adapter and AP checks are still pending.
 
 ### Changes in 0.8.9
 

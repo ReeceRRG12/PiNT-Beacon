@@ -280,7 +280,7 @@ const Walk=(()=>{
       ${r?facts([['RSSI (dBm)',r.rssi],['SNR (dB)',r.snr],['Noise (dBm)',r.noise],['Read (ms)',e.row.read_ms],
         ['SSID',r.ssid],['BSSID',r.bssid],['Channel',r.channel],['Band (GHz)',r.band],
         ['Tx PHY (Mbps)',r.tx_rate],['Rx PHY (Mbps)',r.rx_rate],['Access',r.permission],['Interface',r.interface]])+
-        (r.message?alertBox(r.message):'')+(r.link_warning?alertBox(r.link_warning):'')+raw(r,'Reported connection') : ''}
+        apAt(r,e.row.time)+(r.message?alertBox(r.message):'')+(r.link_warning?alertBox(r.link_warning):'')+raw(r,'Reported connection') : ''}
       ${nearby.length?'<p>Within 2 s · '+nearby.slice(0,8).map(v=>esc(label(v))+' at '+seconds(v.row.ms)).join(' · ')+'</p>':''}`
     paint()
   }

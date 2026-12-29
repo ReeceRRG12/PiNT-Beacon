@@ -12,7 +12,7 @@ from unittest.mock import patch
 import webview
 
 from flow_smoke import app, screenshot
-from beacon import workspace
+from beacon import identity, workspace
 
 
 class Fixture(app.Desktop):
@@ -46,7 +46,7 @@ class Fixture(app.Desktop):
         self.scans += 1
         row = self.connection()
         neighbour = dict(row, bssid="02:00:00:00:00:03", ssid="Other", band="6", channel=37)
-        unassociated = dict(row, bssid="02:00:00:00:00:04", freshness="fresh",
+        unassociated = dict(row, **identity.examples()[0], bssid="02:00:00:00:00:04", freshness="fresh",
                             observation_id=str(self.scans),
                             observed_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
         radios = [row, neighbour] if self.scans > 2 else [row, unassociated, neighbour]
@@ -350,6 +350,7 @@ def exercise(window, backend, path, args, errors):
         click("attRefresh")
         field("network", "#Fixture")
         check("$$('#at-rows tbody tr').length===2")
+        check("$('#at-rows').innerText.includes('Northline Summit S6')")
         snap("radios")
         click("attPick:1")
         field("material", "Partition")

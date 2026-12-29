@@ -4,6 +4,8 @@ Use operation fields, never capability maxima, for advertised channel geometry.
 Segment centres are in MHz. Missing evidence stays unknown.
 """
 
+from .identity import advertised, elements
+
 
 def frequency(channel, band):
     if not channel or channel < 1:
@@ -91,19 +93,16 @@ def _geometry(info, band, primary, layout):
     info.update(width=width, center=centre)
 
 
-def parse_ies(data: bytes, primary: int | None, band: str | None) -> dict:
+def parse_ies(data: bytes, primary: int | None, band: str | None, bssid=None) -> dict:
     """Read complete TLVs and keep the most specific channel operation."""
     info = dict(width=None, center=None, security=None, country=None)
     ht = vht = he = eht = None
     ht_second, wpa = 0, False
-    pos = 0
-    while pos + 2 <= len(data):
-        tag, length = data[pos:pos + 2]
-        pos += 2
-        if pos + length > len(data):
-            break
-        field = data[pos:pos + length]
-        pos += length
+    identity_fields = []
+    for tag, field in elements(data):
+        length = len(field)
+        if tag in (133, 221):
+            identity_fields.append((tag, field))
         if tag == 7 and length >= 3 and field[:2].isalnum():
             info["country"] = field[:2].decode("ascii")
         elif tag == 11 and length == 5:
@@ -153,4 +152,7 @@ def parse_ies(data: bytes, primary: int | None, band: str | None) -> dict:
         rsn = (info["security"] or "").replace("RSN Enterprise", "WPA2 Enterprise")
         info["security"] = "WPA/" + rsn if rsn else "WPA"
     _geometry(info, band, primary, eht or he or vht or ht)
+    identity = advertised(identity_fields, bssid)
+    if identity:
+        info["ap_identity"] = identity
     return info

@@ -109,13 +109,13 @@ def _sample(kind):
     return record
 
 
-def _bss_list(host_timestamp=0):
+def _bss_list(host_timestamp=0, extra=b""):
     entry = _sample(win._Bss)
     entry.frequency_khz, entry.rssi = 5180000, -63
     entry.host_timestamp = host_timestamp
     entry.rates.size = 4
     entry.rates.rates[:2] = [0x800c, 108]
-    payload = ie(192, bytes((1, 42, 0, 0, 0)))
+    payload = ie(192, bytes((1, 42, 0, 0, 0))) + extra
     entry.ie_offset, entry.ie_size = C.sizeof(entry), len(payload)
     return struct.pack("<II", 8 + C.sizeof(entry) + len(payload), 1) + bytes(entry) + payload
 
@@ -303,6 +303,24 @@ class Windows(unittest.TestCase):
         self.assertEqual(win.connection()["status"], "disconnected")
         self.assertEqual(self.native.closed, 3)
 
+    def test_scan_uses_entry_relative_ies_without_extra_queries(self):
+        payload = ie(221, b"\x00\x13\x92\x03Lab") + ie(221, b"\x00\x50\xf2\x04\x10\x23\0\x04Wave")
+        fixture = _bss_list(extra=payload)
+        with patch(__name__ + "._bss_list", return_value=fixture) as bss:
+            radio, = win.scan()
+        bss.assert_called_once()
+        self.assertEqual(self.native.scans, 1)
+        self.assertEqual((radio["ssid"], radio["width"]), ("Test", 80))
+        self.assertEqual(radio["ap_identity"]["name"], "Lab")
+        self.assertEqual(radio["ap_identity"]["model"], "Wave")
+        self.assertTrue(radio["ie_hex"].endswith(payload.hex()))
+        for field, value in ((win._Bss.ie_offset, 0), (win._Bss.ie_size, 0xffffffff)):
+            damaged = bytearray(fixture)
+            struct.pack_into("<I", damaged, 8+field.offset, value)
+            row, = win._parse_bss(damaged, "test")
+            self.assertNotIn("ap_identity", row)
+            self.assertEqual(row["ie_hex"], "")
+
     def test_scan(self):
         radio, = win.scan()
         self.assertEqual((radio["channel"], radio["rssi"], radio["width"]), (36, -63, 80))
@@ -361,6 +379,23 @@ class Windows(unittest.TestCase):
         self.assertEqual([r["freshness"] for r in (a, cached, b)], ["fresh", "cached", "fresh"])
         for stamp in (1, first + 10**9, 2**64 - 1):
             self.assertEqual(scan(0, stamp)["freshness"], "unknown")
+
+    def test_ambiguous_ie_offsets_do_not_steal_or_hide_other_names(self):
+        first, last = (ie(221, b"\x00\x13\x92\x03" + suffix) for suffix in (b"One", b"Two"))
+        size = C.sizeof(win._Bss)
+        for overlap in (0, 1):
+            payload = first + bytes(overlap) + last
+            data = bytearray(struct.pack("<II", 8 + 3 * size + len(payload), 3))
+            for i, start in enumerate((0, overlap, len(first) + overlap)):
+                row = _sample(win._Bss)
+                row.bssid[-1] = i+1
+                row.ie_offset, row.ie_size = (3-i)*size + start, len(first)
+                data.extend(bytes(row))
+            data.extend(payload)
+            a, b, c = win._parse_bss(data, "fixture")
+            self.assertEqual([r["ie_hex"] for r in (a, b, c)], ["", "", last.hex()])
+            self.assertEqual(c["ap_identity"]["name"], "Two")
+            self.assertNotIn("ap_identity", win._parse_bss(data, "fixture", a["bssid"])[0])
 
     def test_corrupt_bss_extents(self):
         data = bytearray(_bss_list())

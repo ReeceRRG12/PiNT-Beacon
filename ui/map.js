@@ -19,10 +19,10 @@ function radioColour(r) {
   return palette[radioColours.get(key)]
 }
 function radios() {
-  return (scan()?.radios || []).map((r,id)=>({...r,id})).filter(r=>band==='all' || r.band===band)
+  return (scan()?.radios || []).map((r,id)=>({...r,id,ap_identity:r.ap_identity,apName:apTitle(r)})).filter(r=>band==='all' || r.band===band)
     .map(r=>({...r,colour:radioColour(r)}))
     .filter(r=>prefs.minRssi==null || (Number.isFinite(r.rssi) && r.rssi>=prefs.minRssi))
-    .filter(r=>searchText([r.ssid,r.bssid,r.channel,r.security,r.phy,r.frequency].join(' ')).includes(searchText(search)))
+    .filter(r=>searchText([r.ssid,r.bssid,r.channel,r.security,r.phy,r.frequency,apSearch(r)].join(' ')).includes(searchText(search)))
 }
 function mapPage() {
   if (isDemo() && !recent()) return heading('Frequency map',demoNotice,btn('demo','Load demo','map','primary'))
@@ -51,7 +51,7 @@ function mapPage() {
     <section class="panel list">
       <div class="split listhead"><h2>Visible beacons <span id="count"></span></h2>
       <div class="row">${prefs.minRssi==null?'':btn('settings','≥ '+prefs.minRssi+' dBm','sliders')}
-      <label class="search">${icon('search')}<input id="search" type="search" autocomplete="off" placeholder="Find SSID, BSSID or channel" value="${esc(search)}"></label>
+      <label class="search">${icon('search')}<input id="search" type="search" autocomplete="off" placeholder="Find network, AP or model" aria-label="Find SSID, BSSID, channel, AP name, make, model or OUI owner" value="${esc(search)}"></label>
       ${btn('export:csv','CSV','export')}</div></div>
       <div class="scroll" id="beacons"></div>
     </section>`
@@ -65,11 +65,11 @@ function drawMap() {
     return (typeof A==='number'?A-B:String(A).localeCompare(String(B)))*(descending?-1:1)
   })
   $('#count').textContent=rows.length
-  const cols=[['ssid','SSID'],['bssid','BSSID'],['rssi','RSSI'],['channel','Channel'],['width','Width'],['frequency','Primary'],['snr','SNR'],['phy','PHY'],['security','Security']]
+  const cols=[['ssid','SSID'],['apName','Access point'],['bssid','BSSID'],['rssi','RSSI'],['channel','Channel'],['width','Width'],['frequency','Primary'],['snr','SNR'],['phy','PHY'],['security','Security']]
   $('#beacons').innerHTML = shown.length ? `<table><thead><tr>${cols.map(([key,name])=>`<th>${btn('sort:'+key,name+(key===sortBy?icon(descending?'arrow':'up',14):''),'','sort')}</th>`).join('')}<th></th></tr></thead><tbody>
     ${shown.map(r=>`<tr data-radio="${r.id}" data-action="radio:${r.id}" style="--accent:${r.colour}">
     <td><button class="cell"><i></i><span>${esc(label(r))}</span>${connected(r)?icon('wifi',15):''}</button></td>
-    <td class="mono">${fmt(r.bssid)}</td>
+    <td>${apCell(r)}</td><td class="mono">${fmt(r.bssid)}</td>
     <td><div class="signal" ${heard(r)?'':`title="${unheard}"`}>${signalBars(r.rssi)} ${fmt(r.rssi,` <small>dBm${heard(r)?'':' · older'}</small>`)}</div></td>
     <td>${fmt(r.channel)}${band==='all'?' / '+fmt(r.band,' GHz'):''}</td><td>${fmt(widthText(r),' <small>MHz</small>')}</td>
     <td>${fmt(r.frequency,' <small>MHz</small>')}</td><td>${fmt(r.snr,' <small>dB</small>')}</td>
@@ -125,7 +125,7 @@ function plot(rows) {
     const c=r.colour, Y=y(r.rssi), id=r.id
     defs+=`<linearGradient id="ink${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c}" stop-opacity=".33"/><stop offset="100%" stop-color="${c}" stop-opacity=".035"/></linearGradient>`
     const text=label(r).length>17?label(r).slice(0,15)+'…':label(r)
-    const hint=esc(`${label(r)} · ${r.bssid||'Unknown BSSID'} · Ch ${r.channel} · ${widthText(r)||'?'} MHz · ${r.rssi} dBm${heard(r)?'':' · '+unheard}`)
+    const hint=esc([label(r),...apLines(r),r.bssid||'Unknown BSSID',`Ch ${r.channel} · ${widthText(r)||'?'} MHz · ${r.rssi} dBm${heard(r)?'':' · '+unheard}`].join(' · '))
     for (const [a,b] of parts) {
       const A=x(a),B=x(b),mid=(A+B)/2,rad=Math.min((B-A)*.22,28)
       const d=A===B?`M${A} ${base}V${Y}`:
@@ -150,5 +150,5 @@ function radioDetails(id) {
     facts([['Signal',fmt(r.rssi,' dBm')],['Noise',fmt(r.noise,' dBm')],['SNR',fmt(r.snr,' dB')],['Band',fmt(r.band,' GHz')],
       ['Channel',r.channel],['Width',fmt(widthText(r),' MHz')],['Primary',fmt(r.frequency,' MHz')],['Centre',fmt(r.center??r.segment_centers?.join(' / '),' MHz')],
       ['PHY',r.phy],['Security',r.security],['AP load',fmt(r.channel_utilisation,' %')],['Clients',r.station_count]])+
-      section+raw(r),'',true)
+      apDetails(r)+section+raw(r),'',true)
 }

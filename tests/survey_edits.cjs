@@ -11,7 +11,7 @@ const context=vm.createContext({desktop:true,state,window:{addEventListener(){}}
   labActive:null,AttUI:{running:()=>false},flowControlBlocked:()=>false,
   labExperiment:()=>null,labChoose:()=>dlg.close(),draw(){}})
 context.window.pywebview={api:context.bridge()}
-for (const name of ['core','radio','survey','path_test','actions'])
+for (const name of ['core','radio','identity','survey','path_test','actions'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),context)
 vm.runInContext('doc=state; saved=true; draw=header=()=>{}; toast=x=>{throw Error(x)}',context)
 async function key(mac,as) {

@@ -84,14 +84,15 @@ const AttUI=(()=>{
     const known=connected || (snapshot||recent())?.link
     const rows=radios().flatMap((r,i)=>{
       if ((frequency && r.band!==frequency) || (network && (r.ssid||'')!==network.slice(1)) ||
-        !searchText([r.ssid,r.bssid,r.channel,r.vendor].join(' ')).includes(searchText(filter))) return []
+        !searchText([r.ssid,r.bssid,r.channel,r.vendor,apSearch(r)].join(' ')).includes(searchText(filter))) return []
       const associated=!profile?.simulated && known?.status==='connected' && address(r) && address(r)===address(known) && r.band===known.band
       const canSelect=identifiable(r) && (liveTools() || isDemo() || profile?.simulated)
       const controls=canSelect?btn('attPick:'+i,isDemo()||profile?.simulated?'Simulate':'Use scan','right'):'Identity missing'
       return [[esc(r.ssid||'Hidden / withheld'),fmt(r.bssid),fmt(r.band,' GHz'),fmt(r.channel),fmt(r.width,' MHz'),
-        fmt(r.center,' MHz'),fmt(r.rssi,' dBm'),associated?'Associated':known?.status==='connected'?'Other':'Unknown',fmt(r.vendor),controls]]
+        fmt(r.center,' MHz'),fmt(r.rssi,' dBm'),associated?'Associated':known?.status==='connected'?'Other':'Unknown',
+        r.ap_identity?apCell(r):fmt(r.vendor),controls]]
     })
-    return rows.length?V.table(['SSID','BSSID','Band','Ch','Width','Centre','RSSI','Link','Vendor',''],rows):empty('No matching radios in this snapshot.')
+    return rows.length?V.table(['SSID','BSSID','Band','Ch','Width','Centre','RSSI','Link','Access point',''],rows):empty('No matching radios in this snapshot.')
   }
   function targets() {
     const other=!!profile

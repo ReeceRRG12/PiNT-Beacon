@@ -219,7 +219,8 @@ static NSDictionary *scan(CWInterface *wifi) {
         row[@"ssid_hex"] = hex(net.ssidData);
         row[@"bssid"] = net.bssid.lowercaseString;
         row[@"country"] = net.countryCode;
-        row[@"ie_hex"] = hex(net.informationElementData);
+        NSData *ies = net.informationElementData;
+        if (ies.length <= 65535) row[@"ie_hex"] = hex(ies);
         row[@"ibss"] = @(net.ibss);
         if (net.beaconInterval > 0) row[@"beacon_interval_ms"] = @(net.beaconInterval);
         addSignal(row, net.rssiValue, net.noiseMeasurement);

@@ -67,6 +67,25 @@ class ReportTests(TestCase):
             ]}, {"radios": []}],
         }
 
+    def test_access_point_columns_from_legacy_evidence_are_literal(self):
+        raw = "dd08001392033d312b32dd0c0050f2041023000457617665"
+        self.workspace["scans"][0]["radios"][0].update(ie_hex=raw, bssid="00:13:92:12:34:56")
+        *_, beacon, empty = as_csv(self.workspace)
+        self.assertEqual(beacon["AP name"], "'=1+2")
+        self.assertEqual(beacon["Model"], "Wave")
+        self.assertEqual(beacon["BSSID OUI registrant"], "Ruckus Wireless")
+        self.assertEqual(beacon["Advertised make"], "")
+        self.assertEqual(json.loads(beacon["AP field sources"]), {"name": "Ruckus", "model": "WPS"})
+        self.assertEqual(json.loads(beacon["Radio JSON"])["ie_hex"], raw)
+        self.assertEqual(empty["AP name"], "")
+        book = load_workbook(BytesIO(xlsx_report(self.workspace)))
+        sheet = book["Beacons"]
+        cell = next(c for c in sheet[5] if c.value == "=1+2" and sheet.cell(4, c.column).value == "AP name")
+        self.assertEqual(cell.data_type, "s")
+        self.assertEqual(row(sheet)["Model"], "Wave")
+        self.assertIsNone(row(sheet, 6)["AP name"])
+        book.close()
+
     def test_csv_summary_history_and_untrusted_fields(self):
         first, second, beacon, empty = as_csv(self.workspace)
         self.assertEqual(first["Mode"], "DEMO")

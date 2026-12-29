@@ -95,6 +95,7 @@ function useWorkspace(next, opened=false, startOnMap=false) {
   if (walkMode) Walk.reset()
   generation++
   doc=next
+  for (const snapshot of doc.scans) prepareIdentities(snapshot)
   labReset(opened)
   quickPending=null
   RF.reset()
@@ -124,6 +125,7 @@ function pollSurvey() {
   pollTimer=setInterval(()=>{if (page==='survey' && !dlg.open) refresh().catch(failure)},2000)
 }
 function addSnapshot(snapshot, timed) {
+  prepareIdentities(snapshot)
   if (timed) {
     // Bound unattended map history without deleting manual or imported scans.
     timedScans.push(snapshot)
@@ -172,7 +174,7 @@ async function scanNow(auto=false, requestAccess=false) {
       if (stale()) return
       result={time:clock(),radios:recent().radios.map((r,i)=>{
         const rssi=Math.round(Math.max(-90,Math.min(-30,r.rssi+3*Math.sin(i+doc.scans.length))))
-        return {...r,rssi,snr:rssi-r.noise}
+        return {...r,rssi,snr:rssi-r.noise,ap_identity:r.ap_identity}
       })}
     } else {
       if (requestAccess && prefs.platform==='darwin') {

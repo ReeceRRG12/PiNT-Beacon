@@ -12,7 +12,7 @@ import time
 
 import webview
 
-from beacon import (VERSION, flow, flow_control, flow_discovery, flow_native, iperf, preferences,
+from beacon import (VERSION, flow, flow_control, flow_discovery, flow_native, identity, iperf, preferences,
                     reports, spectrum_usb, throughput, traces, updates, workspace)
 from beacon.av import live as av_live, path as av_path, plan as av_plan, report as av_report
 from beacon.av.fixtures import example as av_example
@@ -22,7 +22,7 @@ UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
-    scripts = ["radio", "demo", "core", "map", "walk_model", "walk_capture", "walk_report", "walk",
+    scripts = ["radio", "demo", "core", "identity", "map", "walk_model", "walk_capture", "walk_report", "walk",
                "survey", "review",
                "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test", "av",
                "attenuation_model", "attenuation_capture", "attenuation_export", "attenuation_library",
@@ -34,6 +34,7 @@ def render(desktop=True):
     kit = dict(profiles=av_plan.PROFILES, examples=av_plan.FIXTURES, changes=av_path.CHANGES,
                sample=av_example())
     constants = "const avKit = " + json.dumps(kit).replace("<", "\\u003c") + ";\n"
+    constants += "const demoBeacons = " + json.dumps(identity.examples()).replace("<", "\\u003c") + ";\n"
     return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
                                          for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css",
                                                       "attenuation.css", "attenuation_library.css", "av.css", "walk.css")))
@@ -620,6 +621,13 @@ class Desktop:
         if path.suffix.lower() != ".beacon":
             raise ValueError("Open a .beacon document.")
         doc, revision = workspace.read_snapshot(path)
+        # Derive the same view for old surveys. Never rely on cached claims
+        # in an imported file, and don't change its on-disk representation.
+        for scan in doc.get("scans", []):
+            for radio in scan["radios"]:
+                radio.pop("ap_identity", None)
+                if details := identity.from_radio(radio):
+                    radio["ap_identity"] = details
         self._av_reset()
         self.flow_native_stop()
         self._demo = doc["mode"] != "live"

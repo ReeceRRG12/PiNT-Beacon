@@ -15,6 +15,8 @@ from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 
+from .identity import from_radio
+
 
 RADIO = {
     "SSID": "ssid", "BSSID": "bssid", "RSSI (dBm)": "rssi", "SNR (dB)": "snr",
@@ -37,6 +39,11 @@ BEACON = {
     "BSS colour": "bss_colour", "Beacon interval (TU)": "beacon_interval_tu",
     "Beacon interval (ms)": "beacon_interval_ms",
     "Disabled bitmap": "disabled_subchannel_bitmap",
+}
+IDENTITY = {
+    "AP name": "name", "WPS device name": "device", "Advertised make": "make",
+    "Model": "model", "Model number": "number", "BSSID OUI registrant": "oui",
+    "AP field sources": "sources", "AP field conflicts": "conflicts",
 }
 
 
@@ -105,6 +112,7 @@ def _beacons(workspace):
                 **_fields(RADIO, radio), **_fields(BEACON, radio),
                 "Associated BSSID": link.get("bssid") if isinstance(link, dict) else None,
                 "Radio JSON": _json(radio) if radio else None,
+                **_fields(IDENTITY, from_radio(radio)),
             }
 
 
@@ -128,7 +136,7 @@ def csv_report(workspace: dict) -> bytes:
     plans = {p["id"]: p for p in workspace.get("plans", [])}
     columns = dict.fromkeys([
         "Mode", "Survey", "Record", *_poll({}, {}), "Samples JSON", "Tests JSON",
-        "Scan", *BEACON, "Associated BSSID", "Radio JSON",
+        "Scan", *BEACON, "Associated BSSID", "Radio JSON", *IDENTITY,
     ])
     output = io.StringIO(newline="")
     # Quoted text stays in one cell when a spreadsheet splits on commas, semicolons and tabs.
@@ -154,7 +162,8 @@ NAVY, TEAL, INK, PALE = "12243B", "007769", "20364B", "EFF5F8"
 INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 WIDTHS = {"Room": 28, "Note": 54, "SSID": 30, "BSSID": 22, "Observed BSSIDs": 44,
           "Target": 36, "Plan": 25, "Plan ID": 38, "Message": 42, "Interface": 24,
-          "Security": 24, "Provider": 23, "Trace": 65, "IPv4": 18}
+          "Security": 24, "Provider": 23, "Trace": 65, "IPv4": 18,
+          **{name: 28 for name in IDENTITY}, "AP field sources": 55}
 
 
 @cache
@@ -370,7 +379,7 @@ def xlsx_report(workspace: dict) -> bytes:
     _put(index["A2"], "  Survey overview", colour=TEAL, bold=True)
     _calculator(book)
     _table(book, "Beacons", "Beacon observations", "One row per observed radio. An empty scan keeps its timestamp.",
-           ["Scan", "Room", "Time (UTC)", *RADIO, *BEACON, "Associated BSSID", "Radio JSON"],
+           ["Scan", "Room", "Time (UTC)", *RADIO, *BEACON, "Associated BSSID", "Radio JSON", *IDENTITY],
            _beacons(workspace))
     _table(book, "Throughput", "Throughput history", "Measured across the active network path at test time.",
            ["Pin", "Room", *TEST, "Before JSON", "After JSON", "Provider JSON"], tests)

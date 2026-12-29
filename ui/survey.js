@@ -70,6 +70,7 @@ function connectionDetails() {
   return `<div class="split"><div><h2>${icon('wifi',19)} ${live?esc(link.ssid||'Associated AP'):link.status==='disconnected'?'Disconnected':'Waiting for Wi-Fi'}</h2>
     <div class="sub">${live?`${fmt(link.bssid)} <em>·</em> ${fmt(link.band,' GHz')} <em>·</em> Ch ${fmt(link.channel)} <em>·</em> ${fmt(link.width,' MHz')}`:esc(link.status)}</div></div>
     <div class="row">${isDemo()?'':btn('refresh','Refresh','sync')}${btn('link','Connection details','info')}</div></div>
+    ${apAt(link,link.time??(isDemo()?recent()?.time:null))}
     ${link.message?alertBox(link.message)+btn('permission','Wi-Fi permissions','gear','text'):''}
     <div class="metrics">${[['Signal',link.rssi,'dBm'],['SNR',link.snr,'dB'],['Noise',link.noise,'dBm'],['Tx PHY',link.tx_rate,'Mbps'],['MCS',link.mcs,''],['Streams',link.nss,'']].map(([k,v,u])=>
       `<div><small>${k}</small><strong>${fmt(v)} <small>${u}</small></strong></div>`).join('')}</div>`
@@ -79,7 +80,7 @@ function connectionModal() {
     ['PHY',link.phy],['Security',link.security],['Channel',link.channel],['Country',link.country],
     ['Tx PHY (Mbps)',link.tx_rate],['Rx PHY (Mbps)',link.rx_rate],['Traffic Rx (Mbps)',link.traffic_rx],['Traffic Tx (Mbps)',link.traffic_tx]])+
     alertBox('PHY rates are negotiated link speeds. Traffic rates use adapter counters. MCS and streams are best effort during a timed capture.')+
-    raw(link),'',true)
+    apAt(link,link.time??(isDemo()?recent()?.time:null))+raw(link),'',true)
 }
 function prepareSample(point={}) {
   if (working || walkSession) return
@@ -169,6 +170,7 @@ function pinDetails(m) {
     facts([['Avg RSSI',fmt(stats.rssi,' dBm')],['Avg SNR',fmt(stats.snr,' dB')],['Avg Tx PHY',fmt(mean(samples,'tx_rate'),' Mbps')],
       ['AP changes',stats.changes],['MCS mode',mode(samples,'mcs')],['MCS readings',samples.filter(s=>s.mcs!=null).length+' / '+samples.length],
       ['Streams',mode(samples,'nss')],['Width',fmt(last.width,' MHz')]])+
+    apAt(last,last.time||m.time)+
     `<label>Field notes<textarea id="fieldnote" data-pin="${m.id}"></textarea></label>
     <h3>Test path at this pin</h3>
     ${desktop&&!prefs.training&&!isDemo()?`<div class="lab"><div class="row">

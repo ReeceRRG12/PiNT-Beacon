@@ -10,7 +10,7 @@ import webview
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import Desktop, render
-from beacon import updates
+from beacon import identity, updates
 
 
 class RadioFixture(Desktop):
@@ -30,6 +30,9 @@ class RadioFixture(Desktop):
         one = self.connection()
         two = dict(one, bssid="02:00:00:00:00:02", rssi=-80, freshness="cached")
         three = dict(one, bssid="02:00:00:00:00:03", band="5", channel=36, frequency=5180)
+        body = b'\x00\x13\x92\x03<img data-test="ap"> & <b>Lab</b>'
+        two["ie_hex"] = (bytes((221, len(body))) + body).hex()
+        two["ap_identity"] = identity.from_radio(two)
         return {"time": "2026-12-18T12:00:00Z", "radios": [one, two, three]}
 
 
@@ -62,6 +65,8 @@ def exercise(window, backend, errors):
         check("$$('#chart g[data-radio]').length===2 && $('#chart g[opacity]').textContent.includes('Not heard in this scan')")
         js("perform('radio:1')")
         check("dlg.open && dlg.innerText.includes('Windows returned an earlier reading')")
+        check("$('.ap-details').innerText.includes('<b>Lab</b>') && !document.querySelector('[data-test=ap]')")
+        check("$('#chart').textContent.includes('<img data-test=') && !JSON.stringify(doc).includes('ap_identity')")
         js("dlg.close(); perform('page:review')")
         check("$('#page').innerText.includes('Unseen') && !$('#page').innerText.includes('-80')")
         js("perform('review:compare')")

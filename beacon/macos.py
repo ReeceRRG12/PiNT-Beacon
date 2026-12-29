@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .ie import frequency, parse_ies, planned_center
+from .identity import ie_bytes
 
 _APP = "PiNT Beacon Radio.app"
 _ROOT = Path(__file__).resolve().parents[1]
@@ -107,15 +108,15 @@ def _permission_hint(state):
     return _location_settings()
 
 
-def _radio(row: dict) -> dict:
+def _radio(row: dict, *, scanned=False) -> dict:
     """Combine CoreWLAN with advertised parameters and preserve both if they differ."""
     # CoreWLAN exposes neither a frame timestamp nor an observation identifier.
     # The helper's completion time cannot establish the age of a scan entry.
     row.update(freshness="unknown", observation_id=None, observed_at=None)
     primary, band = row.get("channel"), row.get("band")
     row["frequency"] = frequency(primary, band)
-    if row.get("ie_hex"):
-        info = parse_ies(bytes.fromhex(row["ie_hex"]), primary, band)
+    if scanned or "ie_hex" in row:
+        info = parse_ies(ie_bytes(row.get("ie_hex")), primary, band, row.get("bssid"))
         for key in ("security", "country"):
             advertised = info.pop(key)
             if row.get(key) and advertised and row[key] != advertised:
@@ -149,7 +150,7 @@ def scan() -> list[dict]:
     result = _read("scan", 35)
     if "networks" not in result:
         raise RuntimeError(_permission_hint(result.get("permission")))
-    return sorted((_radio(item) for item in result["networks"]),
+    return sorted((_radio(item, scanned=True) for item in result["networks"]),
                   key=lambda item: item.get("rssi") or -1000, reverse=True)
 
 

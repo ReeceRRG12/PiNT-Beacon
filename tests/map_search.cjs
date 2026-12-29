@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const ui=vm.createContext({document:{querySelector:()=>({href:''})}})
-for (const name of ['core','radio','map'])
+for (const name of ['core','radio','identity','map'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),ui)
 // Equivalent Unicode spellings match, but keep the two distinct SSID values.
 ui.names=['Café','Cafe\u0301','Cafe']

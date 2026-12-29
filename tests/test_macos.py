@@ -104,6 +104,19 @@ class MacCollector(unittest.TestCase):
         self.assertIsNone(reset["traffic_rx"])
         self.assertIsNone(changed["traffic_rx"])
 
+    def test_existing_scan_decodes_name_and_keeps_rows_without_valid_elements(self):
+        raw = "dd08001392034C61622D"
+        networks = [link(ie_hex=raw, rssi=-31), link(bssid="00:13:92:11:22:33", rssi=-60),
+                    link(ie_hex="123x", rssi=-75)]
+        with patch.object(macos, "_read", return_value={"networks": networks}) as reader:
+            named, owner, malformed = macos.scan()
+        reader.assert_called_once_with("scan", 35)
+        self.assertEqual(named["ie_hex"], raw)
+        self.assertEqual(named["ap_identity"]["name"], "Lab-")
+        self.assertEqual(owner["ap_identity"], {"oui": "Ruckus Wireless"})
+        self.assertNotIn("ap_identity", malformed)
+        self.assertEqual(malformed["ie_hex"], "123x")
+
     def test_scan_preserves_raw_fields_and_distinguishes_control_and_centre(self):
         raw = "c005012a0000000b050200660000"
         data = [{"band": "2.4", "channel": 1, "width": 20, "rssi": -89},

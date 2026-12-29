@@ -1,10 +1,14 @@
-PiNT Beacon 0.8.9
+PiNT Beacon 0.9.0
 Third-party notices for macOS arm64 and Windows x64
 ===================================================
 
 The MIT licence for PiNT Beacon covers the original application code.
 Bundled software remains subject to the terms reproduced below. Please
 keep these notices with the desktop packages when redistributing them.
+
+Offline BSSID prefix lookup uses selected MA-L assignments from the IEEE
+Registration Authority public register, retrieved on 29 December 2026.
+https://standards-oui.ieee.org/oui/oui.csv
 
 Local PiNT Flow server discovery uses python-zeroconf 0.154.1
 (LGPL-2.1-or-later) and ifaddr 0.2.0 (MIT). Their copyright notices and

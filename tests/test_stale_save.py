@@ -28,6 +28,21 @@ class SurveySaves(unittest.TestCase):
     def save(self, copy=False):
         return self.editor.save(self.draft, copy, 1)
 
+    def test_rebuild_legacy_scan_details_without_trusting_or_writing_cached_values(self):
+        raw = "dd07001392034c6162"
+        self.initial["scans"] = [{"time": "2026-12-03T15:30:00Z", "radios": [
+            {"ie_hex": raw, "ap_identity": {"name": "Forged"}}, {"ssid": "Lab"},
+            {"ap_identity": {"make": "Forged"}}]}]
+        self.path.write_text(json.dumps(self.initial), encoding="utf8")
+        before = self.path.read_bytes()
+        with patch.object(app, "collector", side_effect=AssertionError("Unexpected scan")):
+            found, empty, forged = self.editor.reopen_file(1)["scans"][0]["radios"]
+        self.assertEqual(found["ap_identity"], {"name": "Lab", "sources": {"name": "Ruckus"}})
+        self.assertEqual(found["ie_hex"], raw)
+        self.assertNotIn("ap_identity", empty)
+        self.assertNotIn("ap_identity", forged)
+        self.assertEqual(before, self.path.read_bytes())
+
     def test_two_windows_save_as_then_autosave_only_changes_copy(self):
         other = app.Desktop(smoke=True)
         doc = other.open_file(1)

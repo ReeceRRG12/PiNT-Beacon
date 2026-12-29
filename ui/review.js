@@ -50,10 +50,10 @@ function comparison() {
   const options=scanChoices()
   return `<section class="panel content"><div class="row"><label>Baseline${select('from',options,fromIndex,'Baseline')}</label>
     <label>Compare with${select('to',options,toIndex,'Comparison')}</label></div>
-    <p>Matched by BSSID. Missing identities are excluded. Changed covers SSID, channel, width, centre, band or security, where both scans reported it. Signal change is shown separately.${older?' '+older+(older===1?' older entry':' older entries')+' not heard during the scans left out.':''}</p>
-    ${fromIndex===toIndex?alertBox('Choose two different scans.'):`<div class="scroll"><table><thead><tr><th>Network</th><th>BSSID</th><th>Baseline</th><th>Comparison</th><th>RSSI change</th><th>Observation</th></tr></thead>
+    <p>Matched by BSSID. Rows without a BSSID are excluded. Changed covers SSID, channel, width, centre, band or security, where both scans reported it. Signal change is shown separately.${older?' '+older+(older===1?' older entry':' older entries')+' not heard during the scans left out.':''}</p>
+    ${fromIndex===toIndex?alertBox('Choose two different scans.'):`<div class="scroll"><table><thead><tr><th>Network</th><th>BSSID</th><th>Access point</th><th>Baseline</th><th>Comparison</th><th>RSSI change</th><th>Observation</th></tr></thead>
     <tbody>${list.map(({first,last,delta,change},i)=>`<tr data-action="diff:${i}"><td><button class="cell">${esc(label(last||first))}</button></td><td class="mono">${esc((first||last).bssid)}</td>
-      <td>${channel(first)}</td><td>${channel(last)}</td><td>${delta>0?'+':''}${fmt(delta,' dB')}</td><td>${change}</td></tr>`).join('')}</tbody></table></div>`}
+      <td>${apCell(last||first)}</td><td>${channel(first)}</td><td>${channel(last)}</td><td>${delta>0?'+':''}${fmt(delta,' dB')}</td><td>${change}</td></tr>`).join('')}</tbody></table></div>`}
     </section>`
 }
 const questions=[['symptom','What happened, where and when?'],['device','Affected device and application'],['expected','Expected behaviour'],['tried','Checks already tried or changes made']]

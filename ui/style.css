@@ -152,6 +152,13 @@ button.cell{color:var(--ink);font-size:13px;font-weight:580;gap:11px}
 .mono,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--soft)}
 small{font-size:12px;color:var(--muted);font-weight:450}
 td small{font-size:11px}
+.ap-cell bdi{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+.ap-details{margin-top:20px;border-top:1px solid var(--edge)}
+.ap-details .facts{margin-top:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ap-details p,.ap-reading{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.ap-reading{margin-top:9px;color:var(--soft)}
+.ap-reading small{display:inline-block;margin-left:6px}
+@media(max-width:600px){.ap-details .facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .signal{gap:5px}
 .bars{display:inline-flex;gap:2px;align-items:flex-end;margin-right:3px}
 .bars s{width:3px;height:4px;background:var(--unlit);border-radius:1px}
