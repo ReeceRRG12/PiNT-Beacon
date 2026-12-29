@@ -1,4 +1,5 @@
 """Opt-in webview integration test. All selectors and radio calls use fixtures."""
+import csv
 import sys
 import tempfile
 import time
@@ -81,12 +82,123 @@ def exercise(window, folder, failures):
         until("!document.querySelector('dialog').open")
         if MONTEREY:
             until("$('#toast.show')?.innerText==='Report saved.' && getComputedStyle($('#toast')).visibility==='visible'")
-        assert 'DEMO DATA' in (folder / "fixture.html").read_text(encoding="utf-8")
+        html = (folder / "fixture.html").read_text(encoding="utf-8")
+        assert "DEMO DATA" in html and "SIMULATED · Walk 1" in html
+        assert "Observed AP change" in html and "Marked dropout" in html and "02:4a:be" not in html
         click("project")
         click("save")
         until("saved && !dirty")
         demo = workspace.read(folder / "fixture.beacon")
         assert demo["mode"] == "demo"
+        # The unequal demo uses the same projection and controls as a new walk.
+        click("page:survey")
+        click("walk:mode")
+        until("$('#walk-route')?.width>300 && $('#walk-inspect')?.innerText.includes('At tap time')")
+        js("""window.point=(x,y,type='tap')=>{
+            const image=$('#drawing img'),r=image.getBoundingClientRect()
+            const fire=(name,offset=0)=>image.dispatchEvent(new PointerEvent(name,{bubbles:true,
+              pointerType:'mouse',pointerId:5,isPrimary:true,button:0,
+              clientX:r.left+x*r.width+offset,clientY:r.top+y*r.height}))
+            fire('pointerdown')
+            if (type==='drag') fire('pointermove',-80)
+            if (type==='resize') window.dispatchEvent(new Event('resize'))
+            if (type==='scroll') $('.viewport').dispatchEvent(new Event('scroll'))
+            fire('pointerup')
+            image.click()
+        }; point(.4125,.44)""")
+        assert "5 s · Reading" in js("$('#walk-inspect').innerText")
+        js("""$('#walk-seek').value=WalkModel.derive(doc.walks[0]).events.findIndex(e=>e.row.ms===20000)
+              $('#walk-seek').dispatchEvent(new Event('input'))""")
+        assert "20 s · Reading" in js("$('#walk-inspect').innerText")
+        js("""{const r=$('#drawing img').getBoundingClientRect()
+             point(.675+17/r.width,.44+.38*8/20-12/r.height)}""")
+        assert "18 s · Reading · AP change" in js("$('#walk-readout').textContent")
+        js("""{const r=$('#drawing img').getBoundingClientRect()
+             point(.675-17/r.width,.44+.38*4.5/20+12/r.height)}""")
+        assert "14.5 s · Marked dropout" in js("$('#walk-readout').textContent")
+        js("$('#walk-metric').value='snr'; $('#walk-metric').dispatchEvent(new Event('change'))")
+        assert "25 dB" in js("$('.walk-key').innerText")
+        click("walk:csv")
+        until("!working")
+        with (folder / "fixture.csv").open(encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        assert all(r["Source"] == "SIMULATED" and r["Time (UTC)"].endswith("Z") for r in rows)
+        readings = [r for r in rows if r["Event"] == "Reading"]
+        assert len(readings) == 31 and len([r for r in readings if r["Observed AP change"] == "Yes"]) == 1
+        assert not readings[5]["Tap X"] and readings[5]["RSSI (dBm)"]
+        assert abs(float(readings[5]["Estimated X"]) - .4125) < .0001
+        assert abs(float(readings[20]["Estimated Y"]) - .63) < .0001
+        assert len([r for r in rows if r["Event"] == "Tap"]) == 3
+        assert len([r for r in rows if r["Event"] == "Marked dropout"]) == 1
+        js("point(.675,.44)")
+        click("walk:correct")
+        js("point(.7,.42)")
+        until("!dirty")
+        adjusted = workspace.read(folder / "fixture.beacon")["walks"][0]["segments"][0]
+        assert adjusted["readings"] == demo["walks"][0]["segments"][0]["readings"]
+        assert abs(adjusted["taps"][1]["x"] - .7) < .005 and adjusted["taps"][1]["ms"] == 10000
+        click("walk:start")
+        until("walkSession?.state==='armed' && $('#drawing img').naturalWidth>0")
+        assert js("doc.walks.length===1 && !dlg.open")
+        js("point(.2,.44)")
+        until("walkSession.samples>0")
+        click("plus")
+        click("plus")
+        js("point(.45,.4,'drag');point(.4,.4,'scroll');point(.4,.4,'resize')")
+        until("$('.viewport').scrollLeft>0")
+        assert js("walkSession.part.taps.length===1 && !dlg.open")
+        js("point(.46,.4)")
+        assert abs(js("walkSession.part.taps[1].x") - .46) < .005
+        click("walk:undo")
+        click("walk:mark")
+        click("walk:pause")
+        click("page:map")
+        assert js("page==='survey' && walkSession.part.taps.length===1 && walkSession.part.dropouts.length===1")
+        until("!dirty")
+        checkpoint = workspace.read(folder / "fixture.beacon")
+        assert "finish" not in checkpoint["walks"][1]
+        click("walk:resume")
+        assert js("walkSession.walk.segments.length===1")
+        js("point(.5,.4)")
+        until("walkSession.part.readings.length>0")
+        # An external edit pauses autosave. The draft must survive Finish and Save As.
+        workspace.atomic(folder / "fixture.beacon", workspace.serialise(demo))
+        js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,cancelable:true}))")
+        until("saveConflict && dirty && !$('#save-conflict').hidden")
+        assert js("walkSession.running && $('#save-conflict [data-action=reopen]').hidden")
+        click("walk:finish")
+        click("walk:tail")
+        until("!walkSession && dirty && saveConflict")
+        assert workspace.read(folder / "fixture.beacon") == demo
+        click("saveas")
+        until("!walkSession && !dirty && !!$('#walk-seek')")
+        recorded = workspace.read(folder / "copy.beacon")
+        assert len(recorded["walks"][1]["segments"]) == 2
+        assert recorded["measurements"] == demo["measurements"]
+        assert recorded["scans"] == demo["scans"]
+        workspace.atomic(folder / "fixture.beacon", workspace.serialise(recorded))
+        click("project")
+        click("open")
+        until("!working && page==='map' && !walkSession && !dirty")
+        click("page:survey")
+        click("walk:mode")
+        until("!!$('#walk-seek') && !walkSession")
+        click("walk:start")
+        until("walkSession?.state==='armed' && $('#drawing img').naturalWidth>0")
+        js("point(.2,.4)")
+        until("walkSession.samples>0")
+        click("walk:finish")
+        js("point(.6,.4)")
+        until("!walkSession && !dirty")
+        assert len(workspace.read(folder / "fixture.beacon")["walks"][2]["segments"][0]["taps"]) == 2
+        workspace.atomic(folder / "fixture.beacon", workspace.serialise(checkpoint))
+        click("project")
+        click("open")
+        until("!working && page==='map' && !walkSession && !dirty")
+        click("page:survey")
+        click("walk:mode")
+        until("$('#page').innerText.includes('Interrupted checkpoint') && !walkSession")
+        print("Walk demo, gestures, segments, save, finish and checkpoint review passed.")
         # An older demo can have measurements but no scan to simulate further readings from.
         demo.update(name="Empty demo", scans=[])
         workspace.atomic(folder / "fixture.beacon", workspace.serialise(demo))
@@ -113,6 +225,24 @@ def exercise(window, folder, failures):
             until("!!$('#pdfpage')")
         click("choose")
         until("!!document.querySelector('#drawing img')")
+        # A separate live-mode fixture checks the associated query path.
+        # No radio, scan, traffic test or real file picker is available here.
+        click("walk:mode")
+        click("walk:start")
+        until("walkSession?.state==='armed' && $('#drawing img').naturalWidth>0")
+        js("point(.1,.3)")
+        until("walkSession.samples>=2")
+        js("scanNow(true); refresh(); void 0")
+        click("walk:finish")
+        js("point(.8,.3)")
+        until("!walkSession && !!$('#walk-seek')")
+        assert js("!doc.scans.length && !doc.walks[0].simulated && !doc.measurements.length")
+        assert js("doc.walks[0].segments[0].readings.every(r=>r.radio.ssid==='Test <lab>' && r.radio.mcs===null)")
+        click("walk:stationary")
+        click("dropPlan")
+        assert js("!dlg.open && doc.plans.length===1 && $('#toast').textContent.includes('recorded walk')")
+        # Start the existing stationary fixture with its own unreferenced plan.
+        js("useWorkspace({...blank('Test survey'),plans:doc.plans})")
         js("duration=5; prepareSample({plan_id:planId, x:.4, y:.2})")
         field("#room", "Room 1")
         click("begin")
@@ -267,6 +397,8 @@ if __name__ == "__main__":
         def picker(title, extensions, name=None):
             if title == "Floor plan":
                 assert ("pdf" in extensions) == (not workspace.pdf_import_limit())
+            if name and name.endswith(" copy.beacon"):
+                return folder / "copy.beacon"
             return folder / ("fixture." + extensions[0])
         failures = []
         # WebView2 sends no scroll or dialog close events to a hidden window, so on Windows show it off screen.

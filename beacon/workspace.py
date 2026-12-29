@@ -19,7 +19,7 @@ from typing import NamedTuple
 
 from PIL import Image, ImageOps
 
-from . import attenuation, iperf_tool, lab
+from . import attenuation, iperf_tool, lab, walks
 
 MAX_SIZE = 96 * 1024 * 1024
 _IMAGES = ("data:image/png;base64,iVBOR", "data:image/jpeg;base64,/9j/")
@@ -79,6 +79,8 @@ def validate(doc):
         require(all(isinstance(r, dict) for r in s["radios"]))
     # Legacy workspaces remain byte-for-byte untouched on open. The extension
     # is only added when the first experiment is created.
+    if "walks" in doc:
+        walks.validate(doc["walks"], ids, doc["mode"] == "demo")
     if "lab" in doc:
         lab.validate(doc["lab"], doc["mode"] == "demo", numbers)
     if "attenuation" in doc:

@@ -1,6 +1,7 @@
 function reviewPage() {
   return heading('Review', 'Check the measurements, compare scans and prepare the engineer handover.',
-    btn('export:csv','CSV','export')+btn('export:xlsx','Excel','export','primary'))+
+    (doc.walks?.length?btn('walk:csv','Walk CSV','export'):'')+
+    btn('export:csv',doc.walks?.length?'Pins and scans CSV':'CSV','export')+btn('export:xlsx','Excel','export','primary'))+
     `<div class="segmented reviewnav">${[['checks','Survey checks'],['compare','Compare scans'],['case','Handover']].map(([tab,name])=>
        btn('review:'+tab,name,'',reviewTab===tab?'chosen':'')).join('')}</div>`+
     (reviewTab==='checks'?checks():reviewTab==='compare'?comparison():handoverForm())
@@ -59,9 +60,9 @@ const questions=[['symptom','What happened, where and when?'],['device','Affecte
 function handoverForm() {
   return `<section class="panel content"><h2>Incident notes</h2><p>Describe what the user saw. Beacon will attach the signal checks, observations and test results.</p>
     <div class="formgrid">${questions.map(([key,q])=>`<label>${q}<textarea data-case="${key}">${esc(doc.case[key])}</textarea></label>`).join('')}</div>
-    <div class="split"><p>${doc.measurements.length} measurements · ${doc.scans.length} scans · ${doc.plans.length} plans</p>
+    <div class="split"><p>${doc.measurements.length} measurements · ${doc.walks?.length||0} walks · ${doc.scans.length} scans · ${doc.plans.length} plans</p>
     <div class="row">${btn('save','Save workspace','save')}${btn('export:html','Export handover','export','primary')}</div></div>
-    ${alertBox('The offline HTML summary includes room names and notes. Send the .beacon file separately for raw traces, identifiers and embedded plans. Review sensitive information before sharing.')}
+    ${alertBox('The offline HTML summary includes room names, notes and walk routes with floor names and relative positions. Send the .beacon file separately for raw traces, identifiers and embedded plans. Review sensitive information before sharing.')}
     </section>`
 }
 // What a stored speed test could not measure or confirm, as plain text.
@@ -82,7 +83,8 @@ function handover() {
       <p>RSSI ${fmt(s.rssi,' dBm')} · SNR ${fmt(s.snr,' dB')} · Tx PHY ${fmt(mean(m.samples,'tx_rate'),' Mbps')}</p>
       <p>${esc(m.note)}</p>${m.tests.map(t=>`<p>${esc(t.end)} · ${esc(t.provider)} · Down ${fmt(t.download,' Mbps')} · Up ${fmt(t.upload,' Mbps')} · ${t.provider==='iPerf3'?'Loaded ICMP':'HTTP'} ${fmt(t.latency,' ms')}${esc(testNotes(t))}</p>`).join('')}
       <p>${advice(s)}</p></article>`
-    }).join('')||'No samples captured.'}
+    }).join('')||'No stationary samples captured.'}
+    ${doc.walks?.length?WalkReport.handover():''}
     <h2>Scan evidence</h2>${doc.scans.map(s=>{
       const check=secondary(s,limits)
       return `<p>${esc(s.room)} · ${esc(s.time)} · ${s.radios.length} beacons · Secondary ${fmt(check.best?.rssi,' dBm')} (${check.status})</p>`

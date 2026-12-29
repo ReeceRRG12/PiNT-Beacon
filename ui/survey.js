@@ -1,7 +1,10 @@
 function surveyPage() {
+  const modes='<div class="segmented">'+btn('walk:stationary','Stationary','pin',walkMode?'':'chosen')+
+    btn('walk:mode','Walk','survey',walkMode?'chosen':'')+'</div>'
+  if (walkMode) return Walk.page(modes)
   const options = doc.plans.map(p=>[p.id,p.name])
   return heading('Site survey', 'Stand at the measurement point, then capture a sample or click the floor plan.',
-    select('duration',[5,10,15,30].map(v=>[v,v+' seconds']),duration,'Sampling window')+btn('capture','Capture sample','pin','primary'))+
+    modes+select('duration',[5,10,15,30].map(v=>[v,v+' seconds']),duration,'Sampling window')+btn('capture','Capture sample','pin','primary'))+
     `<section class="panel link" id="link">${connectionDetails()}</section>
     <section class="panel plan">
       <div class="split listhead"><h2>Floor plan</h2><div class="row">
@@ -36,20 +39,23 @@ function enablePan() {
   let shown=false
   const image=$('#drawing img')
   const remember=()=>{planView={id:planId,zoom,left:viewport.scrollLeft,top:viewport.scrollTop}}
+  const gestures=walkMode && Walk.bind(viewport,image)
   const fit=()=>{
     if (!image.naturalWidth || !image.naturalHeight || !image.isConnected) return
     // Fit both very tall and very wide plans before applying the zoom factor.
     const width=Math.min(viewport.clientWidth, window.innerHeight*.48*image.naturalWidth/image.naturalHeight)
     image.parentElement.style.width=width*zoom+'px'
+    if (gestures) gestures.fit()
     if (!shown && kept.id===planId) viewport.scrollTo(kept.left*zoom/kept.zoom,kept.top*zoom/kept.zoom)
     shown=true
     remember()
   }
-  viewport.onscroll=()=>{if (shown) remember()}
+  viewport.onscroll=()=>{if (shown) remember();if (gestures) gestures.cancel()}
   image.onload=fit
   viewport.fit=fit
   if (image.complete) fit()
   viewport.oncontextmenu=e=>e.preventDefault()
+  if (gestures) return
   viewport.onpointerdown=e=>{
     if (e.button!==2) return
     viewport.setPointerCapture(e.pointerId)
@@ -76,7 +82,7 @@ function connectionModal() {
     raw(link),'',true)
 }
 function prepareSample(point={}) {
-  if (working) return
+  if (working || walkSession) return
   if (prefs.training && !isDemo()) return toast(trainingNotice)
   if (isDemo() && !recent()?.link) return toast(demoNotice)
   const m = point.id?point:null
@@ -92,16 +98,17 @@ async function readLink(sampling=false) {
   if (!isDemo()) return api().connection(sampling)
   const base=recent()?.link
   if (!base) return {status:'unavailable'}
+  if (base.status!=='connected') return {...base,time:clock()}
   const rssi=-48+Math.round(3*Math.cos(Date.now()/1250))
-  return {...base,rssi,snr:rssi-base.noise,time:clock()}
+  return {...base,rssi,snr:Number.isFinite(base.noise)?rssi-base.noise:null,time:clock()}
 }
 async function refresh() {
-  if (working || polling) return
+  if (working || polling || refreshing || walkMode) return
   const current=generation
   polling=true
   try {
     const latest=await readLink()
-    if (current!==generation || working) return
+    if (current!==generation || working || walkMode) return
     link=latest
     const section=$('#link')
     if (section) {
@@ -224,6 +231,8 @@ function planPins(id) {
   return doc.measurements.filter(m=>m.plan_id===id)
 }
 function removePlanDialog() {
+  if (doc.walks?.some(w=>w.plan_id===planId))
+    return toast('A recorded walk needs this floor plan. Keep it with the survey or start a new survey.')
   const pins=planPins(planId).length
   const pairs=(doc.attenuation?.profiles||[]).flatMap(p=>p.pairs).filter(x=>[x.pointA,x.pointB].some(p=>p?.planId===planId)).length
   modal('Remove '+plan().name,`<p>${pins?`${pins} ${pins===1?'measurement keeps its':'measurements keep their'} readings and room name but ${pins===1?'loses its':'lose their'} place on this plan.`:
@@ -233,6 +242,7 @@ function removePlanDialog() {
     btn('close','Cancel')+btn('dropPlanNow','Remove plan','','primary'))
 }
 function removePlan() {
+  if (walkSession || doc.walks?.some(w=>w.plan_id===planId)) return
   for (const m of planPins(planId)) m.plan_id=m.x=m.y=null
   doc.plans=doc.plans.filter(p=>p.id!==planId)
   planId=doc.plans[0]?.id
@@ -253,6 +263,7 @@ async function importPlan() {
       throw Error('This plan would leave no room for more readings in the survey file. Remove another plan, or start a new survey for this one.')
     planId=added.id
     doc.plans.push(added)
+    if (walkMode) Walk.select()
     zoom=1
     changed()
   } finally {endBusy();draw()}

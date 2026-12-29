@@ -81,7 +81,7 @@ async function download() {
 let refreshing=false
 let timedScans=[]
 function mayRefresh() {
-  return !labActive && interval>0 && !working && !dlg.open && page==='map' &&
+  return !walkSession && !labActive && interval>0 && !working && !dlg.open && page==='map' &&
     (!doc.scans.length || scanIndex===doc.scans.length-1)
 }
 function setIntervalSeconds(seconds) {
@@ -92,6 +92,7 @@ function setIntervalSeconds(seconds) {
   },interval*1000):null
 }
 function useWorkspace(next, opened=false, startOnMap=false) {
+  if (walkMode) Walk.reset()
   generation++
   doc=next
   labReset(opened)
@@ -147,6 +148,10 @@ function redrawAfterScan() {
   $('#beacons').scrollLeft=left
 }
 async function scanNow(auto=false, requestAccess=false) {
+  if (walkSession || polling) {
+    if (!auto) toast('Wait for the current radio reading or walk to finish.')
+    return
+  }
   if (prefs.training && !isDemo()) return toast(trainingNotice)
   if (isDemo() && !recent()) return toast(demoNotice)
   if (labActive) return toast('Scanning is paused during a Lab run.')
@@ -223,6 +228,8 @@ async function perform(action, event) {
     return
   }
   if (working) return
+  if (walkSession && !['walk','minus','plus','fit','save','saveas','close'].includes(cmd))
+    return toast('Finish the walk first. Your readings stay on this floor.')
   if (AttUI.running() && !['attCancel','attExtend'].includes(cmd))
     return toast('Finish or cancel the capture first. Automatic scanning is paused.')
   if (flowControlBlocked(cmd)) return toast('Finish or close the managed Flow session first.')
@@ -252,13 +259,14 @@ async function perform(action, event) {
   if (cmd.startsWith('ip')) return ipAction(cmd,arg)
   if (cmd.startsWith('lp')) return labPlanAction(cmd,arg)
   if (cmd.startsWith('lab')) return labAction(cmd,arg)
+  if (cmd==='walk') return Walk.action(arg)
   if (!desktop && ['live','open','reopen','permission','updates','import','settingsOS','request'].includes(cmd)) return needApp()
   if (prefs.training && (['live','new','speed','test'].includes(cmd) || cmd==='scan'&&!isDemo())) return toast(trainingNotice)
   if (!liveTools() && ['permission','request','settingsOS','updates','download'].includes(cmd)) return
   if (['live','open','demo','reopen'].includes(cmd)) {
     const current=generation
     await saveQueue
-    if (working || current!==generation) return
+    if (working || walkSession || current!==generation) return
     if (cmd==='reopen') {
       if (!saveConflict || labActive || AttUI.running() || flowControlBlocked(cmd)) return
       if (refreshing) return toast('Wait for the current scan to finish before reopening.')
@@ -376,7 +384,7 @@ async function perform(action, event) {
 document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]')?.dataset.action
   if (action) perform(action,event).catch(failure)
-  else if (event.target.matches('#drawing img')) {
+  else if (!walkMode && event.target.matches('#drawing img')) {
     const rect=event.target.getBoundingClientRect()
     // A click on the outermost pixel can land just outside the image.
     const at=(from,size)=>Math.min(1,Math.max(0,from/size))
@@ -397,7 +405,7 @@ document.addEventListener('change',e=>{
   if (id==='default-duration') updatePreferences({duration:Number(value)})
   if (id==='threshold') {threshold=checked;drawMap()}
   if (id==='duration') duration=+value
-  if (id==='floor') {planId=value;zoom=1;draw()}
+  if (id==='floor' && !walkSession) {planId=value;zoom=1;if(walkMode) Walk.select();draw()}
   if (id==='auto') {
     setIntervalSeconds(+value)
     if (+value!==interval) {e.target.value=interval;toast(trainingNotice)}
@@ -449,15 +457,13 @@ async function start() {
     page='lab'
     draw()
   } else if (desktop && prefs.liveMap) {
-    useWorkspace(blank('Nearby Wi-Fi'))
-    page='map'
-    draw()
+    useWorkspace(blank('Nearby Wi-Fi'),false,true)
     await scanNow(false,true)
   } else useWorkspace(example())
   if (prefs.updates && page!=='spectrum' && !prefs.lab && !isDemo()) {
     try {
       const release=await api().check_updates()
-      if (release && page!=='spectrum' && !working && !dlg.open && !labActive && !AttUI.running()) releaseDialog(release)
+      if (release && page!=='spectrum' && !walkSession && !working && !dlg.open && !labActive && !AttUI.running()) releaseDialog(release)
     } catch {}
   }
 }

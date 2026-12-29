@@ -46,7 +46,7 @@ class PackagingTests(unittest.TestCase):
 
     def test_current_release_metadata(self):
         version = package.VERSION
-        self.assertEqual(version, "0.8.8")
+        self.assertEqual(version, "0.8.9")
         self.assertEqual(package.MAC_MINIMUM, "12.3")
         self.assertEqual(package.mac_versions(version),
                          {"CFBundleShortVersionString": version, "CFBundleVersion": version})

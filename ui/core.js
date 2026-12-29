@@ -52,6 +52,7 @@ let doc, page='map', reviewTab='checks', band='5', sortBy='rssi', descending=tru
 let link={}, planId, zoom=1, duration=10, saved=false, dirty=false, working=false, cancelled=false
 let scanIndex=0, interval=0, timer, pollTimer, nextToast, focused=null, prefs={}, generation=0, error=''
 let fromIndex=0, toIndex=1, polling=false, saveQueue=Promise.resolve(), revision=0, saveConflict=false
+let walkMode=false, walkSession=null
 const isDemo = () => doc.mode === 'demo'
 const scan = () => doc.scans[scanIndex]
 const recent = () => doc.scans.at(-1)
@@ -64,8 +65,10 @@ function header() {
   banner.hidden=!saveConflict
   if (saveConflict) {
     const inSpectrum=page==='spectrum'
-    for (const button of banner.querySelectorAll('button')) button.hidden=inSpectrum
+    for (const button of banner.querySelectorAll('button'))
+      button.hidden=inSpectrum || (!!walkSession && button.dataset.action==='reopen')
     $('#conflict-hint').textContent=inSpectrum?'Leave Spectrum to use Save As or Reopen.':
+      walkSession?'Save As keeps a copy. Finish the walk before reopening.':
       'Save As keeps a copy. Reopen discards your edits and loads the file from disk.'
   }
   const spectrumLabel=$('#rf-origin')?.textContent||''
@@ -189,7 +192,7 @@ function save(as=false) {
       const a = document.createElement('a')
       a.href=url; a.download='Demo.beacon'; a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
-      dirty=false
+      if (revision===rev) dirty=false
     } else {
       const result=await api().save(snapshot,as,current)
       if (current!==generation) return

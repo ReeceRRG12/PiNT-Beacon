@@ -72,5 +72,21 @@ function example() {
         tx_rate:[720.6,288.2,576.5,960.8][i], mcs:[7,3,5,9][i], time:time(660-i*205-j)}
     })
   }))
+  doc.walks=[exampleWalk(link,radios[4])]
   return doc
+}
+
+// Unequal legs through the Level 1 doorways. All times, including taps, are simulated.
+function exampleWalk(link,other) {
+  const base=Date.now()-120000
+  const stamp=ms=>({ms,time:new Date(base+ms).toISOString()})
+  const taps=[[0,.15,.44],[10000,.675,.44],[30000,.675,.82]].map(([ms,x,y])=>({...stamp(ms),x,y}))
+  const readings=Array.from({length:31},(_,i)=>{
+    const at=stamp(i*1000), rssi=-50-Math.round(26*Math.sin(i*Math.PI/30))
+    const radio={...link,...(i>=18?other:{}),rssi,snr:rssi-link.noise,time:at.time}
+    return {...at,read_ms:0,radio}
+  })
+  const finish={...stamp(30000),reason:'finished'}
+  return {version:1,plan_id:'level-1',simulated:true,finish,
+    segments:[{start:stamp(0),taps,readings,dropouts:[stamp(14500)],end:finish}]}
 }

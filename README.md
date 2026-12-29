@@ -1,12 +1,19 @@
-# PiNT Beacon 0.8.8 (in development)
+# PiNT Beacon 0.8.9
 
-PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Stand where the problem occurs, record the laptop’s connection, map nearby beacons and hand the evidence to another engineer.
+PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Record your laptop’s connection as you walk a floor plan, take stationary samples, map nearby beacons and hand the evidence to another engineer.
 
-**[Published release v0.8.7 · Survey saves and measurement evidence](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.7)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.7/PiNT-Beacon-0.8.7-Windows-AMD64.zip)
+**[Published release v0.8.9 · Walking surveys](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.8.9)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.9/PiNT-Beacon-0.8.9-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.9/PiNT-Beacon-0.8.9-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.8.9/PiNT-Beacon-0.8.9-Windows-AMD64.zip)
 
-[Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
+[Walk a floor plan](docs/walking-survey.md) · [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.8.9
+
+- **Survey → Walk** records the associated link from the first tap. Tap at turns, undo a position, mark a dropout, pause and resume with a fresh position. Finish with a tap or keep the remaining readings unplaced. Each walk stays on one floor. Stationary pins keep their own averages.
+- Review the route by RSSI or SNR against the survey targets. Inspect times, measurements, estimated positions, gaps, disconnections and AP changes. Correct a tap without changing the observations. Try the [offline L-shaped example](docs/walking-survey.md#try-the-example-offline).
+- Walks save in the existing workspace with bounded checkpoints, conflict recovery and the same 96 MiB limit. Interrupted checkpoints reopen for review. Floor plans used by walks stay attached. Demo links are checked before recording. The Frequency map starts directly without a competing Survey refresh.
+- **Walk CSV** includes times, tap coordinates and separate estimates for all walks. The HTML handover adds route evidence without embedding the plan or raw radio identifiers. Physical walking checks on both platforms remain open.
 
 ### Changes in 0.8.8
 
@@ -61,7 +68,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 | Platform | Requirements | Getting started |
 | --- | --- | --- |
-| macOS | Apple Silicon, macOS 12.3 or later for the 0.8.8 candidate (13+ for PDF import). The 0.8.7 download requires 26+. | Open the DMG, drag **PiNT Beacon** into **Applications** and eject the disk image. Launch the app from Applications. |
+| macOS | Apple Silicon, macOS 12.3 or later (13+ for PDF import). | Open the DMG, drag **PiNT Beacon** into **Applications** and eject the disk image. Launch the app from Applications. |
 | Windows | Windows 11 x64 with Microsoft Edge WebView2 | Run the standalone EXE. If you prefer the ZIP, extract the whole folder and open `PiNT Beacon.exe` inside it. |
 
 The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
@@ -130,8 +137,10 @@ Use the gear in the top right to switch between **Midnight**, **Daylight** and *
 
 ### Survey
 
+Choose **Stationary** to capture a timed pin or **Walk** to record the laptop's link as you move. For a walk, choose the floor, press **Start walk** and tap where you are. Tap at each turn. The [walking survey guide](docs/walking-survey.md) explains placement, interruptions, saving and the offline example.
+
 - See the current association, RSSI, noise, SNR, channel and width, PHY, security, Tx/Rx rates, MCS, streams and interface details where available. The capture records a timestamped trace and counts observed BSSID transitions. A change alone cannot measure roam duration or establish why a call dropped.
-- Import PNG/JPEG drawings or PDF pages (PDF import requires macOS 13+ on Mac). Each plan is stored as an image up to 4096 pixels on its longest side. Drawings stay as PNG. A large photo or scan is stored as JPEG, and Beacon 0.8.0 and earlier cannot open a survey that contains one. Use Fit, zoom, scroll or right-drag. Select a pin or table row to inspect samples, edit a note or run a speed test. Shift-click a pin to repeat at the same coordinates. **Remove plan** takes a drawing out of the survey. Its measurements stay but lose their place on the plan.
+- Import PNG/JPEG drawings or PDF pages (PDF import requires macOS 13+ on Mac). Each plan is stored as an image up to 4096 pixels on its longest side. Drawings stay as PNG. A large photo or scan is stored as JPEG, and Beacon 0.8.0 and earlier cannot open a survey that contains one. Use Fit, zoom, scroll or right-drag. Select a pin or table row to inspect samples, edit a note or run a speed test. Shift-click a pin to repeat at the same coordinates. **Remove plan** takes a drawing out of the survey unless a walk uses it. Its measurements stay but lose their place on the plan.
 - A user-started test sends payload to an authorised [OpenSpeedTest server](https://github.com/openspeedtest/Speed-Test#server-requirements). Use a wired LAN endpoint such as `http://192.168.1.20:3000`. Beacon’s own single-stream HTTP client measures payload throughput, median HTTP latency and successive latency variation. It applies no overhead correction. Expect different numbers from a multi-stream browser test. Each direction is limited to 128 MiB of measured payload or roughly five seconds, with additional time possible for socket operations. If the upload fails, Beacon keeps the latency and download results and shows the reason. Cancellation takes effect between operations. Closing Beacon also cancels the test.
 - The system route may use Ethernet or a VPN. The history records Wi-Fi context before and after every completed test. It flags a change, or says when Beacon could not check for one. Throughput stays separate from negotiated link rate and live interface traffic.
 
@@ -141,7 +150,7 @@ Select 2.4, 5 or 6 GHz. Height is received signal in dBm. Horizontal span is nom
 
 A dashed vertical marker means only the primary frequency can be placed reliably. For standard 40/80 MHz groups on 5 or 6 GHz, a centre derived from the primary and width is labelled `center_source: channel plan`. Split 80+80 MHz operation uses two ranges. Puncturing data, where reported, is retained in the details. The plot shows the nominal channel envelope.
 
-Use **Scans** for previous snapshots. Timed scans run on the latest live map and pause when you inspect an older scan, open a dialogue or switch pages. Search and band selection survive refreshes. Each session keeps the latest 60 timed scans alongside the initial scan, manual captures and any previously loaded evidence. Reopened workspaces start on Manual so inspecting an existing file cannot add observations from the current site. Choose an interval to resume. CSV exports the complete survey.
+Use **Scans** for previous snapshots. Timed scans run on the latest live map and pause when you inspect an older scan, open a dialogue or switch pages. Search and band selection survive refreshes. Each session keeps the latest 60 timed scans alongside the initial scan, manual captures and any previously loaded evidence. Reopened workspaces start on Manual so inspecting an existing file cannot add observations from the current site. Choose an interval to resume. The pins and scans CSV exports the full scan history. Use **Walk CSV** for routes.
 
 These are OS scan snapshots. Counts include multiple BSSIDs that can belong to the same physical AP. Overlapping ranges do not measure airtime, spectrum energy, contention or non-Wi-Fi interference. AP-reported BSS load, if supplied, is a separate field. The OS may return cached or incomplete results. On Windows, a beacon last heard before the scan started is faded and marked **older**. Secondary coverage and **Compare scans** leave it out.
 
@@ -163,7 +172,7 @@ Before replacing an open survey, Beacon checks the file against the contents it 
 
 Use one editor at a time on shared or synchronised folders. The local save lock cannot coordinate other applications or computers that sync changes later.
 
-- **CSV** contains measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
+- **Walk CSV** contains all walk readings, tap positions, estimates and events. **CSV** contains stationary measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
 - Beacon runs locally without a listening web server, geographic tracking, account login or automatic uploads. The optional Flow controller opens a temporary authenticated listener only when explicitly authorised. The app never asks for Wi-Fi passwords or reads packet payloads. Use it only where authorised.
 - **Settings → Check for updates** looks for stable releases in the PiNT Beacon GitHub repository. Checking on launch is opt-in. Private repositories require an existing GitHub CLI sign-in. A compatible ZIP must match the expected platform name, size and GitHub SHA-256 digest. This checks integrity against GitHub’s metadata and does not independently authenticate the publisher. The download preserves macOS quarantine or Windows Mark of the Web. Save your survey before installing manually. No update is run automatically.
@@ -201,6 +210,9 @@ node tests/map_search.cjs
 node tests/survey_edits.cjs
 node tests/stale_save.cjs
 node tests/survey_time.cjs
+node tests/walk_model.cjs
+node tests/walk_capture.cjs
+node tests/walk_report.cjs
 node tests/lab_import.cjs
 node tests/lab_timeline.cjs
 node tests/spectrum_lab.cjs

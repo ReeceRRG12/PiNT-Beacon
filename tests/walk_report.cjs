@@ -1,0 +1,38 @@
+// The CSV is an evidence export. The printable handover omits radio IDs and the image.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
+const env=vm.createContext({document:{querySelector:()=>({href:''})}})
+const run=src=>vm.runInContext(src,env)
+for (const name of ['core','lab_io','demo','walk_model','walk_report']) run(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'))
+const w=env.exampleWalk({ssid:'=test',status:'connected',noise:-95,bssid:'02:00:00:00:00:01'},
+  {bssid:'02:00:00:00:00:02'})
+const s=w.segments[0]
+s.readings[7].radio={status:'disconnected'}
+s.readings[22].radio={status:'unavailable',message:'Permission denied'}
+s.taps.pop()
+env.data={plans:[{id:'level-1',name:'<office>;=test',image:'private-image'}],walks:[w],limits:{rssi:-67,snr:25}}
+const original=JSON.stringify(env.data)
+const report=run('doc=data;WalkReport')
+const html=report.handover()
+assert.match(html,/&lt;office&gt;/)
+assert.match(html,/Disconnected/)
+assert.match(html,/Link unavailable/)
+assert.match(html,/Observed AP change/)
+assert.match(html,/Marked dropout/)
+assert.doesNotMatch(html,/02:00:00|private-image|<office>/)
+const lines=report.csv().slice(1).trim().split('\r\n')
+const fields=line=>line.slice(1,-1).split('","')
+const headings=fields(lines.shift())
+const rows=lines.map(line=>Object.fromEntries(fields(line).map((v,i)=>[headings[i],v])))
+assert.equal(rows.filter(row=>row.Event==='Gap').length,1)
+assert.ok(rows.every(row=>row.Source==='SIMULATED' && row.Floor==="<office>;'=test"))
+const readings=rows.filter(row=>row.Event==='Reading')
+assert.equal(readings[0].SSID,"'=test")
+assert.equal(readings[7]['Reported state'],'disconnected')
+assert.equal(readings[7]['RSSI (dBm)'],'')
+assert.equal(readings[22].Message,'Permission denied')
+assert.equal(readings[20].Placement,'Unplaced')
+assert.equal(readings[20]['Estimated X'],'')
+assert.equal(readings[20]['Tap X'],'')
+assert.equal(readings[18]['Observed AP change'],'Yes')
+assert.equal(JSON.stringify(env.data),original)
+console.log('Walk CSV and printable handover keep source, events, privacy, missing fields and unplaced readings.')

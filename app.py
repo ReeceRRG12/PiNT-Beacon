@@ -22,7 +22,8 @@ UI = Path(__file__).resolve().parent / "ui"
 
 
 def render(desktop=True):
-    scripts = ["radio", "demo", "core", "map", "survey", "review",
+    scripts = ["radio", "demo", "core", "map", "walk_model", "walk_capture", "walk_report", "walk",
+               "survey", "review",
                "lab_plan", "lab_compare", "lab_io", "lab_run", "lab_iperf", "lab", "path_test", "av",
                "attenuation_model", "attenuation_capture", "attenuation_export", "attenuation_library",
                "attenuation_views", "attenuation",
@@ -35,7 +36,7 @@ def render(desktop=True):
     constants = "const avKit = " + json.dumps(kit).replace("<", "\\u003c") + ";\n"
     return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
                                          for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css",
-                                                      "attenuation.css", "attenuation_library.css", "av.css")))
+                                                      "attenuation.css", "attenuation_library.css", "av.css", "walk.css")))
             .replace("/*ICON*/", base64.b64encode((UI / "beacon.svg").read_bytes()).decode("ascii"))
             .replace("/*PLATFORM*/", f"const desktop = {json.dumps(desktop)}, version = '{VERSION}';")
             .replace("/*SCRIPTS*/", constants + "\n".join((UI / (s + ".js")).read_text(encoding="utf-8") for s in scripts)))
@@ -580,6 +581,7 @@ class Desktop:
 
     def lab_export(self, kind, contents, simulated):
         formats = {"csv": "Lab results", "html": "Lab report", "sample": "Lab sample",
+                   "walk-csv": "Survey walks",
                    "spectrum-html": "Spectrum report", "spectrum-csv": "Spectrum samples"}
         formats.update({"attenuation-json": "Material library", "attenuation-csv": "Attenuation results",
                         "attenuation-raw": "Attenuation readings", "attenuation-html": "Attenuation report",
@@ -587,7 +589,8 @@ class Desktop:
         suffix = kind.split("-")[-1] if kind.endswith(("html", "json")) else "csv"
         with self._files:
             title = formats[kind]
-            name = ("SIMULATED - " if simulated else "") + title + "." + suffix
+            stamp = time.strftime(" %Y%m%d-%H%M%SZ", time.gmtime()) if kind == "walk-csv" else ""
+            name = ("SIMULATED - " if simulated else "") + title + stamp + "." + suffix
             path = pick(title, [suffix], name)
             if not path:
                 return False
@@ -638,6 +641,10 @@ class Desktop:
             if self._closing or self._test_busy():
                 raise ValueError("Wait for the current operation to finish before reopening.")
             return self._load_survey(self._path, generation + 1 if generation is not None else None)
+
+    def workspace_size(self, doc):
+        """Check remaining space before capture using the real on-disk encoding."""
+        return len(workspace.serialise(doc))
 
     def save(self, doc, save_as=False, generation=None):
         with self._files:
