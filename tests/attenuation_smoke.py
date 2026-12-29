@@ -89,7 +89,7 @@ def exercise(window, backend, path, args, errors):
         check("AttUI.running() && !interval && !mayRefresh()")
 
     def done():
-        check("!AttUI.running() && interval===15 && !!$('[data-action=attAccept]')")
+        check("!AttUI.running() && interval===15 && !!$('[data-action=attAccept]')", timeout=12)
 
     def saved():
         check("saved && !working && !dirty && !dlg.open")
@@ -240,9 +240,11 @@ def exercise(window, backend, path, args, errors):
         started()
         click("attCancel")
         done()
-        # Back to the planned 3 s.
         click("attBack")
         click("attBack")
+        # The stability check needs at least two completed reads per side.
+        # Hidden WebKit windows can throttle the one-second polling timer.
+        field("duration", 6)
         click("attReady")
         field_name = "doc.attenuation.profiles[0].pairs"
         for value in (-47, -65):
