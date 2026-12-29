@@ -219,10 +219,21 @@ def exercise(window, backend, path, args, errors):
         snap("configure")
         click("attReady")
         snap("reference")
+        # Observe the one-second settling phase in the page. Several bridge
+        # round trips on a busy runner can outlast it, even when it was shown.
+        js("""window.settlingBlocked = false
+              const onPhase = new MutationObserver(() => {
+                if (!$('#at-phase')?.innerText.includes('Settling')) return
+                onPhase.disconnect()
+                const map = $('[data-action="page:map"]')
+                if (working || !map || map.disabled || !AttUI.running()) return
+                map.click()
+                window.settlingBlocked = page === 'lab' && $('#at-phase').innerText.includes('Settling')
+              })
+              onPhase.observe($('#page'), {childList:true, subtree:true})""")
         click("attStart")
         started()
-        click("page:map")
-        check("page==='lab' && $('#at-phase').innerText.includes('Settling')")
+        check("window.settlingBlocked && page==='lab' && AttUI.running()")
         click("attExtend")
         click("attExtend")
         js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true}))")
