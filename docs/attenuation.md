@@ -155,7 +155,7 @@ Open **Material library** to search, filter by category or band, sort, edit and 
 
 In the summary CSV, `width_MHz` and `centre_MHz` describe the target at selection. `reference_width_MHz` and `obstructed_width_MHz` describe the captures. These numeric fields stay blank for unknown or mixed widths. Check `assessment` for warnings and `sample_width_MHz` in the raw CSV for individual readings.
 
-Redaction is on by default. Profile reports alias radio, network and adapter identities and withhold dates, places, names and free text. To retain measurement timestamps and notes for internal audit, use an unredacted export. Redacted material exports replace names and omit free-text construction details. Review every file before sharing, especially if an identifying name was typed into a description.
+Redaction is on by default. Profile reports alias radio, network and adapter identities and withhold dates, timestamps, places, names and free text. Durations and measurements remain. To retain measurement timestamps and notes for internal audit, use an unredacted export. Redacted material exports replace names and omit free-text construction details. Review every file before sharing, especially if an identifying name was typed into a description.
 
 In the destination workspace choose **Material library → Import JSON**, inspect the preview and confirm. Imports get new IDs. The portable format omits project links, raw readings, network identifiers, location fields and general notes. Imported measurements are unverified summaries and stay separate from local estimates. No entries merge automatically. Files are limited to 8 MiB, 2,000 materials per workspace and 300 imported summaries per entry.
 

@@ -43,6 +43,8 @@ def exercise(window, folder, failures):
     def export(button, kind):
         click(button)
         check("$('#al-redact')?.checked")
+        if button == "attExport":
+            check("dlg.innerText.includes('Redacted profiles keep durations and measurements')")
         click("alWrite:" + kind)
         ready()
 
@@ -152,6 +154,11 @@ def exercise(window, folder, failures):
             report = (folder / "fixture.html" if fmt == "html" else table).read_text(encoding="utf-8")
             assert "FIELD" in report and "Customer" not in report and "02:00" not in report
             assert ("-65" if fmt == "raw" else "18") in report
+            if fmt == "html":
+                assert f"Exported by {app.reports.EXPORTER}" in report
+            if fmt == "raw":
+                for reading in csv.DictReader(report.lstrip("\ufeff").splitlines()):
+                    assert not any(reading[key] for key in ("started_UTC", "observed_UTC", "received_UTC"))
         click("attHome")
         manual_pair("-67, -68, -67")
         click("attLink")

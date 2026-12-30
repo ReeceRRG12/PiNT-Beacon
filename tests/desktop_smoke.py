@@ -95,6 +95,8 @@ def exercise(window, folder, failures):
             until("$('#toast.show')?.innerText==='Report saved.' && getComputedStyle($('#toast')).visibility==='visible'")
         html = (folder / "fixture.html").read_text(encoding="utf-8")
         assert "DEMO DATA" in html and "SIMULATED · Walk 1" in html
+        assert f"Exported by {app.reports.EXPORTER}" in html and "Z (UTC)" in html
+        assert "Capture version unknown" in html and "1 AP change in 30 comparisons" in html
         assert "Observed AP change" in html and "Marked dropout" in html and "02:4a:be" not in html
         assert "Northline" not in html and "Loft-01" not in html
         click("project")
@@ -130,6 +132,8 @@ def exercise(window, folder, failures):
         js("""{const r=$('#drawing img').getBoundingClientRect()
              point(.675+17/r.width,.44+.38*8/20-12/r.height)}""")
         assert "18 s · Reading · AP change" in js("$('#walk-readout').textContent")
+        assert "Changed" in js("$('#walk-inspect').innerText")
+        assert "Radio time (UTC)" in js("$('#walk-inspect').innerText")
         js("""{const r=$('#drawing img').getBoundingClientRect()
              point(.675-17/r.width,.44+.38*4.5/20+12/r.height)}""")
         assert "14.5 s · Marked dropout" in js("$('#walk-readout').textContent")

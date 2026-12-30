@@ -176,10 +176,13 @@ function labExport(e,kind,redact=false) {
       } else html.push(`<p><b>${esc(record)}</b> ${esc(detail)}</p>`)
     } else {
       const row={mode,experiment_id:id('Experiment',e),record,detail,...fields}
+      // Flow records may use an explicit offset. Keep relative seconds in detail.
+      for (const key of ['start','end','time']) if (row[key]) row[key]=reportUTC(row[key]) ?? row[key]
       lines.push(labCSVLine(header.map(k=>row[k])))
     }
   }
-  const method='Use receiver goodput in Mbps over identical windows. Keep manual summaries, timestamped CSV samples and iPerf3 results separate. All times are UTC.'
+  const method='Exported by '+exporter+'. Start, end and time are UTC. Flow interval and probe offsets are elapsed seconds. '+
+    'Compare receiver goodput in decimal Mbps over identical windows. Keep manual summaries, timestamped CSV samples and iPerf3 results separate.'
   const limitations='Blank values mean unavailable. RSSI belongs to the observer laptop. Check client association, channel conditions and wired headroom. A configured feature does not prove OFDMA scheduling. Results alone cannot establish cause or determine success.'
   write('Experiment',title)
   write('Method',method)
@@ -291,8 +294,8 @@ function labExport(e,kind,redact=false) {
       r.exclusion && 'Excluded · '+free(r.exclusion)].filter(Boolean).join(' · '),{...info,start:stamp(r.start),end:stamp(r.end),time:stamp(r.startedAt)})
     const observed=v=>choice(v,['yes','no','unknown'])
     for (const [index,test] of (r.quick||[]).entries()) {
-      const time=Number.isFinite(Date.parse(test.end))?new Date(test.end).toISOString():''
-      const prefix=[info.run_id,'Quick test '+(index+1),'This laptop',time,pathDetail(test)].filter(Boolean).join(' · ')
+      const time=reportUTC(test.end) || ''
+      const prefix=[info.run_id,'Quick test '+(index+1),'This laptop',time || 'Time unverified',pathDetail(test)].filter(Boolean).join(' · ')
       if (test.error) write('OpenSpeedTest',prefix+' · '+free(test.error),{...info,source:'OpenSpeedTest',time})
       for (const [metric,value,unit] of [['Download',test.download,'Mbps'],['Upload',test.upload,'Mbps'],['Median HTTP RTT',test.latency,'ms']])
         if (value!=null) write('OpenSpeedTest',prefix+' · '+metric+' · '+number(value)+' '+unit,

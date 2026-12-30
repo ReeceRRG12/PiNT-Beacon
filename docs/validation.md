@@ -1,6 +1,22 @@
-# PiNT Beacon 0.9.1 validation
+# PiNT Beacon validation
 
-[Release 0.9.1](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.1) was published on 30 December 2026 from [2bfebaa](https://github.com/ReeceRRG12/PiNT-Beacon/commit/2bfebaa743c3e8fa62d5b2b73c8e95910840bbbd). All rows apply to that build. Dates are UTC.
+## 0.9.2
+
+The [0.9.2 release notes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.2) link to the hosted package checks for the distributed files. The local checks below used the same application sources. They provide no physical Wi-Fi confirmation.
+
+| Platform and device | Protocol or task | Test date (UTC) | Scope and evidence | Status |
+| --- | --- | --- | --- | --- |
+| Apple Silicon Mac, macOS 27.3 | Survey, Lab, Profiler, Spectrum, Flow and AV reporting | 2026-12-30 | 38 selected Python tests and 12 JavaScript suites including [report context](../tests/report_context.cjs) and [Walk CSV](../tests/walk_report.cjs). | synthetic/offline |
+| Mac WebKit, fixture radios | Survey, Lab and Profiler exports | 2026-12-30 | Four desktop walkthroughs included [normal and simulated Monterey](../tests/desktop_smoke.py) and redacted files. | synthetic/offline |
+| Apple Silicon Mac, local build | App, ZIP, read-only DMG and copy after eject | 2026-12-30 | [Package checks](../.github/verify_packages.py) covered signatures, previews, offline demos and the helper version. | synthetic/offline |
+| Apple Silicon Mac and physical Windows 11 x64 laptop | Wi-Fi adapter, permissions, field walks, AP changes, shared folders and export review in spreadsheet apps | No test | [Field checklist](walking-survey.md#physical-checks-still-needed). Record each device and task separately. | expected/untested |
+| Apple Silicon Mac, macOS 12.3 and 13 | Launch and plan import | No test | [Platform targets](macos.md). A simulated restriction cannot verify an older OS. | expected/untested |
+| Mac and Windows PC | Physical ESP32-C5 receiver, RF comparisons, live Flow, iPerf3 and AV | No test | No new hardware or traffic results. | expected/untested |
+| Intel Mac or macOS 12 | Intel build and direct PDF import on Monterey | No test | [Mac limits](macos.md). Use PNG or JPEG on Monterey. | unsupported |
+
+## 0.9.1
+
+[Release 0.9.1](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.1) was published on 30 December 2026 from [2bfebaa](https://github.com/ReeceRRG12/PiNT-Beacon/commit/2bfebaa743c3e8fa62d5b2b73c8e95910840bbbd). The following table applies only to that build. Dates are UTC.
 
 The **physical user-confirmed** status requires a dated result tied to the actual build, device and task. No 0.9.1 field result has been confirmed yet. Earlier Mac Wi-Fi use and [single-board USB trials](spectrum-hardware.md) remain historical evidence. A Windows VM does not validate a physical Windows laptop.
 

@@ -212,13 +212,13 @@ const AttLibrary=(()=>{
       `<p>Export ${items.length} ${selected.size?'selected':'workspace'} materials, including entries hidden by filters.
         JSON carries observed summaries between projects. CSV gives one row per band and evidence source for manual entry into a design tool.
         The original readings stay in this workspace.</p>`
-    const privacy=profile?'Replace network and adapter identifiers and omit names, dates, places, notes and other free text':
+    const privacy=profile?'Replace network and adapter identifiers and omit names, dates, timestamps, places, notes and other free text':
       'Replace material names and omit categories, descriptions and construction notes'
     const controls=profile?btn('alWrite:csv','Summary CSV','export')+btn('alWrite:raw','Raw CSV','export')+btn('alWrite:html','Printable HTML','export','primary'):
       btn('alWrite:materials','Material summary CSV','export')+btn('alWrite:json','Portable JSON','export','primary')
     modal(profile?'Export profile':'Export material library',subject+
       `<label class="check"><input id="al-redact" type="checkbox" checked>${privacy}</label>
-      <p>Review before sharing. ${profile?'Unredacted files may identify customers and networks.':
+      <p>Review before sharing. ${profile?'Redacted profiles keep durations and measurements. Unredacted files may identify customers and networks.':
         'Even without redaction, library files omit project and radio identifiers, location fields and general notes. Check remaining text for customer details.'}</p>`,controls,true)
   }
   async function write(kind) {

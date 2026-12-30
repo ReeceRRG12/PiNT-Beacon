@@ -7,6 +7,8 @@ const w=env.exampleWalk({ssid:'=test',status:'connected',noise:-95,bssid:'02:00:
   {bssid:'02:00:00:00:00:02'})
 const s=w.segments[0]
 s.readings[2].radio.bssid='00:00:00:00:00:00'
+s.readings[0].radio.time='2026-10-01T00:15:02.123456+01:00'
+s.readings[1].radio.time='2026-10-01T00:15:02'
 s.readings[7].radio={status:'disconnected'}
 s.readings[22].radio={status:'unavailable',message:'Permission denied'}
 s.taps.pop()
@@ -18,7 +20,11 @@ assert.match(html,/&lt;office&gt;/)
 assert.match(html,/Disconnected/)
 assert.match(html,/Link unavailable/)
 assert.match(html,/Observed AP change/)
-assert.match(html,/1 AP changes/)
+assert.match(html,/1 AP change in 24 comparisons/)
+assert.equal(report.comparisonSummary([{comparable:false}]),'No reliable AP comparisons')
+assert.equal(report.comparisonSummary([{comparable:true,change:false}]),'0 AP changes in 1 comparison')
+assert.match(html,/blank AP change.*no reliable comparison/)
+assert.match(html,/fractions from 0 to 1/)
 assert.match(html,/Marked dropout/)
 assert.doesNotMatch(html,/02:00:00|private-image|<office>/)
 const lines=report.csv().slice(1).trim().split('\r\n')
@@ -29,6 +35,9 @@ assert.equal(rows.filter(row=>row.Event==='Gap').length,1)
 assert.ok(rows.every(row=>row.Source==='SIMULATED' && row.Floor==="<office>;'=test"))
 const readings=rows.filter(row=>row.Event==='Reading')
 assert.equal(readings[0].SSID,"'=test")
+assert.equal(readings[0]['Radio time (UTC)'],'2026-09-30T23:15:02.123456Z')
+assert.equal(readings[1]['Radio time (UTC)'],'2026-10-01T00:15:02')
+for (const i of [0,1,2,3,7,8,22,23]) assert.equal(readings[i]['Observed AP change'],'')
 assert.equal(readings[7]['Reported state'],'disconnected')
 assert.equal(readings[7]['RSSI (dBm)'],'')
 assert.equal(readings[22].Message,'Permission denied')

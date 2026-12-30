@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const vm=require('node:vm')
-const context=vm.createContext({
+const context=vm.createContext({exporter:'PiNT Beacon fixture',
   crypto:require('node:crypto').webcrypto, document:{querySelector:()=>({href:''})}
 })
 for (const script of ['core','lab_plan','lab_run','lab_compare','lab_io'])
@@ -118,6 +118,10 @@ assert.equal(parse(full).valid,false)
 for (const kind of ['csv','html']) {
   const redacted=labExport(demo,kind,true)
   assert.match(redacted,/SIMULATED/)
+  assert.match(redacted,/Exported by PiNT Beacon fixture/)
+  assert.match(redacted,/Start, end and time are UTC/)
+  assert.match(redacted,/elapsed seconds/)
+  assert.ok(redacted.includes(new Date(run.start).toISOString()))
   assert.match(redacted,/Redacted/)
   assert.doesNotMatch(redacted,/private|192\.0\.2\.3|00:11:22:33:44:55|WLAN-001|=1\+2/)
   for (const id of [demo.id,run.id,run.scenarioId,run.repetitionId,demo.clients[0].id,demo.aps[0].id])
@@ -136,6 +140,7 @@ for (const kind of ['html','csv']) {
   assert.match(redacted,/Route or association changed/)
   assert.match(redacted,/OpenSpeedTest/)
   assert.match(redacted,/Median HTTP RTT · 4.5 ms/)
+  assert.ok(redacted.includes('2026-01-01T01:23:45.123456Z'))
   assert.match(redacted,/stopped/)
   assert.doesNotMatch(redacted,/private|192\.0\.2\.3|00:11:22:33:44:55|secret-log/)
   assert.ok(!redacted.includes(timed.id))

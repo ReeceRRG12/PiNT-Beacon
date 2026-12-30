@@ -184,7 +184,7 @@ async function usb() {
   assert.deepEqual(replay.records,before)
 
   // Exports and playback cannot tell the formats apart.
-  const page=vm.createContext({module:{exports:{}},require:()=>S,TextEncoder,atob,btoa,esc:String,
+  const page=vm.createContext({module:{exports:{}},require:()=>S,TextEncoder,atob,btoa,esc:String,exporter:'PiNT Beacon fixture',
     labCSVLine:row=>row.map(value=>String(value??'')).join()+'\n'})
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/spectrum_trace.js','utf8'),page)
   const output=(source,kind,redact)=>{

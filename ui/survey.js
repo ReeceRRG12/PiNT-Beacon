@@ -20,7 +20,7 @@ function surveyPage() {
     </section>
     <section class="panel list"><div class="split listhead"><h2>Measurements <span>${doc.measurements.length}</span></h2>
     <div class="row">${btn('export:csv','CSV','export')}${btn('export:xlsx','Excel','export')}</div></div>
-    ${doc.measurements.length?`<div class="scroll"><table><thead><tr><th>#</th><th>Room</th><th>Time</th><th>SSID</th><th>Avg RSSI</th><th>Avg SNR</th><th>MCS mode</th><th>Avg Tx</th><th>AP changes</th><th>Down / up</th><th></th></tr></thead>
+    ${doc.measurements.length?`<div class="scroll"><table><thead><tr><th>#</th><th>Room</th><th>Local time</th><th>SSID</th><th>Avg RSSI</th><th>Avg SNR</th><th>MCS mode</th><th>Avg Tx PHY</th><th>AP changes</th><th>Down / up</th><th></th></tr></thead>
       <tbody>${[...doc.measurements].reverse().map(m=>{
         const stats=assess(m,doc.limits), t=m.tests.at(-1)
         return `<tr data-action="pin:${m.id}"><td>${m.id}</td><td><button class="cell">${esc(m.room)}</button></td>
@@ -28,6 +28,7 @@ function surveyPage() {
         <td>${fmt(stats.snr,' dB')}</td><td>${fmt(mode(m.samples,'mcs'))}</td><td>${fmt(mean(m.samples,'tx_rate'),' Mbps')}</td>
         <td>${fmt(stats.changes)}</td><td>${t?fmt(t.download)+' / '+fmt(t.upload)+' Mbps':'–'}</td><td>${icon('right')}</td></tr>`
       }).join('')}</tbody></table></div>`:empty('Your first completed sample will appear here.')}
+      <div class="legend">CSV and Excel include network identifiers and raw readings. Check before sharing.</div>
     </section>`
 }
 // Redrawing the page rebuilds the plan, so remember where it was scrolled to.

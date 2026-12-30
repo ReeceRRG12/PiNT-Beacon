@@ -262,19 +262,19 @@ const Walk=(()=>{
   }
   function review() {
     const unplaced=view.samples.filter(e=>!e.pos).length
-    const changes=view.samples.filter(e=>e.change).length
     const marks=view.events.filter(e=>e.kind==='Marked dropout').length
     const count=(n,label)=>n+' '+label+(n===1?'':'s')
     return `<section class="panel content walk-review">
       <div class="split"><h2>${current.simulated?'SIMULATED · ':''}Walk timeline</h2>
         <div class="row">${btn('limits','Edit targets','sliders')+btn('walk:csv','Walk CSV','export')}</div></div>
-      <div class="sub">${count(view.samples.length,'sample')} · ${unplaced} unplaced · ${count(view.gaps.length,'gap')} · ${count(changes,'AP change')} · ${count(marks,'marked dropout')}
+      <div class="sub">${count(view.samples.length,'sample')} · ${unplaced} unplaced · ${count(view.gaps.length,'gap')} · ${WalkReport.comparisonSummary(view.samples)} · ${count(marks,'marked dropout')}
         ${current.finish?'':' · Interrupted checkpoint, review only'}</div>
       <div class="row walk-seek">${btn('walk:earlier','Previous')}
         <input id="walk-seek" type="range" aria-label="Readings and events in time order" min="0" max="${view.events.length-1}" value="0">
         ${btn('walk:later','Next')}</div>
       <div id="walk-inspect"></div>
-      <p>Radio times are query completions. An observed AP change or a marked dropout alone cannot establish roam duration or cause.</p>
+      <p>Radio times are query completions. An AP change or a marked dropout cannot establish roam duration or cause.</p>
+      <p>${WalkReport.csvNote}</p>
     </section>`
   }
   function choose(index) {
@@ -302,6 +302,8 @@ const Walk=(()=>{
         ${e.pos?' · '+(100*e.pos.x).toFixed(1)+'%, '+(100*e.pos.y).toFixed(1)+'%':''}
         ${e.kind==='Gap'?' · since '+seconds(e.from):''}</div>
       ${r?facts([['RSSI (dBm)',r.rssi],['SNR (dB)',r.snr],['Noise (dBm)',r.noise],['Read (ms)',e.row.read_ms],
+        ['AP comparison',e.comparable?(e.change?'Changed':'Unchanged'):'Unavailable'],
+        ['Radio time (UTC)',reportUTC(r.time) || (r.time?'Time unverified':null)],
         ['SSID',r.ssid],['BSSID',r.bssid],['Channel',r.channel],['Band (GHz)',r.band],
         ['Tx PHY (Mbps)',r.tx_rate],['Rx PHY (Mbps)',r.rx_rate],['Access',r.permission],['Interface',r.interface]])+
         apAt(r,e.row.time)+(r.message?alertBox(r.message):'')+(r.link_warning?alertBox(r.link_warning):'')+raw(r,'Reported connection') : ''}

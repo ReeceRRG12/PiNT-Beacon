@@ -33,6 +33,19 @@ class ShutdownTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         return stopped
 
+    def test_suggested_export_names_identify_exporter_without_changing_workspace_names(self):
+        doc = {"mode": "demo", "name": "Test site"}
+        with patch.object(app, "pick", return_value=None) as dialog, patch.object(app.workspace, "validate"):
+            self.assertEqual(self.app._filename(doc), "DEMO - Test site")
+            for kind in ("csv", "xlsx", "html"):
+                self.assertFalse(self.app.export(doc, kind))
+                self.assertEqual(dialog.call_args.args[2], f"DEMO - Test site - {app.reports.EXPORTER}.{kind}")
+            for kind in ("walk-csv", "csv", "spectrum-csv", "attenuation-raw"):
+                self.assertFalse(self.app.lab_export(kind, "", True))
+                name = dialog.call_args.args[2]
+                self.assertTrue(name.startswith("SIMULATED - "))
+                self.assertTrue(name.endswith(f" - {app.reports.EXPORTER}.csv"))
+
     def test_queued_radio_calls_recheck_shutdown_after_acquiring_the_lock(self):
         for method in ("connection", "scan", "permission"):
             desktop = app.Desktop(lab=True)

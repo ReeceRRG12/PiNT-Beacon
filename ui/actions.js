@@ -351,7 +351,8 @@ async function perform(action, event) {
     case 'save': case 'saveas': dlg.close();await manualSave(cmd==='saveas');break
     case 'export': {
       if (!desktop) return needApp()
-      busy('Preparing report','Choose a location for the report.',false)
+      busy('Preparing report',arg==='html'?'Check names, notes and locations before sharing.':
+        'Includes network identifiers and raw readings. Check before sharing.',false)
       try { if (await api().export(doc,arg,arg==='html'?handover():'')) toast('Report saved.') }
       finally {endBusy()}
       break

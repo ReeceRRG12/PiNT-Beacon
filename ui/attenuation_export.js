@@ -107,6 +107,7 @@ const AttFiles=(()=>{
   function profile(p,kind,redact=true) {
     const mode=fieldOnly(p)?'FIELD':'SIMULATED'
     const free=value=>redact?'':value
+    const stamp=value=>redact?'':(reportUTC(value) ?? value)
     const aliases=new Map()
     function alias(type,value) {
       if (!value || !redact) return value
@@ -117,7 +118,7 @@ const AttFiles=(()=>{
     }
     const reason=value=>value && redact?'Redacted':value
     const rows=[], html=[]
-    const details={mode,profile:redact?'Redacted profile':p.name,created_UTC:free(p.created),location:free(p.location),
+    const details={mode,profile:redact?'Redacted profile':p.name,created_UTC:stamp(p.created),location:free(p.location),
       material:free(p.material),category:free(p.category),thickness_mm:p.thickness,
       method:methods[p.method],construction:free(p.construction),notes:free(p.notes)}
     const results=new Map()
@@ -138,9 +139,9 @@ const AttFiles=(()=>{
           if (!c) continue
           for (const s of c.samples.length?c.samples:[null]) rows.push({...base,
             condition:side,capture:n<pair.history.length?'Retained attempt '+(n+1):'Current',
-            status:c.status,capture_reason:reason(c.reason),started_UTC:free(c.started),limit_s:c.timeLimit,capture_s:c.elapsed,
+            status:c.status,capture_reason:reason(c.reason),started_UTC:stamp(c.started),limit_s:c.timeLimit,capture_s:c.elapsed,
             pending_at_deadline:c.pendingAtEnd?'yes':'no',
-            received_UTC:free(s?.time),observed_UTC:free(s?.observedAt),elapsed_s:s?.elapsed,
+            received_UTC:stamp(s?.time),observed_UTC:stamp(s?.observedAt),elapsed_s:s?.elapsed,
             sample_source:s?.source,sample_interface:alias('Adapter',s?.interface),sample_bssid:alias('Radio',s?.bssid),
             sample_band_GHz:bands.includes(s?.band)?s.band:free(s?.band),sample_channel:s?.channel,sample_width_MHz:s?.width,rssi_dBm:s?.rssi,freshness:s?.freshness,
             observation_key:alias('Reading',s?.token),sample_state:!s?'No samples':s.reason?'Rejected':'Accepted',
@@ -165,7 +166,7 @@ const AttFiles=(()=>{
         const width=AttModel.width(c)
         if (width==='mixed' && r.loss==null) row.assessment+=' Mixed channel widths in the '+side+' capture.'
         const fields={floor:free(pair['floor'+suffix]),plan:free(point?.planId),pin:free(point?.pinId),
-          x:free(point?.x),y:free(point?.y),started_UTC:free(c?.started),status:c?.status,reason:reason(c?.reason),
+          x:free(point?.x),y:free(point?.y),started_UTC:stamp(c?.started),status:c?.status,reason:reason(c?.reason),
           limit_s:c?.timeLimit,captured_s:c?.elapsed,width_MHz:width==='mixed'?null:width,count:s.count,missing:s.missing,fresh:s.fresh,
           min_dBm:s.min,max_dBm:s.max,mean_dBm:s.mean,median_dBm:s.median,sd_dB:s.sd,iqr_dB:s.iqr,
           observation_span_s:s.duration,cadence_s:s.cadence}
@@ -207,7 +208,7 @@ const AttFiles=(()=>{
     const timing=['reference','obstructed'].map((side,i)=>{
       const c=pair[side]
       if (!c) return ''
-      const notes=redact?'':[c.started,c.reason].filter(Boolean).join(' · ')
+      const notes=redact?'':[reportUTC(c.started) ?? c.started,c.reason].filter(Boolean).join(' · ')
       const duration=t.source==='manual'?'Entered manually':optional(c.elapsed,' s')+' of '+c.timeLimit+' s'
       const width=AttModel.widthLabel(AttModel.width(c))
       return [i?'Obstructed':'Reference',duration,width && 'Channel width '+width,notes].filter(Boolean).join(' · ')
@@ -252,6 +253,7 @@ const AttFiles=(()=>{
         @page{margin:14mm}@media print{body{margin:0;padding:0;font-size:10pt}table{font-size:8pt}th,td{padding:.22em}}
       </style>
       <h2>PiNT Beacon · Attenuation Profiler · ${mode}</h2>
+      <p>Exported by ${esc(exporter)}</p>
       <h1>${esc(profile)}</h1><p>${esc(context.filter(Boolean).join(' · '))}</p>
       ${table(['GHz','Loss (dB)','Pairs','Excluded','Median','Min','Max','Spread','Stability'],lines)}
       ${[...results].map(([band,metrics])=>metrics.map((s,i)=>i&&!s.count?'':

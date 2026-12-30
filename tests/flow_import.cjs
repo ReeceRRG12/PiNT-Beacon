@@ -1,6 +1,6 @@
 // Offline model, published fixtures and deterministic no-bridge Training.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
-const ui=vm.createContext({crypto:require('node:crypto').webcrypto,
+const ui=vm.createContext({exporter:'PiNT Beacon fixture',crypto:require('node:crypto').webcrypto,
   document:{querySelector:()=>({href:'',addEventListener(){}}),addEventListener(){}},desktop:false})
 for (const name of ['core','lab_run','lab_plan','lab_compare','lab_io','lab_iperf','flow','flow_analysis','flow_training','flow_export'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+name+'.js','utf8'),ui)

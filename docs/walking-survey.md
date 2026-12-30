@@ -38,6 +38,10 @@ A walk is limited to two hours. A workspace holds up to 64 walks, 256 segments, 
 
 **Walk CSV** exports all walks with UTC and elapsed times, source, segment, state, rates, available identifiers and events. Coordinates run from 0 to 1 from the top left. Tap columns include positions at the exact tap time. Only interpolated positions use the estimate columns. Unplaced rows have neither. The pins and scans CSV and Excel remain separate.
 
+**Observed AP change** shows **Yes** only when two consecutive reliable connected readings in the same segment have different BSSIDs. A blank covers both an unchanged radio and an unavailable comparison. Select the reading in the walk timeline to see which applies. Gaps, pauses, missing or invalid BSSIDs, cached readings, link warnings and disconnections break the comparison. The handover counts reliable comparisons and shows positions as percentages.
+
+**Time (UTC)** records the event. **Radio time (UTC)** comes from the connection query. **Elapsed (ms)** measures time since the walk started. The export converts known offsets to UTC and keeps unverified text unchanged. The suggested filename identifies the exporter. Keep the original survey private.
+
 **Review → Handover** includes floor names, relative positions, target counts, event times and interruptions. It omits plan images and raw radio identifiers from the walk summary. Review the file, notes and network identifiers before sharing. A .beacon file contains the raw evidence.
 
 ## Physical checks still needed

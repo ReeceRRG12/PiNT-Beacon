@@ -17,12 +17,19 @@ assert.equal(at(20).pos.x,.675)
 assert.ok(Math.abs(at(20).pos.y-(.44+.82)/2)<1e-12)
 assert.ok(view.samples.every(e=>e.pos.x===.675 || e.pos.y===.44))
 assert.equal(view.samples.filter(e=>e.change).length,1)
+assert.equal(at(0).comparable,false)
+assert.equal(at(1).comparable,true)
+assert.equal(at(1).change,false)
+assert.equal(at(18).comparable,true)
+assert.equal(at(18).change,true)
 for (const uncertain of [{bssid:'00:00:00:00:00:00'},{bssid:'01:00:00:00:00:01'},{bssid:'unknown'},
                          {link_warning:'Uncertain'},{freshness:'cached'}]) {
   const test=demo(),readings=test.segments[0].readings
   Object.assign(readings[3].radio,{bssid:readings[18].radio.bssid},uncertain)
   Object.assign(readings[17].radio,uncertain)
-  assert.equal(model.derive(test).samples.filter(e=>e.change).length,0)
+  const samples=model.derive(test).samples
+  assert.equal(samples.filter(e=>e.change).length,0)
+  for (const i of [3,4,17,18]) assert.equal(samples[i].comparable,false)
 }
 assert.equal(view.events.find(e=>e.kind==='Marked dropout').row.ms,14500)
 const raw=JSON.stringify(s.readings)

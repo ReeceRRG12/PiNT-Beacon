@@ -9,7 +9,7 @@ Follow the [installation guide](../README.md#install). Save open work before swi
 | Platform | Command |
 | --- | --- |
 | Apple Silicon Mac, installed in Applications | `open -n "/Applications/PiNT Beacon.app" --args --training` |
-| Windows 11, standalone EXE | `.\PiNT-Beacon-0.9.1-Windows-AMD64.exe --training` |
+| Windows 11, standalone EXE | `.\PiNT-Beacon-0.9.2-Windows-AMD64.exe --training` |
 | Windows 11, extracted ZIP | `& ".\PiNT Beacon.exe" --training` |
 | Mac, from source | `.venv/bin/python app.py --training` |
 | Windows, from source | `.\.venv\Scripts\python.exe app.py --training` |
@@ -46,7 +46,9 @@ WLAN-001 has independent scripted RF and client fixtures. A alone, B idle, share
 
 The desktop writes unencrypted `.spectrum` files under `~/Library/Application Support/PiNT Beacon/Spectrum` or `%LOCALAPPDATA%\PiNT Beacon\Spectrum`. Display settings include session limits. Defaults are 16 MiB and 30 recordings, adjustable to 1–32 MiB and 1–100 recordings. Each file also has a 200,000-event ceiling. At the limit capture ends, saving space for the footer. See [how long a USB recording lasts](spectrum-hardware.md#recording-length). If History fills, move files to a separate archive or raise its count. Nothing is automatically pruned.
 
-**Link workspace** stores an optional index of local recording IDs in the current `.beacon` document. Only demo workspaces accept training links. Use the folder menu to load a demo first. Physical evidence belongs to live workspaces. Copies moved to another computer need **Open**. Missing files and unknown indexes leave survey readings intact. A trace cannot open a device or start a test. Keep original files private. CSV has a row for every snapshot and gap. Its `bins_ascending` column puts the levels in square brackets, so a spreadsheet does not read a negative one as a formula. The printable report has a row for each second, with its highest level, number of snapshots, missing time and longest gap. Exports hide receiver and run IDs by default. UTC times remain visible. Reports retain units, recording origin, settings and timing limitations.
+**Link workspace** stores an optional index of local recording IDs in the current `.beacon` document. Only demo workspaces accept training links. Use the folder menu to load a demo first. Physical evidence belongs to live workspaces. Copies moved to another computer need **Open**. Missing files and unknown indexes leave survey readings intact. A trace cannot open a device or start a test. Keep original files private. CSV has a row for every snapshot and gap. Its `bins_ascending` column puts the levels in square brackets, so a spreadsheet does not read a negative one as a formula. The printable report has a row for each second, with its highest level, number of snapshots, missing time and longest gap. Exports hide receiver and run IDs by default. Reports retain units, recording origin, settings and timing limitations.
+
+Both redacted CSV and printable HTML retain the UTC recording start, elapsed times and measurements. Check whether those times could identify a site or event. The exporter version identifies the app that wrote the report. The two versions below describe the recording format.
 
 A recording is a journal containing a JSON header, one JSON object per frame or gap, and an end record. Each line is UTF-8 with a final newline. The header includes source identity, UTC start, settings, annotations and applicable Lab and generator metadata. Playback reads saved numbers directly. An interrupted write can recover complete lines up to the last flush. The unfinished tail can be lost. Unsupported formats and invalid complete rows are rejected. This format records provenance but does not authenticate a file's author.
 

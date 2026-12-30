@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const vm=require('node:vm')
-const context=vm.createContext({crypto:require('node:crypto').webcrypto, TextEncoder,
+const context=vm.createContext({exporter:'PiNT Beacon fixture',crypto:require('node:crypto').webcrypto, TextEncoder,
   document:{querySelector:()=>({href:''})}})
 for (const script of ['core','lab_io','lab_run','radio','attenuation_model','attenuation_capture','attenuation_export','attenuation_views'])
   vm.runInContext(fs.readFileSync(__dirname+'/../ui/'+script+'.js','utf8'),context)
@@ -50,6 +50,7 @@ for (const kind of ['csv','raw','html']) {
     assert.match(full,/Observed 18 dB/)
     assert.match(full,/Adjusted 11\.98 dB/)
     assert.match(full,/Content-Security-Policy/)
+    assert.match(redacted,/Exported by PiNT Beacon fixture/)
     continue
   }
   assert.match(full,/'=private/)
@@ -64,6 +65,7 @@ for (const kind of ['csv','raw','html']) {
     assert.ok(Math.abs(+r.distance_adjusted_dB-11.9794)<.001)
   } else {
     assert.equal(data.length,9)
+    assert.ok(data.every(r=>!r.started_UTC && !r.received_UTC && !r.observed_UTC))
     assert.equal(data[0].sample_state,'Rejected')
     assert.equal(data[0].rssi_dBm,'')
     assert.equal(data[0].rejected_reason,'Redacted')

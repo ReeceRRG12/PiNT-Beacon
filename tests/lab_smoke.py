@@ -163,6 +163,7 @@ def exercise(window, backend, folder, failures, snapshot=lambda name: None):
         click("labTab:compare")
         check("$('.lab').innerText.includes('15%') && $('.lab').innerText.includes('170 Mbps')")
         click("labExport")
+        check("dlg.open && dlg.innerText.includes('UTC timestamps, elapsed times and measurements')")
         click("labWrite:html")
         check("!working && !dlg.open")
         report = (folder / "fixture.html").read_text()
@@ -190,6 +191,7 @@ def exercise(window, backend, folder, failures, snapshot=lambda name: None):
             check("!working && !dlg.open")
             report = (folder / ("fixture." + fmt)).read_text()
             assert "SIMULATED" in report and "Redacted" in report and "170" in report
+            assert f"Exported by {app.reports.EXPORTER}" in report and "elapsed seconds" in report
         click("settings")
         click("theme:daylight")
         click("close")

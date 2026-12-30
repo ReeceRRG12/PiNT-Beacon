@@ -4,7 +4,25 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const fmt = (v,unit='') => v == null || v === '' ? '–' : esc(v)+unit
 // Normalise for search only. Original SSIDs and notes remain distinct.
 const searchText = value => value.normalize('NFC').toLowerCase()
-const dateTime = (v, full=false) => new Date(v).toLocaleString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit',...(full?{day:'numeric',month:'short',year:'numeric',timeZoneName:'short'}:{})})
+// Match beacon.reports._survey_time. Date.parse alone assumes local time
+// for unzoned strings, normalises invalid days and loses sub-ms precision.
+function reportUTC(value) {
+  if (typeof value!=='string') return null
+  const parts=/^(\d{4}-\d\d-\d\d)[T ]([01]\d|2[0-3]):([0-5]\d:[0-5]\d)(\.\d{1,9})?(Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/.exec(value)
+  if (!parts) return null
+  const [,date,hour,rest,fraction='',zone]=parts
+  const offset=zone.length===5?zone.slice(0,3)+':'+zone.slice(3):zone
+  const instant=new Date(date+'T'+hour+':'+rest+offset)
+  if (date.startsWith('0000') || !(instant.getUTCFullYear()>=1 && instant.getUTCFullYear()<=9999) ||
+      new Date(date).toISOString().slice(0,10)!==date) return null
+  return instant.toISOString().slice(0,19)+fraction+'Z'
+}
+function dateTime(value,full=false) {
+  const utc=reportUTC(value)
+  if (!utc) return 'Time unverified'
+  return new Date(utc.slice(0,19)+'Z').toLocaleString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short',
+    ...(full?{day:'numeric',month:'short',year:'numeric'}:{})})
+}
 const wait = n => new Promise(resolve => setTimeout(resolve,n))
 const clock = () => new Date().toISOString()
 // Compare typed and observed BSSIDs in one form. Keep the original text for display.

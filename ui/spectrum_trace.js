@@ -244,8 +244,9 @@ const SpectrumTrace=(S=>{
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(label)} · Spectrum</title>
       <style>body{font:15px system-ui;margin:6%;color:#123}td,th{text-align:left;padding:6px;border-bottom:1px solid #aaa}
       table{border-collapse:collapse;width:100%}thead{display:table-header-group}</style>
-      <h1>${esc(label)} · Spectrum</h1><p>${esc(summary(trace))}</p>
-      <p>${esc(h.startedAt)} · ${esc(name)} · ${esc(run)} · ${esc(trace.result)} · ${trace.duration} s</p>
+      <h1>${esc(label)} · Spectrum</h1><p>Exported by ${esc(exporter)} · Recorded data${redact?' · Redacted':''}</p>
+      <p>${esc(summary(trace))}</p>
+      <p>Recording started ${esc(h.startedAt)} · ${esc(name)} · ${esc(run)} · ${esc(trace.result)} · ${trace.duration} s</p>
       <p>${esc(note)} Ascending bins. Time relative to start on a monotonic clock.</p>
       <p>Snapshots are grouped by second. Each row gives the highest level in any bin during that time, however briefly it was there. Export CSV for every snapshot.</p>
       ${h.lab?`<h2>Lab timeline</h2><p>${h.lab.offset===null?'Unaligned clocks':'Run offset '+h.lab.offset+' s · uncertainty '+h.lab.uncertainty+' s'}</p>

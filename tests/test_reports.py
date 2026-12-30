@@ -6,7 +6,7 @@ from unittest import TestCase
 
 from openpyxl import load_workbook
 
-from beacon.reports import csv_report, xlsx_report
+from beacon.reports import EXPORTER, csv_report, xlsx_report
 
 
 def row(sheet, number=5):
@@ -145,6 +145,41 @@ class ReportTests(TestCase):
         first, second, *_ = as_csv(self.workspace)
         self.assertEqual(first["Note"], self.pin["note"])
         self.assertEqual(second["Avg Tx (Mbps)"], "")
+
+    def test_export_times_use_explicit_offsets_without_changing_evidence(self):
+        stamp = "2026-10-01T00:15:02.123456+01:00"
+        sample = self.samples[0]
+        sample["time"] = stamp
+        self.tests[-1].update(start=stamp, end="2026-09-30T22:18:02-0100")
+        self.workspace["scans"][0]["time"] = stamp
+        original = json.dumps(self.workspace)
+        first, _, scan, _ = as_csv(self.workspace)
+        self.assertEqual(first["Time (UTC)"], "2026-10-01T08:15:00Z")
+        self.assertEqual(first["Started (UTC)"], "2026-09-30T23:15:02.123456Z")
+        self.assertEqual(first["Ended (UTC)"], "2026-09-30T23:18:02Z")
+        self.assertEqual(scan["Time (UTC)"], first["Started (UTC)"])
+        self.assertEqual(json.loads(first["Trace"])[0]["time"], stamp)
+        self.assertEqual(json.loads(first["Tests JSON"]), self.tests)
+        book = load_workbook(BytesIO(xlsx_report(self.workspace)))
+        self.assertEqual(book.properties.creator, EXPORTER)
+        self.assertIn(EXPORTER, book["Index"]["A1"].value)
+        self.assertIn("PHY", book["Index"]["B2"].value)
+        self.assertEqual(row(book["Samples"])["Time (UTC)"], datetime(2026, 9, 30, 23, 15, 2, 123000))
+        self.assertEqual(json.loads(row(book["Samples"])["Radio JSON"])["time"], stamp)
+        self.assertEqual(json.dumps(self.workspace), original)
+
+    def test_unverified_times_remain_text_and_inert(self):
+        legacy = "2026-10-25T01:30:00"
+        self.pin["time"] = legacy
+        self.tests[-1].update(start="2026-02-31T09:00:00Z", end="=1+2")
+        first = as_csv(self.workspace)[0]
+        self.assertEqual(first["Time (UTC)"], legacy)
+        self.assertEqual(first["Started (UTC)"], self.tests[-1]["start"])
+        self.assertEqual(first["Ended (UTC)"], "'=1+2")
+        book = load_workbook(BytesIO(xlsx_report(self.workspace)))
+        self.assertEqual(row(book.worksheets[-1])["Time (UTC)"], legacy)
+        end = next(c for c in book["Throughput"][6] if c.value == "=1+2")
+        self.assertEqual(end.data_type, "s")
 
     def test_excel_keeps_a_time_it_cannot_convert(self):
         for stamp in ("9999-12-31T23:59:59-10:00", "0001-01-01T00:00:00+10:00"):

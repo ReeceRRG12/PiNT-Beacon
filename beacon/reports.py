@@ -5,6 +5,7 @@ import io
 import json
 import re
 import statistics
+import sys
 from datetime import datetime, timezone
 from functools import cache
 
@@ -15,7 +16,33 @@ from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 
+from . import VERSION
 from .identity import from_radio
+
+
+PLATFORM = {"darwin": "macOS", "win32": "Windows"}.get(sys.platform, "Desktop")
+EXPORTER = f"PiNT Beacon {VERSION} ({PLATFORM})"
+
+# Keep the survey time grammar in step with reportUTC in ui/core.js.
+# Only convert a known instant. Keep unzoned and invalid legacy text verbatim.
+_STAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?P<fraction>\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])"
+)
+
+
+def _survey_time(value, *, excel=False):
+    match = _STAMP.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        return value
+    try:
+        utc = datetime.fromisoformat(value).astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return value
+    if excel and utc.year >= 1900:
+        return utc.replace(tzinfo=None)
+    # Offset conversion never changes the fractional second. Keep the source precision.
+    return utc.replace(tzinfo=None).isoformat(timespec="seconds") + (match["fraction"] or "") + "Z"
 
 
 RADIO = {
@@ -163,7 +190,8 @@ def csv_report(workspace: dict) -> bytes:
     def write(kind, row):
         data = {"Mode": workspace["mode"].upper(), "Survey": workspace.get("name"),
                 "Record": kind, **row}
-        writer.writerow({key: _csv_value(value) for key, value in data.items()})
+        writer.writerow({key: _csv_value(_survey_time(value) if key.endswith("(UTC)") else value)
+                         for key, value in data.items()})
 
     for poll in workspace.get("measurements", []):
         write("Measurement", {**_poll(poll, plans), "Samples JSON": _json(poll.get("samples")),
@@ -230,7 +258,7 @@ def _sheet(book, name, title, hint):
     sheet.row_dimensions[3].height = 22
     end = "L" if name == "MCS Analysis" else "J"
     sheet.merge_cells(f"A1:{end}1")
-    _put(sheet["A1"], f"  PiNT Beacon    /    {book.properties.subject}    /    {title}",
+    _put(sheet["A1"], f"  Exported by {EXPORTER}    /    {book.properties.subject}    /    {title}",
          fill=NAVY, colour="FFFFFF", bold=True, size=15)
     if name != "Index":
         _link(sheet["A2"], "Index", "‹ Index")
@@ -241,13 +269,8 @@ def _sheet(book, name, title, hint):
 
 def _value(cell, key, val, row):
     if key.endswith("(UTC)") and isinstance(val, str):
-        try:
-            date = datetime.fromisoformat(val.replace("Z", "+00:00"))
-            if date.tzinfo:
-                val = date.astimezone(timezone.utc).replace(tzinfo=None)
-        except (ValueError, OverflowError):  # Keep the text of a time that UTC can't hold.
-            pass
-        cell.number_format = "dd mmm yyyy hh:mm:ss"
+        val = _survey_time(val, excel=True)
+        cell.number_format = "dd mmm yyyy hh:mm:ss.000"
     elif key == "MCS available":
         cell.number_format = "0%"
     elif key in ("X", "Y"):
@@ -263,7 +286,7 @@ def _table(book, name, title, hint, columns, rows):
     sheet.row_dimensions[4].height = 26
     for col, key in enumerate(columns, 1):
         _put(sheet.cell(4, col), key, fill=TEAL, colour="FFFFFF", bold=True)
-        width = 48 if key.endswith(" JSON") else 24 if key.endswith("(UTC)") else 12
+        width = 48 if key.endswith(" JSON") else 30 if key.endswith("(UTC)") else 12
         sheet.column_dimensions[get_column_letter(col)].width = max(WIDTHS.get(key, width), len(key) + 6)
     for i, row in enumerate(rows, 5):
         sheet.row_dimensions[i].height = 21
@@ -369,7 +392,9 @@ def xlsx_report(workspace: dict) -> bytes:
     book = Workbook()
     book.remove(book.active)
     book.properties.subject = workspace["mode"].upper()
-    book.properties.creator = "PiNT Beacon"
+    book.properties.creator = EXPORTER
+    book.properties.description = ("Version identifies the exporter. Capture version unknown. "
+                                   "Times without a verified zone remain text. Raw JSON retains source values.")
     book.properties.title = INVALID.sub(" ", workspace.get("name") or "Survey")
     plans = {p["id"]: p for p in workspace.get("plans", [])}
     rooms, room_samples, index_rows, samples, tests = {}, {}, [], [], []
@@ -391,7 +416,7 @@ def xlsx_report(workspace: dict) -> bytes:
                            "AP changes": sum(changes) if changes else None,
                            "Tests": sum(r["Tests"] for r in rows)})
     index = _table(book, "Index", book.properties.title,
-                   "Select a room below. Blanks indicate unavailable data. Colour scales compare readings within each column.",
+                   "Select a room. Blanks mean unavailable. Avg Tx is the transmit PHY rate. Times without a zone remain text.",
                    ["Room", "Pins", *_stats([]), "AP changes", "Tests"], index_rows)
     _put(index["A2"], "  Survey overview", colour=TEAL, bold=True)
     _calculator(book)
@@ -406,7 +431,7 @@ def xlsx_report(workspace: dict) -> bytes:
         _link(index.cell(3, col), name, name)
     for number, (room, rows) in enumerate(rooms.items(), 1):
         sheet = _table(book, _room_name(number, room), room,
-                       "Radio fields show the final sample. Test fields show the latest run. X and Y are fractions from top left.",
+                       "Final radio sample and latest test. Avg, Min and Max Tx are PHY rates. X and Y are fractions from top left.",
                        list(rows[0]), rows)
         _link(index.cell(4 + number, 1), sheet.title, room)
     output = io.BytesIO()

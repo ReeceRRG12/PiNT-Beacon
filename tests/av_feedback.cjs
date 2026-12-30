@@ -12,4 +12,6 @@ vm.runInContext("AV.action('avImport')",ui).then(()=>{
   assert.ok(html.includes('Confirmed rate (30 s)'))
   assert.match(html,/Flow v1.*redaction.*free text/i)
   assert.doesNotMatch(html,/exports the original simulation/)
+  assert.match(html,/Redacted Beacon JSON removes timestamps, ports and location/)
+  assert.match(html,/keeps trial measurements/)
 }).catch(e=>{console.error(e);process.exitCode=1})

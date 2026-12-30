@@ -267,9 +267,9 @@ const AV = (() => {
       ${profilesFit(r)}
       ${alertBox('Only this path and direction are assessed. A Wi-Fi test cannot qualify a separate wired NVX installation. Unicast cannot certify an encoder, decoder, multicast delivery or picture quality.')}
       ${item.key?`<div class="av-share">
-        ${check('redact','Redact location, addresses, AP identity, times and free text',true)}
+        ${check('redact','Redact location, addresses, ports, AP identity, timestamps and free text',true)}
         <div class="row">${btn('avBeacon','Export Beacon JSON','export')}${shared?btn('avFlow','Export Flow AV v1','export','',sim?'':'disabled'):''}</div>
-        <small>${shared?(sim?'Flow v1 keeps the simulated measurements. Redaction removes free text and replaces custom scenario names.':'Flow v1 requires the original addresses and timestamp. Clear redaction to export it.'):'This plan uses Beacon JSON.'} Beacon JSON includes optional location and path evidence. Export before replacing this result or closing Beacon.</small></div>`:''}
+        <small>${shared?(sim?'Flow v1 keeps the simulated measurements. Redaction removes free text and replaces custom scenario names.':'Live Flow v1 requires the original addresses, ports and timestamp. Clear redaction to export it.'):'This plan uses Beacon JSON.'} Redacted Beacon JSON removes timestamps, ports and location, replaces addresses and radio identifiers with aliases and keeps trial measurements. Export before replacing this result or closing Beacon.</small></div>`:''}
       ${trials(doc)}
       <p>Rates in decimal Mbps. Clean requires ≥99% sent and received overall, ≥95% received per full interval, zero loss and ≤1 ms jitter. A final fragment under 50 ms counts with the last full interval for throughput. Its loss and jitter still count separately. Worst interval ranks loss, then jitter, then lowest throughput.</p>
     </div>`,btn('close','Done')+(desktop?btn('avOpen','New test','right','primary'):''),true)

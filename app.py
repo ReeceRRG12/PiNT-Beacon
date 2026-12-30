@@ -34,6 +34,9 @@ def render(desktop=True):
     kit = dict(profiles=av_plan.PROFILES, examples=av_plan.FIXTURES, changes=av_path.CHANGES,
                sample=av_example())
     constants = "const avKit = " + json.dumps(kit).replace("<", "\\u003c") + ";\n"
+    # The offline preview is portable and must be byte-identical on both build hosts.
+    exporter = reports.EXPORTER if desktop else f"PiNT Beacon {VERSION} (offline preview)"
+    constants += "const exporter = " + json.dumps(exporter) + ";\n"
     constants += "const demoBeacons = " + json.dumps(identity.examples()).replace("<", "\\u003c") + ";\n"
     return (page.replace("/*CSS*/", "\n".join((UI / name).read_text(encoding="utf-8")
                                          for name in ("style.css", "spectrum_plot.css", "spectrum.css", "flow.css", "flow_plots.css",
@@ -441,7 +444,7 @@ class Desktop:
             name = "Flow AV" if shared else "Beacon AV"
             if doc["result"]["source"] == "simulated":
                 name = "SIMULATED - " + name
-            path = pick("AV video path", ["json"], name + ".json")
+            path = pick("AV video path", ["json"], f"{name} - {reports.EXPORTER}.json")
             if not path:
                 return False
             with self._writing:
@@ -609,7 +612,7 @@ class Desktop:
         with self._files:
             title = formats[kind]
             stamp = time.strftime(" %Y%m%d-%H%M%SZ", time.gmtime()) if kind == "walk-csv" else ""
-            name = ("SIMULATED - " if simulated else "") + title + stamp + "." + suffix
+            name = ("SIMULATED - " if simulated else "") + f"{title}{stamp} - {reports.EXPORTER}.{suffix}"
             path = pick(title, [suffix], name)
             if not path:
                 return False
@@ -716,7 +719,7 @@ class Desktop:
         formats = {"xlsx": "Excel report", "csv": "CSV data", "html": "Handover"}
         with self._files:
             workspace.validate(doc)
-            path = pick(formats[kind], [kind], self._filename(doc) + "." + kind)
+            path = pick(formats[kind], [kind], f"{self._filename(doc)} - {reports.EXPORTER}.{kind}")
             if not path:
                 return False
             if kind == "html":

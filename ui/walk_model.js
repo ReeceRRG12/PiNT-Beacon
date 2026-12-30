@@ -46,7 +46,8 @@ const WalkModel=(()=>{
         if (row.ms-last.ms>gapMs) gap(row,'No readings')
         else if (r.status==='unavailable') gap(row,'Link unavailable')
         const ap=observedAP(r)
-        const e=add('Reading',row,{change:!!(ap && previousAP && ap!==previousAP)})
+        const comparable=!!(ap && previousAP)
+        const e=add('Reading',row,{comparable,change:comparable && ap!==previousAP})
         previousAP=ap
         last=row
         return e

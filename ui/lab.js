@@ -249,7 +249,7 @@ async function labWrite(e,kind,content) {
     const url=URL.createObjectURL(new Blob([content],{type:kind==='html'?'text/html':'text/csv'}))
     const a=document.createElement('a')
     a.href=url
-    a.download='SIMULATED Lab '+kind+(kind==='html'?'.html':'.csv')
+    a.download='SIMULATED Lab '+kind+' - '+exporter+(kind==='html'?'.html':'.csv')
     a.click()
     setTimeout(()=>URL.revokeObjectURL(url),1000)
     return
@@ -350,7 +350,7 @@ async function labAction(cmd,arg) {
       } finally { working=false }
     }
     case 'labExport':
-      return modal('Export experiment',`${labBadge(e)}<p>Export this experiment only. Review the file before sharing.</p>
+      return modal('Export experiment',`${labBadge(e)}<p>Redacted CSV and HTML still include UTC timestamps, elapsed times and measurements. Review the file before sharing.</p>
         <label class="check"><input type="checkbox" id="lab-redact" checked>Redact names, identifiers, addresses and free text</label>`,
         btn('labWrite:csv','CSV','export')+btn('labWrite:html','Printable HTML','export','primary'))
     case 'labWrite': {

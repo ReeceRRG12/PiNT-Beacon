@@ -6,6 +6,7 @@ const WalkReport=(()=>{
     'Read duration (ms)','Radio time (UTC)','Reported state','SSID','BSSID','Observed AP change',
     'RSSI (dBm)','Noise (dBm)','SNR (dB)','Band (GHz)','Channel','Width (MHz)','Frequency (MHz)',
     'Tx PHY (Mbps)','Rx PHY (Mbps)','Interface','Permission','Message','Link warning']
+  const csvNote='Walk CSV includes network identifiers and floor positions. A blank AP change means the BSSID stayed the same or there was no reliable comparison.'
   const state=w=>w.finish?.reason||'interrupted'
   function csv() {
     const lines=['\ufeff',labCSVLine(columns)]
@@ -21,7 +22,7 @@ const WalkReport=(()=>{
         const estimate=e.placement==='Estimated'?e.pos:null
         lines.push(labCSVLine([source,i+1,state(w),floor,e.part+1,e.kind,row.time,row.ms,
           e.from,e.reason,e.placement,tap?.x,tap?.y,estimate?.x,estimate?.y,
-          reading?row.read_ms:null,r.time,r.status,r.ssid,r.bssid,e.change?'Yes':null,
+          reading?row.read_ms:null,reportUTC(r.time) ?? r.time,r.status,r.ssid,r.bssid,e.change?'Yes':null,
           r.rssi,r.noise,r.snr,r.band,r.channel,r.width,r.frequency,r.tx_rate,r.rx_rate,
           r.interface,r.permission,r.message,r.link_warning].map(safe)))
       }
@@ -35,14 +36,20 @@ const WalkReport=(()=>{
       const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'}))
       const a=document.createElement('a')
       a.href=url
-      a.download='SIMULATED - Survey walks '+clock().replaceAll(':','-')+'.csv'
+      a.download='SIMULATED - Survey walks '+clock().replaceAll(':','-')+' - '+exporter+'.csv'
       a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
       return
     }
-    busy('Saving all walks','The CSV includes network identifiers and floor positions.',false)
+    busy('Saving all walks',csvNote,false)
     try {if (await api().lab_export('walk-csv',content,isDemo())) toast('Walk CSV saved.')}
     finally {endBusy()}
+  }
+  function comparisonSummary(samples) {
+    const compared=samples.filter(e=>e.comparable).length
+    if (!compared) return 'No reliable AP comparisons'
+    const changes=samples.filter(e=>e.change).length
+    return changes+' AP change'+(changes===1?'':'s')+' in '+compared+' comparison'+(compared===1?'':'s')
   }
   function handover() {
     const at=e=>e.row.ms/1000+' s'
@@ -53,7 +60,7 @@ const WalkReport=(()=>{
     }
     return `<h2>Walking surveys</h2>
       <p>Tap coordinates are percentages from the top left of each floor plan. Between taps, positions assume a straight line at constant speed. Gaps break the route. Unplaced readings count towards the walk total. Each target applies to individual readings with that field available.</p>
-      <p>AP changes compare consecutive known connected BSSIDs. Dropout marks are operator observations. Neither establishes roam duration or cause. See the Walk CSV for exact query times and reported fields.</p>`+
+      <p>AP changes compare consecutive reliable connected BSSIDs within a segment. Gaps break the comparison. Dropout marks are operator observations. Neither establishes roam duration or cause. Walk CSV uses fractions from 0 to 1 for positions. ${csvNote}</p>`+
       doc.walks.map((walk,i)=>{
         const v=WalkModel.derive(walk),start=walk.segments[0].start
         const plan=doc.plans.find(p=>p.id===walk.plan_id)
@@ -62,7 +69,7 @@ const WalkReport=(()=>{
         return `<article><h3>${walk.simulated?'SIMULATED · ':''}Walk ${i+1} · ${esc(plan.name)} · ${state(walk)}</h3>
           <small>${esc(start.time)} · ${walk.segments.length} segments · ${v.samples.length} readings · ${v.samples.filter(e=>!e.pos).length} unplaced</small>
           <p>Below target · RSSI ${below(v.samples,'rssi')} · SNR ${below(v.samples,'snr')}<br>
-          ${v.gaps.length} gaps · ${v.samples.filter(e=>e.row.radio.status==='disconnected').length} disconnected readings · ${v.samples.filter(e=>e.change).length} AP changes · ${walk.segments.reduce((n,s)=>n+s.dropouts.length,0)} marked dropouts</p>
+          ${v.gaps.length} gaps · ${v.samples.filter(e=>e.row.radio.status==='disconnected').length} disconnected readings · ${comparisonSummary(v.samples)} · ${walk.segments.reduce((n,s)=>n+s.dropouts.length,0)} marked dropouts</p>
           <details open><summary>Route by segment</summary>
           ${walk.segments.map((s,n)=>`<p>Segment ${n+1} · ${s.start.ms/1000} s to ${s.end?s.end.ms/1000+' s':'interruption'} · ${s.readings.length} readings<br>
             ${s.taps.map(t=>at({row:t})+' '+position({pos:t})).join(' · ')||'No taps retained'}</p>`).join('')}
@@ -73,5 +80,5 @@ const WalkReport=(()=>{
             ${e.reason?' · '+e.reason+' since '+e.from/1000+' s':''}${e.placement?' · '+e.placement+' '+position(e):''}</div>`).join('')}</details>`:''}</article>`
       }).join('')
   }
-  return {csv,exportCSV,handover}
+  return {csv,exportCSV,handover,csvNote,comparisonSummary}
 })()

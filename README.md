@@ -1,12 +1,19 @@
-# PiNT Beacon 0.9.1
+# PiNT Beacon 0.9.2
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Record your laptop’s connection as you walk a floor plan, take stationary samples, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.9.1 · Mac radio and survey fixes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.1)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.1/PiNT-Beacon-0.9.1-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.1/PiNT-Beacon-0.9.1-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.1/PiNT-Beacon-0.9.1-Windows-AMD64.zip)
+**[Release v0.9.2 · Clearer reports and exports](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.2)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.2/PiNT-Beacon-0.9.2-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.2/PiNT-Beacon-0.9.2-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.2/PiNT-Beacon-0.9.2-Windows-AMD64.zip)
 
 [Walk a floor plan](docs/walking-survey.md) · [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.9.2
+
+- **Report times** now distinguish generation time from observations. Local survey times include the zone. CSV, Excel and handover reports convert explicit offsets to UTC and preserve unverified text. Raw survey evidence stays unchanged.
+- **Report versions** identify the exporter. Suggested report filenames include the Beacon version and platform. Keep that information with CSV and JSON files when renaming them. The saved survey does not record the capture build.
+- **Rates and walks** distinguish transmit PHY rates from measured throughput and show how many reliable AP comparisons were possible. [Walk CSV guidance](docs/walking-survey.md#save-and-share) explains blank changes and position units.
+- **Sharing** guidance now explains what Lab, Spectrum, Profiler and AV redaction keeps. CSV headers, workbook layout and saved file formats are unchanged.
 
 ### Changes in 0.9.1
 
@@ -90,7 +97,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
 
-The [Beacon 0.9.1 validation matrix](docs/validation.md) shows which packages passed hosted checks, what we tested offline and where we still need field results.
+See the [Beacon validation matrix](docs/validation.md) for test evidence and outstanding field checks by version.
 
 Early access testing included live Wi-Fi on an Apple Silicon Mac and simulated scans on Windows 11 under x64 emulation. A physical Windows Wi-Fi adapter still needs field testing. [Report a bug or share field results](#contributing).
 
@@ -192,6 +199,7 @@ Before replacing an open survey, Beacon checks the file against the contents it 
 Use one editor at a time on shared or synchronised folders. The local save lock cannot coordinate other applications or computers that sync changes later.
 
 - **Walk CSV** contains all walk readings, tap positions, estimates and events. **CSV** contains stationary measurement and beacon records, traces and test history. **Excel** includes a linked index, room worksheets, samples, beacons, throughput and a validated Wi-Fi 5/6 MCS calculator. Its reference rates describe full-channel single-user operation. MCS alone cannot determine throughput.
+- In survey reports, **Avg Tx**, **Min Tx** and **Max Tx** describe transmit PHY rates. Traffic counters and download or upload tests measure different things. Rates use decimal Mbps. Survey CSV keeps fractional seconds. Excel displays UTC to milliseconds. Unzoned or invalid times remain text even under UTC headings. Raw JSON retains the original values.
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
 - Beacon runs locally without a listening web server, geographic tracking, account login or automatic uploads. The optional Flow controller opens a temporary authenticated listener only when explicitly authorised. The app never asks for Wi-Fi passwords or reads packet payloads. Use it only where authorised.
 - **Settings → Check for updates** looks for stable releases in the PiNT Beacon GitHub repository. Checking on launch is opt-in. Private repositories require an existing GitHub CLI sign-in. A compatible ZIP must match the expected platform name, size and GitHub SHA-256 digest. This checks integrity against GitHub’s metadata and does not independently authenticate the publisher. The download preserves macOS quarantine or Windows Mark of the Web. Save your survey before installing manually. No update is run automatically.

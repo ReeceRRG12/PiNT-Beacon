@@ -71,7 +71,7 @@ mode,run_id,client_id,start,end,time,metric,unit,source,value
 
 Configuration snapshots separate changed settings. Check the conditions and exclusions, latency and loss before interpreting differences. For matching conditions, capacity penalty is **100 × (1 − shared median / separate median)**. The OFDMA difference is the on penalty minus the off penalty in percentage points. Missing data or a zero denominator leaves the relative result unavailable. The results do not establish cause or automatic success.
 
-**Export** writes an audit CSV or local printable HTML for the selected experiment. Audit CSV includes summaries and raw data in distinct record types and is deliberately separate from the import format. Redaction is on by default. It replaces identifiers with aliases and withholds names, SSIDs, BSSIDs, addresses and free text, including notes and reasons. Each alias means the same item throughout the file. Review exports before sharing. The source workspace remains unredacted.
+**Export** writes an audit CSV or local printable HTML for the selected experiment. Audit CSV includes summaries and raw data in distinct record types and is deliberately separate from the import format. Redaction is on by default. It replaces identifiers with aliases and withholds names, SSIDs, BSSIDs, addresses and free text, including notes and reasons. Each alias means the same item throughout the file. Both redacted formats retain UTC times and measurements. The CSV fields `start`, `end` and `time` refer to UTC instants. Flow interval and probe offsets are elapsed seconds. Compare receiver goodput in decimal Mbps over the same window and direction. Review exports before sharing. The source workspace remains unredacted.
 
 ## Five-minute smoke test
 
