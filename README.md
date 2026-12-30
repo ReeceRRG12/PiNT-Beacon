@@ -90,7 +90,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
 
-Early access testing included live Wi-Fi on an Apple Silicon Mac and simulated scans on Windows 11 under x64 emulation. A physical Windows Wi-Fi adapter still needs field testing. [Report an issue](https://github.com/ReeceRRG12/PiNT-Beacon/issues) with your OS version, adapter and steps to reproduce. Remove customer details, network identifiers and floor plans before posting.
+Early access testing included live Wi-Fi on an Apple Silicon Mac and simulated scans on Windows 11 under x64 emulation. A physical Windows Wi-Fi adapter still needs field testing. [Report a bug or share field results](#contributing).
 
 ## Try it
 
@@ -193,6 +193,18 @@ Use one editor at a time on shared or synchronised folders. The local save lock 
 - Review location names, SSIDs, BSSIDs, IP addresses, server details, drawings and notes before sharing. The HTML summary omits raw traces and plans. Free text may still identify a customer. Share only through approved channels.
 - Beacon runs locally without a listening web server, geographic tracking, account login or automatic uploads. The optional Flow controller opens a temporary authenticated listener only when explicitly authorised. The app never asks for Wi-Fi passwords or reads packet payloads. Use it only where authorised.
 - **Settings → Check for updates** looks for stable releases in the PiNT Beacon GitHub repository. Checking on launch is opt-in. Private repositories require an existing GitHub CLI sign-in. A compatible ZIP must match the expected platform name, size and GitHub SHA-256 digest. This checks integrity against GitHub’s metadata and does not independently authenticate the publisher. The download preserves macOS quarantine or Windows Mark of the Web. Save your survey before installing manually. No update is run automatically.
+
+## Contributing
+
+PiNT is an actively developed, open-source toolkit for network engineers. Your contributions help us improve Beacon’s reliability and check how it performs in the field.
+
+Found a bug, tested a new device or have feedback? [Open an issue on Beacon’s public tracker](https://github.com/ReeceRRG12/PiNT-Beacon/issues).
+
+- **Bug reports** should include the Beacon and OS versions, device or Wi-Fi adapter model, steps to reproduce, what you expected and what happened.
+- **Sanitised field results** help us check new devices. Tell us what you tested and what worked or failed.
+- **Constructive feedback** is most useful when you describe your goal and what would help.
+
+Leave out secrets, credentials, client details, network identifiers, floor plans and raw captures. **Keep suspected vulnerabilities out of public issues.** Ask the maintainer for a private reporting channel before sharing details.
 
 ## Run from source
 
