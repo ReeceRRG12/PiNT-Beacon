@@ -313,3 +313,5 @@ The optional `--live-map` flag has the same effect as normal launch. The applica
 ## Licence
 
 PiNT Beacon is released under the [MIT License](LICENSE). Bundled dependencies retain their own licences. See [third-party notices](THIRD_PARTY_NOTICES.txt) for the components and terms included in the downloadable builds.
+
+[Buy me a PiNT](https://ko-fi.com/pinetworktools)
