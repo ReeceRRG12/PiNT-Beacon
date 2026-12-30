@@ -1,0 +1,42 @@
+# PiNT Beacon 0.9.1 validation
+
+[Release 0.9.1](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.1) was published on 30 December 2026 from [2bfebaa](https://github.com/ReeceRRG12/PiNT-Beacon/commit/2bfebaa743c3e8fa62d5b2b73c8e95910840bbbd). All rows apply to that build. Dates are UTC.
+
+The **physical user-confirmed** status requires a dated result tied to the actual build, device and task. No 0.9.1 field result has been confirmed yet. Earlier Mac Wi-Fi use and [single-board USB trials](spectrum-hardware.md) remain historical evidence. A Windows VM does not validate a physical Windows laptop.
+
+| Platform and device | Protocol or task | Test date | Scope and evidence | Status |
+| --- | --- | --- | --- | --- |
+| macOS 26.7.3, arm64 runner | DMG, ZIP, radio helper | 2026-12-29 | [Build and checks][mac26] covered signatures, offline demos and the helper version from the image, extracted app and copy after eject. | hosted package test |
+| macOS 15.8.3, arm64 runner | Same DMG and ZIP | 2026-12-29 | [Reused the macOS 26 packages][mac15] for the offline checks. | hosted package test |
+| Windows Server 2025, x64 runner | EXE, extracted ZIP, WebView2 | 2026-12-29 | [Built and ran the packages][win] with demo data. | hosted package test |
+| macOS and Windows runners, mock radios | CoreWLAN and WLAN API, 802.11 elements, WPS | 2026-12-29 | [Offline suites][run] checked helper replies, AP names, conflicts and missing fields with fixtures. | synthetic/offline |
+| macOS and Windows runners, simulated surveys | Walks, pins, save and export | 2026-12-29 | [Offline suites][run] covered pause during save, delayed permission replies, BSSID changes and reports. | synthetic/offline |
+| macOS and Windows runners, test data | Spectrum, Profiler, Flow, iPerf3 and AV | 2026-12-29 | [Offline suites][run] exercised decoding, calculations and example results without field measurements. | synthetic/offline |
+| Apple Silicon Mac and physical Windows 11 x64 laptop | Wi-Fi adapter, real permission prompts, AP identity and walking survey | No test | [Field checklist](walking-survey.md#physical-checks-still-needed) and [AP evidence](ap-identity.md). Record each OS and adapter separately. | expected/untested |
+| Apple Silicon Mac, macOS 12.3 and 13 | Launch and plan import | No test | [Mac targets](macos.md). Check image import on 12.3 and direct PDF import on 13. | expected/untested |
+| Mac and Windows PC, XIAO ESP32-C5 | Native USB, ESP-SDR protocol 6 | No test | [Receiver checklist](spectrum-hardware.md). No current physical capture or replay confirmation. | expected/untested |
+| Mac and Windows PC, Wi-Fi adapter and reference AP | Attenuation Profiler | No test | [Field procedure](attenuation.md). Check repeat readings and spread on the same radio. | expected/untested |
+| Mac and Windows PC, authorised endpoints | Live Flow, iPerf3 and AV traffic | No test | [Release limits][limits]. Each protocol and direction needs its own result. | expected/untested |
+| Mac and Windows PC, shared storage | Save, pause and reopen | No test | [Release limits][limits]. Local save tests cannot establish behaviour across machines. | expected/untested |
+| Intel Mac | Native Beacon package | No test | [No Intel build](macos.md). | unsupported |
+| Apple Silicon Mac, macOS 12 | Direct PDF floor plan import | No test | [Requires macOS 13](macos.md). Use PNG or JPEG on Monterey. | unsupported |
+
+Each [hosted job][run] reported 332 Python tests and 30 page suites. Windows reported 11 Python skips. The [release notes][limits] also record 42 local helper version replies, including one macOS wait warning. The original empty reply was not reproduced. A version reply does not establish permission or scan success.
+
+## Sharing an existing field result
+
+Use one entry per version, platform and task. Failures and partial results are useful too.
+
+- Describe the **setup** with the Beacon version and package, OS build, device or adapter model and driver or firmware if known.
+- Include the **test date and time zone**, protocol or task and what you expected.
+- Give **evidence** of what happened, how often and how you checked it. Distinguish a physical device from a VM or demo.
+
+For a walk, distinguish taps from estimated positions and observed BSSID changes from operator-marked dropouts. For AP identity, say which fields were advertised, missing or conflicting. An address prefix alone cannot confirm the make or model.
+
+Share a sanitised summary through [Contributing](../README.md#contributing). Omit credentials, client and network identifiers, locations, plans and raw files. Keep suspected vulnerabilities out of public issues.
+
+[run]: https://github.com/ReeceRRG12/PiNT-Beacon/actions/runs/52542853736
+[mac26]: https://github.com/ReeceRRG12/PiNT-Beacon/actions/runs/52542853736/job/162564846130
+[mac15]: https://github.com/ReeceRRG12/PiNT-Beacon/actions/runs/52542853736/job/162574895555
+[win]: https://github.com/ReeceRRG12/PiNT-Beacon/actions/runs/52542853736/job/162564846674
+[limits]: https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.1

@@ -90,6 +90,8 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 
 The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
 
+The [Beacon 0.9.1 validation matrix](docs/validation.md) shows which packages passed hosted checks, what we tested offline and where we still need field results.
+
 Early access testing included live Wi-Fi on an Apple Silicon Mac and simulated scans on Windows 11 under x64 emulation. A physical Windows Wi-Fi adapter still needs field testing. [Report a bug or share field results](#contributing).
 
 ## Try it
