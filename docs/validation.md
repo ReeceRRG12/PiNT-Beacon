@@ -1,5 +1,19 @@
 # PiNT Beacon validation
 
+## 0.9.3
+
+The [0.9.3 release notes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.3) link to the hosted package checks for the distributed files. The local checks below used the same application sources. None of them used a real network share, radio or live traffic.
+
+| Platform and device | Protocol or task | Test date (UTC) | Scope and evidence | Status |
+| --- | --- | --- | --- | --- |
+| Apple Silicon Mac, macOS 27.3 | Survey, Walk, Lab, Profiler, Spectrum, Flow and AV | 2026-12-30 | All 347 Python tests, with network calls refused, and all 31 JavaScript suites. New tests cover [AV evidence](../tests/test_av_receiver.py), [Flow recovery](../tests/test_flow_control.py) and [unknown AP changes](../tests/walk_report.cjs). | synthetic/offline |
+| Apple Silicon Mac, simulated SMB errors | Save and Save As to a network share | 2026-12-30 | [Save tests](../tests/test_stale_save.py) copied the errors macOS gives when a share refuses a folder lock. A real share has not been tried. | synthetic/offline |
+| Mac WebKit, fixture radios | Survey, Lab, Profiler, Spectrum, Flow, iPerf3 and AV windows | 2026-12-30 | Thirteen desktop walkthroughs, including [normal and simulated Monterey](../tests/desktop_smoke.py), and a launch check. The [Profiler walkthrough](../tests/attenuation_smoke.py) failed three times before it passed, because macOS slows hidden test windows. | synthetic/offline |
+| Apple Silicon Mac and physical Windows 11 x64 laptop | Wi-Fi adapter, permissions, field walks, AP changes, shared folders and export review in spreadsheet apps | No test | [Field checklist](walking-survey.md#physical-checks-still-needed). Record each device and task separately. | expected/untested |
+| Apple Silicon Mac, macOS 12.3 and 13 | Launch and plan import | No test | [Platform targets](macos.md). A simulated restriction cannot verify an older OS. | expected/untested |
+| Mac and Windows PC | Physical ESP32-C5 receiver, RF comparisons, live Flow, iPerf3 and AV | No test | No new hardware or traffic results. | expected/untested |
+| Intel Mac or macOS 12 | Intel build and direct PDF import on Monterey | No test | [Mac limits](macos.md). Use PNG or JPEG on Monterey. | unsupported |
+
 ## 0.9.2
 
 The [0.9.2 release notes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.2) link to the hosted package checks for the distributed files. The local checks below used the same application sources. They provide no physical Wi-Fi confirmation.
