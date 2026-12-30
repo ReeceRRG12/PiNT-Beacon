@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 from .. import flow
 from . import path
 from .plan import _data, DEFAULT_RESERVE, SCENARIOS, TRANSPORT, Settings
-from .session import sequence, summarise, TERMINAL
+from .session import check_location, sequence, summarise, TERMINAL
 
 
 FLOW_SCHEMA = "pint.av.result/1"
@@ -54,7 +54,9 @@ def _trials(result, reserve):
         _check(expected == (trial["phase"], rate, duration) and observed <= duration)
         worst = trial["worst_interval"]
         if worst:
-            _check(worst["start_s"] < worst["end_s"] <= duration + .05)
+            # Ending late can be why a trial has no score, and 30 full intervals can drift by 2.55 s.
+            late = 3 if status in TERMINAL else .05
+            _check(worst["start_s"] < worst["end_s"] <= duration + late)
         if status in TERMINAL:
             _check(i == len(result["trials"]) - 1 and result["outcome"] in TERMINAL)
             break
@@ -101,7 +103,7 @@ def _row(row, origin=False):
 
 
 def validate(doc):
-    flow._tree(doc)
+    flow._tree(doc, names=("ssid",))
     _check(set(doc) == {"schema", "result", "reserve_percent", "location", "path", "samples", "redacted"}
            and doc["schema"] == "beacon.av/1" and type(doc["redacted"]) is bool
            and isinstance(doc["location"], str) and len(doc["location"]) <= 120)
@@ -147,6 +149,7 @@ def validate(doc):
 def read(raw, location=""):
     if len(raw.encode("utf-8")) > 1024 * 1024:
         raise ValueError("Choose an AV JSON report up to 1 MiB.")
+    check_location(location)
     try:
         doc = json.loads(raw, object_pairs_hook=flow._unique)
         if doc.get("schema") == FLOW_SCHEMA:

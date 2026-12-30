@@ -46,10 +46,13 @@ const WalkReport=(()=>{
     finally {endBusy()}
   }
   function comparisonSummary(samples) {
-    const compared=samples.filter(e=>e.comparable).length
-    if (!compared) return 'No reliable AP comparisons'
-    const changes=samples.filter(e=>e.change).length
-    return changes+' AP change'+(changes===1?'':'s')+' in '+compared+' comparison'+(compared===1?'':'s')
+    const total=key=>samples.filter(e=>e[key]).length, some=(n,text)=>n+' '+text+(n===1?'':'s')
+    const changes=total('change'), unseen=total('unseen'), compared=some(total('comparable'),'comparison')
+    const breaks=some(unseen,'break')+' in the readings'
+    if (!total('comparable')) return 'No reliable AP comparisons'+(unseen?', but the AP changed during '+breaks:'')
+    // A change during a break has no count. Say that it happened, never 0.
+    if (unseen && !changes) return 'AP changed during '+breaks+', '+compared
+    return some(changes,'AP change')+' in '+compared+(unseen?', and the AP also changed during '+breaks:'')
   }
   function handover() {
     const at=e=>e.row.ms/1000+' s'
@@ -64,7 +67,7 @@ const WalkReport=(()=>{
       doc.walks.map((walk,i)=>{
         const v=WalkModel.derive(walk),start=walk.segments[0].start
         const plan=doc.plans.find(p=>p.id===walk.plan_id)
-        const notes=v.events.filter(e=>e.change || ['Marked dropout','Pause','Resume','Gap','Auto-pause'].includes(e.kind) ||
+        const notes=v.events.filter(e=>e.change || e.unseen || ['Marked dropout','Pause','Resume','Gap','Auto-pause'].includes(e.kind) ||
           e.kind==='Reading' && e.row.radio.status==='disconnected')
         return `<article><h3>${walk.simulated?'SIMULATED · ':''}Walk ${i+1} · ${esc(plan.name)} · ${state(walk)}</h3>
           <small>${esc(start.time)} · ${walk.segments.length} segments · ${v.samples.length} readings · ${v.samples.filter(e=>!e.pos).length} unplaced</small>
@@ -76,8 +79,8 @@ const WalkReport=(()=>{
           ${v.legs.map(l=>`<div>${at(l.a)} to ${at(l.b)} · ${l.broken?'No interpolation':l.rows.length?
             'Below target between taps · RSSI '+below(l.rows,'rssi')+' · SNR '+below(l.rows,'snr'):'No readings between taps'}</div>`).join('')}
           </details>${notes.length?`<details><summary>Events and interruptions</summary>
-            ${notes.map(e=>`<div>${at(e)} · ${e.change?'Observed AP change':e.kind==='Reading'?'Disconnected':e.kind}
-            ${e.reason?' · '+e.reason+' since '+e.from/1000+' s':''}${e.placement?' · '+e.placement+' '+position(e):''}</div>`).join('')}</details>`:''}</article>`
+            ${notes.map(e=>`<div>${at(e)} · ${e.change?'Observed AP change':e.unseen?'AP differs after a break':e.kind==='Reading'?'Disconnected':e.kind}
+            ${e.reason?' · '+e.reason+' since '+e.from/1000+' s':''}${e.placement?' · '+e.placement:''}${e.pos?' '+position(e):''}</div>`).join('')}</details>`:''}</article>`
       }).join('')
   }
   return {csv,exportCSV,handover,csvNote,comparisonSummary}

@@ -518,7 +518,9 @@ const AttUI=(()=>{
       case 'attFinish': return show('finish')
       case 'attSave':
         if (!profiles().includes(profile)) await commit(pair)
-        if (!saved || dirty) await save()
+        // The profile is in the survey now, so Save As will include it.
+        if (saveConflict) toast(conflictMessage)
+        else if (!saved || dirty) await save()
         return show('review')
       case 'attLink': return AttLibrary.save(profile)
       case 'attExport': return AttLibrary.export(profile)

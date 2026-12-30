@@ -25,16 +25,23 @@ def blank(phase, rate, duration):
 def _worst(rows):
     if not rows:
         return None
-    row = max(
-        rows, key=lambda r: (r.get("loss_percent", -1), r.get("jitter_ms", -1), -r["mbps"])
-    )
+
+    def rank(row):
+        # Nothing is worse than no packets, and there is no loss or jitter to rank.
+        # A healthy run can still close with an empty fragment under 50 ms.
+        if not row["bytes"]:
+            return 1 if row["seconds"] >= 0.05 else -1, 0, 0, 0
+        return 0, row.get("loss_percent", -1), row.get("jitter_ms", -1), -row["mbps"]
+
+    row = max(rows, key=rank)
+    seen = row if row["bytes"] else {}
     return dict(
         start_s=row["start"],
         end_s=row["end"],
         receiver_mbps=row["mbps"],
-        lost_packets=row.get("lost_packets"),
-        loss_percent=row.get("loss_percent"),
-        jitter_ms=row.get("jitter_ms"),
+        lost_packets=seen.get("lost_packets"),
+        loss_percent=seen.get("loss_percent"),
+        jitter_ms=seen.get("jitter_ms"),
     )
 
 

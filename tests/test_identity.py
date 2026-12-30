@@ -59,6 +59,19 @@ class AccessPoints(unittest.TestCase):
         self.assertFalse(read(wps(raw[:-1])))
         self.assertFalse(read(wps(raw + b"\0")))
 
+    def test_shortened_cisco_name_matches_the_full_one(self):
+        def pair(old, new):
+            return (ie(bytes(10) + old.ljust(16, b"\0"), 133), ie(b"\x00\x40\x96\x2f" + new))
+        full = b"HQ-Floor3-East-AP-07"
+        for old in (full[:16], full[:15]):
+            for data in (pair(old, full), pair(old, full)[::-1]):
+                self.assertEqual(read(b"".join(data)), {
+                    "name": full.decode(), "sources": {"name": "Cisco AP Name v2, Cisco Aironet"}})
+        # The old field had room for more, or holds something else.
+        for old, new in ((b"AP-1", b"AP-10"), (b"HQ-Floor3-West-AP", full), (full[:16], full[:15] + b"X-other")):
+            for data in (pair(old[:16], new), pair(old[:16], new)[::-1]):
+                self.assertEqual(read(b"".join(data))["conflicts"], ["name"])
+
     def test_ambiguous_values_do_not_win_by_order(self):
         a, b = ie(b"\x00\x13\x92\x03A"), ie(b"\x5c\x5b\x35\x01B")
         self.assertEqual(read(a+a), read(a))

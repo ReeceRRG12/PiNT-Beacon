@@ -17,6 +17,7 @@ assert.equal(at(20).pos.x,.675)
 assert.ok(Math.abs(at(20).pos.y-(.44+.82)/2)<1e-12)
 assert.ok(view.samples.every(e=>e.pos.x===.675 || e.pos.y===.44))
 assert.equal(view.samples.filter(e=>e.change).length,1)
+assert.equal(view.samples.filter(e=>e.unseen).length,0)
 assert.equal(at(0).comparable,false)
 assert.equal(at(1).comparable,true)
 assert.equal(at(1).change,false)
@@ -29,6 +30,8 @@ for (const uncertain of [{bssid:'00:00:00:00:00:00'},{bssid:'01:00:00:00:00:01'}
   Object.assign(readings[17].radio,uncertain)
   const samples=model.derive(test).samples
   assert.equal(samples.filter(e=>e.change).length,0)
+  // The AP differs after the uncertain reading, so it changed during the break.
+  assert.deepEqual(Array.from(samples.flatMap((e,i)=>e.unseen?[i]:[])),[18])
   for (const i of [3,4,17,18]) assert.equal(samples[i].comparable,false)
 }
 assert.equal(view.events.find(e=>e.kind==='Marked dropout').row.ms,14500)
@@ -52,6 +55,7 @@ s.readings[17].radio={status:'unavailable',message:'Permission denied'}
 view=projection()
 assert.equal(at(20).placement,'Unplaced · gap')
 assert.equal(view.gaps.length,1)
+assert.equal(at(18).unseen,true)
 assert.equal(at(5).placement,'Estimated')
 s.readings.splice(16,3)
 view=projection()

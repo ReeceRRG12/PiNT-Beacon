@@ -76,10 +76,31 @@ class ReportTests(TestCase):
                 with self.subTest(middle=middle, last=last):
                     self.pin["samples"] = [a, {**b, **middle}, last]
                     first = as_csv(self.workspace)[0]
-                    self.assertEqual(first["AP changes"], "0")
+                    # Back on the same AP is no change. A different one changed at some
+                    # point during the break, so the count is unknown and stays blank.
+                    self.assertEqual(first["AP changes"], "0" if last is a else "")
                     self.assertEqual(json.loads(first["Samples JSON"]), self.pin["samples"])
         self.pin["samples"] = [a, dict(a, bssid="02aa.0000.0001"), dict(a, bssid="02-AA-00-00-00-01"), b]
         self.assertEqual(as_csv(self.workspace)[0]["AP changes"], "1")
+        off = dict(a, status="disconnected", bssid=None)
+        for samples, changes in (([a, b, off, a], ""), ([off, a, b, off, b], "1"), ([off, a, off], "0"), ([off], "")):
+            self.pin["samples"] = samples
+            self.assertEqual(as_csv(self.workspace)[0]["AP changes"], changes)
+
+    def test_room_total_is_blank_when_one_pin_hides_an_ap_change(self):
+        a, b = self.samples[:2]
+        off = dict(a, status="disconnected", bssid=None)
+        self.pin["samples"] = [a, b]
+        self.workspace["measurements"] = [self.pin, dict(self.pin, id=2)]
+        self.assertEqual(self.index_changes(), 2)
+        self.workspace["measurements"][1]["samples"] = [a, off, b]
+        self.assertIsNone(self.index_changes())
+
+    def index_changes(self):
+        sheet = load_workbook(BytesIO(xlsx_report(self.workspace)))["Index"]
+        rows = list(sheet.iter_rows(values_only=True))
+        head = next(i for i, row in enumerate(rows) if "AP changes" in row)
+        return rows[head + 1][rows[head].index("AP changes")]
         self.pin["samples"] = [a, dict(b, link_warning="Uncertain"), a]
         book = load_workbook(BytesIO(xlsx_report(self.workspace)))
         self.assertEqual(row(book["Index"])["AP changes"], 0)

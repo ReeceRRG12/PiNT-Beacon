@@ -105,13 +105,15 @@ async function readLink(sampling=false) {
   const rssi=-48+Math.round(3*Math.cos(Date.now()/1250))
   return {...base,rssi,snr:Number.isFinite(base.noise)?rssi-base.noise:null,time:clock()}
 }
-async function refresh() {
-  if (working || polling || refreshing || walkMode || requestingPermission) return
+async function refresh(answered=false) {
+  // Walk has no connection panel, so there it only needs to replace an old permission message.
+  const held=()=>working || (answered?walkSession:walkMode)
+  if (held() || polling || refreshing || requestingPermission) return
   const current=generation
   polling=true
   try {
     const latest=await readLink()
-    if (current!==generation || working || walkMode) return
+    if (current!==generation || held()) return
     link=latest
     const section=$('#link')
     if (section) {

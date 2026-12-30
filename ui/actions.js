@@ -49,7 +49,7 @@ async function requestWifiAccess() {
     dlg.close()
     if (!doc.scans.length) setIntervalSeconds(15)
     await scanNow()
-  } else await refresh()
+  } else await refresh(true)
 }
 const defaults={theme:'midnight',band:'auto',minRssi:null,duration:10}
 let preferenceQueue=Promise.resolve()

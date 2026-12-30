@@ -191,6 +191,13 @@ class ReceiverTests(unittest.TestCase):
             raw["intervals"][-1]["sum"]["packets"] += 1
             raw["end"]["sum_sent"].update(seconds=5.000709, packets=5210, bytes=5210 * 1200)
             raw["end"]["sum_received"].update(seconds=5.000647, packets=5209, bytes=5209 * 1200)
+        if self.peer.fault == "late-tail":
+            # TEST_END arrives 80 ms late. The last packets land in a closing fragment.
+            last, size = raw["intervals"][-1]["sum"], 1500 * 1200
+            last.update(bytes=last["bytes"] - size, packets=last["packets"] - 1500)
+            raw["intervals"].append(dict(sum=dict(last, start=last["end"], end=last["end"] + .08, seconds=.08,
+                                                  bytes=size, packets=1500, jitter_ms=.4)))
+            raw["end"]["sum_received"]["seconds"] += .08
         start = dict(raw["start"], connected=[self.socket])
         events = [("start", start)] + [("interval", r) for r in raw["intervals"]] + [("end", raw["end"])]
         child = Child(b"".join(json.dumps(dict(event=k, data=v)).encode() + b"\n" for k, v in events))
@@ -503,6 +510,48 @@ class ReceiverTests(unittest.TestCase):
         redacted = report.read(report.export(doc, False, True))
         self.assertIn("0.062 ms longer", redacted["result"]["trials"][0]["reason"])
         self.assertIn("1200 B less", redacted["result"]["trials"][0]["reason"])
+
+    def test_late_closing_fragment_can_still_be_exported(self):
+        self.peer.fault = "late-tail"
+        doc = self.execute()
+        trial = doc["result"]["trials"][0]
+        self.assertEqual(trial["status"], "inconclusive")
+        self.assertEqual(trial["worst_interval"]["end_s"], 5.08)
+        self.assertEqual(report.read(report.export(doc, False, False)), doc)
+        self.assertEqual(report.read(report.export(doc, True, False))["result"], doc["result"])
+        shared = report.read(report.export(doc, False, True))
+        self.assertEqual(shared["result"]["trials"][0]["worst_interval"], trial["worst_interval"])
+        # A scored trial must still end on time, and any other within reason.
+        for change in (dict(status="borderline"), dict(status="failed"),
+                       dict(worst_interval=dict(trial["worst_interval"], end_s=50))):
+            late = json.loads(json.dumps(doc))
+            late["result"]["trials"][0].update(change)
+            with self.subTest(change), self.assertRaises(ValueError):
+                report.validate(late)
+
+    def test_network_name_like_a_credential_does_not_block_exports(self):
+        name = "Password: letmein"
+        self.radio.return_value = dict(RADIO, ssid=name)
+        doc = self.execute()
+        self.assertEqual(doc["path"]["ssid"], name)
+        raw = report.export(doc, False, False)
+        self.assertEqual(report.read(raw), doc)
+        for shared, redact in ((True, False), (False, True)):
+            text = report.export(doc, shared, redact)
+            self.assertNotIn(name, text)
+            report.read(text)
+        # The rule still covers every other field.
+        doc["location"] = "Token: gate 7"
+        with self.assertRaisesRegex(ValueError, "credentials"):
+            report.export(doc, False, False)
+
+    def test_location_like_a_credential_is_refused_before_the_test(self):
+        for text in ("Token: gate 7", "Guest password = see desk", INVITE):
+            with self.subTest(text), self.assertRaisesRegex(ValueError, "location"):
+                self.app.av_review(REQUEST | dict(location=text))
+        self.join.assert_not_called()
+        self.launch.assert_not_called()
+        self.assertTrue(self.app.av_review(REQUEST | dict(location="Password reset desk, gate 7"))["ticket"])
 
     def test_in_flight_roam_aborts_even_if_back_afterwards(self):
         self.radio.side_effect = [RADIO] * 4 + [dict(RADIO, bssid="02:00:00:00:00:99"), RADIO]

@@ -173,7 +173,8 @@ class Managed:
                 self._started = False
             raise
 
-    def request(self, action, data, path):
+    def request(self, action, data, path, busy=None):
+        """Without a path, nothing new may start. Busy says why, when it is only for now."""
         with self._lock:
             _require(isinstance(data, dict), "Check the controller request.")
             c = self._controller
@@ -184,7 +185,7 @@ class Managed:
                     return dict(available=False, reason=_UNAVAILABLE)
                 return dict(available=True, version=import_module("flow.brand").VERSION, protocol=_PROTOCOL)
             if action == "open":
-                _require(path and c is None, "Save a live workspace and close any previous session first.")
+                _require(path and c is None, busy or "Save a live workspace and close any previous session first.")
                 self._open(data, path)
                 return self._state()
             _require(c is not None, "Open an authorised Flow session first.")
@@ -197,7 +198,7 @@ class Managed:
                     _require(self._last_ticket and self._last_ticket == data["reconcile"],
                              "This approval belongs to a different review or session.")
                     if not self._started:
-                        _require(path and path == self._path, "Check the current workspace.")
+                        _require(path and path == self._path, busy or "Check the current workspace.")
                         # Under the same lock as Start. A queued request must
                         # never dispatch after this reply says nothing started.
                         self._review = None
@@ -217,7 +218,7 @@ class Managed:
                     return [validate({k: v for k, v in r.items() if k != "raw"})
                             for r in c.records.values()] + [validate(c.report)]
             _require(path and path == self._path and not c.closed.is_set(),
-                     "This session expired or the workspace changed. Close the session and review again.")
+                     busy or "This session expired or the workspace changed. Close the session and review again.")
             if action == "start" or action == "review":
                 _require(not self._started, "Start already requested. Reconcile the last Flow group.")
                 if action == "review":
@@ -241,7 +242,8 @@ class Managed:
             elif action == "revoke":
                 c.revoke(key)
             elif action == "recover":
-                _require(key in c.report["missing"] and peer["state"] == "Ready",
+                # A client that was slow to stop stays connected and approved as Stopped.
+                _require(key in c.report["missing"] and peer["state"] in ("Ready", "Stopped"),
                          "Re-pair and approve the same missing client before recovery.")
                 c.recover(key)
             else:

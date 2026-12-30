@@ -1,4 +1,6 @@
 """Survey conflicts using real temporary files and an offline picker."""
+import errno
+import itertools
 import json
 import os
 from pathlib import Path
@@ -147,6 +149,49 @@ class SurveySaves(unittest.TestCase):
                 self.save()
         self.assertEqual(workspace.read(self.path), self.initial)
         self.assertEqual(list(self.folder.iterdir()), [self.path])
+        self.assertIs(self.save(), True)
+
+    @unittest.skipUnless(os.name == "posix", "Windows locks with a file")
+    def test_folder_that_refuses_a_lock_still_saves_and_finds_changes(self):
+        import fcntl
+        # Apple's SMB driver answers a folder lock with EISDIR. Other shares vary.
+        for code in (errno.EISDIR, errno.ENOTSUP, errno.ENOLCK, errno.EINVAL):
+            self.path.write_bytes(workspace.serialise(self.initial))
+            self.picker.return_value = self.path
+            self.editor.open_file(1)
+            self.draft["case"]["notes"] = f"draft {code}"
+            files = len(os.listdir("/dev/fd"))
+            with self.subTest(errno.errorcode[code]), \
+                    patch.object(fcntl, "flock", side_effect=OSError(code, os.strerror(code))) as lock:
+                self.assertIs(self.save(), True)
+                self.assertEqual(workspace.read(self.path), self.draft)
+                self.path.write_bytes(b"outside")
+                self.assertEqual(self.save(), {"conflict": True})
+                self.assertEqual(self.path.read_bytes(), b"outside")
+                self.picker.return_value = self.folder / f"new-{code}.beacon"
+                self.assertIs(self.save(copy=True), True)
+                self.assertEqual(workspace.read(self.picker.return_value), self.draft)
+                self.assertEqual(lock.call_count, 3)
+            self.assertEqual(len(os.listdir("/dev/fd")), files)
+
+    @unittest.skipUnless(os.name == "posix" and os.geteuid(), "Needs an ordinary Unix user")
+    def test_folder_without_read_access_still_saves(self):
+        self.addCleanup(self.folder.chmod, 0o700)
+        self.folder.chmod(0o300)
+        self.assertIs(self.save(), True)
+        self.assertEqual(workspace.read(self.path), self.draft)
+
+    @unittest.skipUnless(os.name == "posix", "Windows locks with a file")
+    def test_another_save_in_progress_still_stops_this_one(self):
+        import fcntl
+        other = os.open(self.folder, os.O_RDONLY)
+        self.addCleanup(os.close, other)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with patch.object(workspace.time, "monotonic", side_effect=itertools.count()), \
+                self.assertRaisesRegex(OSError, "Another save is in progress"):
+            self.save()
+        self.assertEqual(workspace.read(self.path), self.initial)
+        fcntl.flock(other, fcntl.LOCK_UN)
         self.assertIs(self.save(), True)
 
     @unittest.skipUnless(os.name == "posix", "Creating symbolic links may need Windows privileges")

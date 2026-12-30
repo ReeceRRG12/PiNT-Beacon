@@ -13,15 +13,23 @@ function mean(rows, key, target) {
 function address(r) {
   return typeof r?.bssid === 'string' ? r.bssid.toLowerCase() : ''
 }
+// Null means unknown. A reading with no reliable AP breaks the comparison. If the
+// AP differs after a break, it changed at some point, but nobody can say how often.
 function transitions(samples) {
-  let previous='',changes=null
+  let last='',broken=false,changes=null
   for (const sample of samples) {
     const key=observedAP(sample)
-    if (key) {
-      changes??=0
-      if (previous && previous!==key) changes++
+    if (!key) {
+      broken=true
+      continue
     }
-    previous=key
+    changes??=0
+    if (last && last!==key) {
+      if (broken) return null
+      changes++
+    }
+    last=key
+    broken=false
   }
   return changes
 }
@@ -40,7 +48,8 @@ function assess(m, limits) {
   }
   const gaps = m.samples.filter(s => s.status !== 'connected').length
   if (gaps) missing.push('link samples')
-  return {rssi, snr, gaps, weak, missing, changes: transitions(m.samples),
+  const aps = new Set(m.samples.map(observedAP).filter(Boolean))
+  return {rssi, snr, gaps, weak, missing, changes: transitions(m.samples), roamed: aps.size > 1,
           status: weak.length ? 'Review' : missing.length ? 'Incomplete' : 'Pass'}
 }
 // Windows can also list radios it did not hear during the scan.

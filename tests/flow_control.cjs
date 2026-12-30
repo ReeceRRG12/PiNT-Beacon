@@ -45,6 +45,17 @@ async function test() {
   const roster=context.fcRoster({state:{...state,final:true,archive:['one']}})
   assert.match(roster,/Retry archive save/)
   assert.match(roster,/flowControlArchive:one/)
+  // Flow leaves a client that was slow to stop connected, approved and Stopped.
+  context.ipValue=String
+  const missing=(peer,warning='')=>context.fcRoster({state:{...state,final:true,missing:['one'],
+    peers:[{id:'one',name:'Client one',role:'client',state:peer}],warnings:warning?[warning]:[]}})
+  for (const peer of ['Ready','Stopped']) assert.match(missing(peer),/Recover this group flowControlRecover:one/)
+  for (const peer of ['Missing','Pending','Failed']) assert.doesNotMatch(missing(peer),/flowControlRecover/)
+  const slow=missing('Stopped','Client one was still stopping, so its result is not included. Select it and use Recover last group.')
+  assert.match(slow,/still stopping, so its result is not included\. Wait a moment, then choose Recover this group\./)
+  assert.doesNotMatch(slow,/Recover last group/)
+  const unsaved=missing('Ready','Client one was not saved. Select it and use Recover last group to try again. Disk full')
+  assert.match(unsaved,/not saved\. Review and attach the evidence, then save the workspace\. Disk full/)
   context.desktop=false
   await invoke('Check')
   context.desktop=true

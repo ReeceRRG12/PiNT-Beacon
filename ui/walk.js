@@ -302,7 +302,7 @@ const Walk=(()=>{
         ${e.pos?' · '+(100*e.pos.x).toFixed(1)+'%, '+(100*e.pos.y).toFixed(1)+'%':''}
         ${e.kind==='Gap'?' · since '+seconds(e.from):''}</div>
       ${r?facts([['RSSI (dBm)',r.rssi],['SNR (dB)',r.snr],['Noise (dBm)',r.noise],['Read (ms)',e.row.read_ms],
-        ['AP comparison',e.comparable?(e.change?'Changed':'Unchanged'):'Unavailable'],
+        ['AP comparison',e.comparable?(e.change?'Changed':'Unchanged'):e.unseen?'Changed during a break':'Unavailable'],
         ['Radio time (UTC)',reportUTC(r.time) || (r.time?'Time unverified':null)],
         ['SSID',r.ssid],['BSSID',r.bssid],['Channel',r.channel],['Band (GHz)',r.band],
         ['Tx PHY (Mbps)',r.tx_rate],['Rx PHY (Mbps)',r.rx_rate],['Access',r.permission],['Interface',r.interface]])+

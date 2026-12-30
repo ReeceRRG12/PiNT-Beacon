@@ -163,11 +163,18 @@ def _lock_folder(folder):
         flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY
         return os.open(folder / ".pint-beacon-save.lock", flags)
     import fcntl
-    fd = os.open(folder, os.O_RDONLY)
+    # SMB shares can't lock a folder, and some folders accept files but can't be
+    # opened. Save there without a lock. The revision check still finds changes.
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return None
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BaseException:
+    except BaseException as exc:
         os.close(fd)
+        if isinstance(exc, OSError) and not isinstance(exc, BlockingIOError):
+            return None
         raise
     return fd
 
@@ -187,7 +194,8 @@ def _save_guard(folder):
     try:
         yield
     finally:
-        os.close(fd)
+        if fd is not None:
+            os.close(fd)
 
 
 def _access_rules(source, target):

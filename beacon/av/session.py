@@ -4,12 +4,21 @@ import threading
 import time
 from dataclasses import asdict
 
+from ..flow import credential
 from .evidence import LossGuard, assess, blank, interval
 from .fixtures import capture
 from .plan import (CATALOGUE, COST, CRITERIA, DEFAULT_RESERVE, FIXTURES, LIMITS, SCENARIOS,
                    SEQUENCE, preview)
 
 TERMINAL = ("cancelled", "stopped", "inconclusive")
+
+
+def check_location(text):
+    if not isinstance(text, str) or len(text) > 120:
+        raise ValueError("Enter a location up to 120 characters.")
+    if credential(text):
+        # Reports refuse text like this. Say so before the test, not after it.
+        raise ValueError("The location reads like a password or token. Use a different name.")
 
 
 def sequence(settings, reserve):
@@ -104,8 +113,7 @@ class Session:
                 raise ValueError("Choose an offline example.")
         elif scenario is not None or not receiver.control:
             raise ValueError("Live AV requires supervision on both computers.")
-        if not isinstance(location, str) or len(location) > 120:
-            raise ValueError("Enter a location up to 120 characters.")
+        check_location(location)
         self.settings, self.reserve, self.scenario = settings, reserve, scenario
         self.location, self.receiver = location.strip(), receiver
         self.progress = "Ready"

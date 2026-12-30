@@ -179,8 +179,8 @@ class Desktop:
     def permission(self):
         self._require_live()
         with self._files:
-            if self._test_busy():
-                raise ValueError("Wait for the current Wi-Fi request or test to finish.")
+            if busy := self._test_busy():
+                raise ValueError(busy)
             self._requesting_permission = True
         try:
             with self._radio:
@@ -207,15 +207,20 @@ class Desktop:
             return {**radio, "time": throughput.now()}
 
     def _test_busy(self):
-        # Check and reserve under _files. Release it before any scan or transfer.
-        return bool(self._scanning or self._requesting_permission or self._speeding or self._active or self._native_cancel
-                    or self._av_active or self._flow.running)
+        """Say what to wait for, or return None. Check and reserve under _files,
+        then release it before any scan or transfer."""
+        if self._requesting_permission:
+            return "Wait for the Wi-Fi access request to finish."
+        if self._scanning:
+            return "Wait for the current scan to finish."
+        if self._speeding or self._active or self._native_cancel or self._av_active or self._flow.running:
+            return "Wait for the current test to finish."
 
     def scan(self):
         self._require_live()
         with self._files:
-            if self._test_busy():
-                raise RuntimeError("Wait for the current scan or test to finish.")
+            if busy := self._test_busy():
+                raise RuntimeError(busy)
             self._scanning = True
         try:
             with self._radio:
@@ -235,8 +240,8 @@ class Desktop:
                 raise ValueError("Finish the current test first.")
             self._clear_cancel()
             with self._files:
-                if self._test_busy():
-                    raise ValueError("Wait for the current scan or test to finish.")
+                if busy := self._test_busy():
+                    raise ValueError(busy)
                 throughput.check(self._cancel)
                 self._speeding = True
         finally:
@@ -280,8 +285,10 @@ class Desktop:
             self._review = None
             if self._training:
                 raise ValueError("Training stays offline. Open a normal Lab window for server tests.")
-            if not self._live_file or self._smoke or self._test_busy() or self._closing:
+            if not self._live_file or self._smoke or self._closing:
                 raise ValueError("Save a live workspace before reviewing a new run.")
+            if busy := self._test_busy():
+                raise ValueError(busy)
             selected = None
             if manual:
                 options = {"directory": str(self._iperf_folder)} if self._iperf_folder else {}
@@ -301,8 +308,10 @@ class Desktop:
         # lock during the measurement, so stop and checkpoints stay usable.
         with self._files:
             if (self._training or authorised is not True or not self._review or ticket != self._review[0]
-                    or not self._live_file or self._path != self._review[2] or self._test_busy() or self._closing):
+                    or not self._live_file or self._path != self._review[2] or self._closing):
                 raise ValueError("Review and authorise this client again.")
+            if busy := self._test_busy():
+                raise ValueError(busy)
             _, client, path = self._review
             # Stop looks at both without the lock, so never leave a gap.
             self._active = ticket, client
@@ -330,7 +339,6 @@ class Desktop:
         with self._cancel_lock:
             self._closing = True
             self._cancel.set()
-        self._av_reset()
         active, native = self._active, self._native_cancel
         if active:
             active[1].cancel.set()
@@ -338,14 +346,17 @@ class Desktop:
             native.set()
         self._usb.cancel()
         try:
-            self._flow.shutdown()
+            self._av_reset()
         finally:
             try:
-                self._usb.shutdown()
+                self._flow.shutdown()
             finally:
-                # Quitting can end the process as soon as this returns.
-                if self._writing.acquire(timeout=30):
-                    self._writing.release()
+                try:
+                    self._usb.shutdown()
+                finally:
+                    # Quitting can end the process as soon as this returns.
+                    if self._writing.acquire(timeout=30):
+                        self._writing.release()
 
     def _av_reset(self):
         for entry in (self._av_review, self._av_active):
@@ -361,8 +372,10 @@ class Desktop:
     def av_review(self, request):
         with self._files:
             self._av_review = None
-            if self._closing or self._test_busy():
-                raise ValueError("Wait for the current scan or test to finish.")
+            if self._closing:
+                raise ValueError("PiNT Beacon is closing.")
+            if busy := self._test_busy():
+                raise ValueError(busy)
             settings = av_plan.Settings(**request["settings"])
             scenario, reserve = request["scenario"], request["reserve"]
             settings.rates(reserve)
@@ -393,9 +406,12 @@ class Desktop:
         with self._files:
             review = self._av_review
             if (not review or ticket != review[0] or approved is not True or self._closing
-                    or self._test_busy() or time.monotonic() >= review[2] or review[3] != self._path):
+                    or time.monotonic() >= review[2] or review[3] != self._path):
                 self._av_review = None
                 raise ValueError("Review and authorise the AV test again.")
+            if busy := self._test_busy():
+                self._av_review = None
+                raise ValueError(busy)
             session = review[1]
             if session.receiver:
                 self._native_ready()
@@ -500,8 +516,8 @@ class Desktop:
     def _native_ready(self):
         if self._training or self._smoke or self._demo or self._closing or flow_native.offline():
             raise ValueError("Native Flow needs a live Lab window.")
-        if self._test_busy():
-            raise ValueError("Wait for the current scan or test to finish.")
+        if busy := self._test_busy():
+            raise ValueError(busy)
 
     def _native_begin(self):
         self._native_cancel = cancel = threading.Event()
@@ -561,8 +577,9 @@ class Desktop:
 
     def flow_control(self, action, data):
         with self._files:
-            enabled = self._live_file and not (self._smoke or self._training or self._closing or self._test_busy())
-            return self._flow.request(action, data, self._path if enabled else None)
+            busy = self._test_busy()
+            enabled = self._live_file and not (self._smoke or self._training or self._closing or busy)
+            return self._flow.request(action, data, self._path if enabled else None, busy)
 
     def flow_import(self):
         with self._files:

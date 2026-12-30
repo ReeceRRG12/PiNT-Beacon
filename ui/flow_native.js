@@ -69,8 +69,9 @@ async function flowNativeSources() {
     if (rows.length===1) source.value=rows[0].address
     source.disabled=false
     flowNativeClear()
-  } catch {
-    error.textContent='Could not load interfaces. Check your connection and the installed PiNT Flow client.'
+  } catch (e) {
+    error.textContent=/^Wait for /.test(e.message)?e.message:
+      'Could not load interfaces. Check your connection and the installed PiNT Flow client.'
   } finally { button.disabled=false }
 }
 

@@ -119,19 +119,37 @@ def _observed_ap(sample):
     return None
 
 
+def _ap_changes(samples):
+    """Count changes between consecutive reliable readings. None means unknown.
+
+    A reading with no reliable AP breaks the comparison. If the AP differs after
+    a break, it changed at some point, but nobody can say how often.
+    """
+    changes = last = None
+    broken = False
+    for key in map(_observed_ap, samples):
+        if not key:
+            broken = True
+            continue
+        changes = changes or 0
+        if last and key != last:
+            if broken:
+                return None
+            changes += 1
+        last, broken = key, False
+    return changes
+
+
 def _poll(poll, plans):
     samples, tests = poll.get("samples", []), poll.get("tests", [])
     last = samples[-1] if samples else {}
     plan = plans.get(poll.get("plan_id"), {})
     tx, mcs = _numbers(samples, "tx_rate"), _numbers(samples, "mcs")
     rssi = _numbers(samples, "rssi")
-    observed = [_observed_ap(s) for s in samples]
-    bssids = [key for key in observed if key]
-    changes = sum(a != b for a, b in zip(observed, observed[1:]) if a and b) if bssids else None
     trace_keys = ("time", "bssid", "rssi", "snr", "mcs", "nss", "tx_rate", "rx_rate")
     return {
         "Pin": poll.get("id"), "Room": poll.get("room"), "Time (UTC)": poll.get("time"),
-        **_stats(samples), "AP changes": changes, "Note": poll.get("note"),
+        **_stats(samples), "AP changes": _ap_changes(samples), "Note": poll.get("note"),
         "Duration (s)": poll.get("duration"), "Samples": len(samples),
         "Plan": plan.get("name"), "Page": plan.get("page"), "Plan ID": poll.get("plan_id"),
         "X": poll.get("x"), "Y": poll.get("y"),
@@ -140,7 +158,7 @@ def _poll(poll, plans):
         "Observed NSS": ", ".join(map(str, sorted(set(_numbers(samples, "nss"))))),
         "Min Tx (Mbps)": min(tx, default=None), "Max Tx (Mbps)": max(tx, default=None),
         "Min RSSI (dBm)": min(rssi, default=None), "Max RSSI (dBm)": max(rssi, default=None),
-        "Observed BSSIDs": ", ".join(dict.fromkeys(bssids)),
+        "Observed BSSIDs": ", ".join(dict.fromkeys(filter(None, map(_observed_ap, samples)))),
         **_fields(RADIO, last),
         "Tests": len(tests), **_fields(TEST, tests[-1] if tests else {}),
         "Trace": _json([{k: s[k] for k in trace_keys if k in s} for s in samples]),
@@ -411,9 +429,10 @@ def xlsx_report(workspace: dict) -> bytes:
             tests.append({**labels, **_fields(TEST, test), "Before JSON": _json(test.get("before")),
                           "After JSON": _json(test.get("after")), "Provider JSON": _json(test.get("raw"))})
     for room, rows in rooms.items():
-        changes = _numbers(rows, "AP changes")
+        # One pin with an unknown count makes the room total unknown too.
+        changes = [row["AP changes"] for row in rows]
         index_rows.append({"Room": room, "Pins": len(rows), **_stats(room_samples[room]),
-                           "AP changes": sum(changes) if changes else None,
+                           "AP changes": None if None in changes else sum(changes),
                            "Tests": sum(r["Tests"] for r in rows)})
     index = _table(book, "Index", book.properties.title,
                    "Select a room. Blanks mean unavailable. Avg Tx is the transmit PHY rate. Times without a zone remain text.",

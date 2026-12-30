@@ -184,6 +184,28 @@ class AV(unittest.TestCase):
         self.assertEqual([t["status"] for t in r["trials"][-3:]], ["borderline", "clean", "clean"])
         self.assertEqual((r["highest_clean_probe_mbps"], r["highest_clean_mbps"]), (300, 200))
 
+    def test_worst_interval_is_the_second_with_no_packets(self):
+        for local in ("encoder", "decoder"):
+            settings = plan.Settings(local=local)
+            data = fixtures.capture(settings, 500, 5, {})
+            rows = data["server_output_json"]["intervals"] if local == "encoder" else data["intervals"]
+            for row in rows[2:]:
+                row["sum"].update(bytes=0, packets=0)
+            with self.subTest(local):
+                trial = evidence.assess(data, settings.iperf_direction, "probe", 500, 5)
+                self.assertEqual(trial["status"], "stopped")
+                self.assertEqual(trial["worst_interval"], dict(start_s=2, end_s=3, receiver_mbps=0,
+                                 lost_packets=None, loss_percent=None, jitter_ms=None))
+        # The live stream repeats the last jitter and a zero loss count for an empty second.
+        full = dict(start=0, end=1, seconds=1, bytes=1200, packets=1, mbps=.0096, lost_packets=0,
+                    loss_percent=0, jitter_ms=.2)
+        empty = dict(full, start=1, end=2, bytes=0, packets=0, mbps=0)
+        self.assertEqual(evidence._worst([full, empty])["loss_percent"], None)
+        self.assertEqual(evidence._worst([full, empty])["start_s"], 1)
+        # A healthy run can close with an empty fragment.
+        tail = dict(empty, end=1.0004, seconds=.0004)
+        self.assertEqual(evidence._worst([full, tail])["start_s"], 0)
+
     def test_borderline_import_needs_sender_evidence(self):
         raw = json.loads((plan.KIT / "edge-result.json").read_text())
         trial = next(t for t in raw["trials"] if t["status"] == "borderline")
@@ -194,6 +216,8 @@ class AV(unittest.TestCase):
 
     def test_import_check_and_no_hidden_execution(self):
         raw = (plan.KIT / "edge-result.json").read_text()
+        with self.assertRaisesRegex(ValueError, "location reads like"):
+            report.read(raw, "Token: gate 7")
         doc = report.read(raw, "Stage left")
         self.assertEqual(json.loads(report.export(doc, True, False)), json.loads(raw))
         doc["result"]["reason"] = "private remarks"

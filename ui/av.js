@@ -100,7 +100,8 @@ const AV = (() => {
   }
 
   async function prepare() {
-    if (!$('#av-setup') || refreshing) return
+    if (!$('#av-setup')) return
+    if (refreshing) throw Error('Wait for the current scan to finish.')
     const config=request()
     if (!config.scenario && !Number.isInteger(config.control)) throw Error('Enter a control port.')
     if (!config.scenario && (!canMeasure() || !config.source)) throw Error('Choose an available local interface.')
@@ -146,7 +147,8 @@ const AV = (() => {
   }
 
   async function start() {
-    if (!review || !checked('authorise') || $('[data-action=avStart]').disabled || refreshing) return
+    if (!review || !checked('authorise') || $('[data-action=avStart]').disabled) return
+    if (refreshing) throw Error('Wait for the current scan to finish.')
     const {ticket,route,plan}=review
     const invitation=$('#av-invite')?.value.trim()||null
     review=null
@@ -271,7 +273,7 @@ const AV = (() => {
         <div class="row">${btn('avBeacon','Export Beacon JSON','export')}${shared?btn('avFlow','Export Flow AV v1','export','',sim?'':'disabled'):''}</div>
         <small>${shared?(sim?'Flow v1 keeps the simulated measurements. Redaction removes free text and replaces custom scenario names.':'Live Flow v1 requires the original addresses, ports and timestamp. Clear redaction to export it.'):'This plan uses Beacon JSON.'} Redacted Beacon JSON removes timestamps, ports and location, replaces addresses and radio identifiers with aliases and keeps trial measurements. Export before replacing this result or closing Beacon.</small></div>`:''}
       ${trials(doc)}
-      <p>Rates in decimal Mbps. Clean requires ≥99% sent and received overall, ≥95% received per full interval, zero loss and ≤1 ms jitter. A final fragment under 50 ms counts with the last full interval for throughput. Its loss and jitter still count separately. Worst interval ranks loss, then jitter, then lowest throughput.</p>
+      <p>Rates in decimal Mbps. Clean requires ≥99% sent and received overall, ≥95% received per full interval, zero loss and ≤1 ms jitter. A final fragment under 50 ms counts with the last full interval for throughput. Its loss and jitter still count separately. Worst interval puts a second with no packets first, then ranks loss, jitter and lowest throughput.</p>
     </div>`,btn('close','Done')+(desktop?btn('avOpen','New test','right','primary'):''),true)
     dlg.classList.add('av-result')
     if (!sim && shared) $('#av-redact').onchange=()=>{$('[data-action=avFlow]').disabled=checked('redact')}

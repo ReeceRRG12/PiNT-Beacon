@@ -20,8 +20,15 @@ assert.equal(transitions([a,{...a,bssid:'02AB.0000.0001'},{...a,bssid:'02-AB-00-
 for (const uncertain of [{bssid:'00:00:00:00:00:00'},{bssid:'01:23:45:67:89:ab'},{bssid:'hidden'},
                           {bssid:null},{link_warning:'Uncertain'},{status:'disconnected'},{freshness:'cached'}]) {
   assert.equal(transitions([a,{...b,...uncertain},a]),0)
-  assert.equal(transitions([a,{...b,...uncertain},b]),0)
+  // The AP changed during the break. Nobody can say how often, so give no count.
+  assert.equal(transitions([a,{...b,...uncertain},b]),null)
+  assert.equal(transitions([a,b,{...b,...uncertain},a]),null)
+  const hidden=assess({samples:[a,{...b,...uncertain},b]},limits)
+  assert.equal(hidden.changes,null)
+  assert.equal(hidden.roamed,true)
 }
+assert.equal(assess({samples:[a,b]},limits).roamed,true)
+assert.equal(assess({samples:[a,{...a,link_warning:'Uncertain'},a]},limits).roamed,false)
 assert.equal(secondary(first,limits).status,'Review')
 assert.equal(secondary(second,limits).best.bssid,'DD')
 assert.equal(secondary({link:r,radios:[r]},limits).status,'Unseen')

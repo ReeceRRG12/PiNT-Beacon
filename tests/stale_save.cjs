@@ -17,7 +17,7 @@ const bridge={
 }
 const context=vm.createContext({
   desktop:true,fixture,labActive:null,labReset(){},RF:{reset(){}},radioColours:new Map(),preferredBand:()=>5,
-  clearInterval(){},messages,confirm:q=>{prompts.push(q);return proceed},AttUI:{running:()=>false},
+  setInterval(){},clearInterval(){},messages,confirm:q=>{prompts.push(q);return proceed},AttUI:{running:()=>false},
   window:{addEventListener(){},pywebview:{api:bridge}},document:{
     querySelector:s=>s==='#survey-files'?dialog.innerHTML?.includes('id="survey-files"'):nodes[s],
     addEventListener(type,handler){if(type==='keydown') keys.push(handler)}
@@ -121,5 +121,28 @@ const conflict=()=> {
   await run('saveQueue')
   assert.equal(writes.length,count)
   assert.equal(run("doc.name==='current' && saved && !dirty && !saveConflict"),true)
+  // A change made while the first Save is open follows it to the new file.
+  const holding=async (edit,answer)=>{
+    let choose
+    reply=()=>new Promise(resolve=>{choose=resolve})
+    run("useWorkspace(fixture('new'),false);doc.name='first save'")
+    const from=writes.length
+    run('changed();save()')
+    await Promise.resolve()
+    run(edit)
+    reply=()=>true
+    choose(answer)
+    await new Promise(setImmediate)
+    return writes.slice(from).map(w=>w[0])
+  }
+  assert.deepEqual(await holding("doc.name='scan finished';changed()",true),['first save','scan finished'])
+  assert.equal(run('saved && !dirty'),true)
+  assert.deepEqual(await holding('',true),['first save'])
+  assert.equal(run('saved && !dirty'),true)
+  // Edits that save themselves later stay out of it, and Cancel asks only once.
+  assert.deepEqual(await holding("doc.name='own timing';changed(false)",true),['first save'])
+  assert.equal(run('saved && dirty'),true)
+  assert.deepEqual(await holding("doc.name='kept in memory';changed()",false),['first save'])
+  assert.equal(run('!saved && dirty'),true)
   console.log('Stale survey saves pause. Save As, Reopen, cancellation, busy sessions and queued edits checked.')
 })().catch(e=>{console.error(e);process.exitCode=1})

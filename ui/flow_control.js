@@ -67,7 +67,7 @@ function fcRoster(s) {
   const rows=state.peers.map(p=>{
     const identity=esc(p.name)+' · '+esc(p.role)+' · '+esc(p.id)
     const path=[p.address,p.interface,p.kind,p.label,p.engine].filter(Boolean).join(' · ')
-    const recover=state.final && state.missing.includes(p.id) && p.state==='Ready'
+    const recover=state.final && state.missing.includes(p.id) && ['Ready','Stopped'].includes(p.state)
     return `<div class="lab-item"><b>${identity}</b>
       <p>${esc(path)} · ${esc(p.state)} · ${esc(p.progress)} · Clock ± ${ipValue(p.uncertainty_ms,' ms')}</p>
       ${state.active?'':`<div class="row">
@@ -82,7 +82,8 @@ function fcRoster(s) {
     ${state.final&&!state.missing.length?'<p>Flow received final results from all selected clients. Check the wired server separately.</p>':
       state.started&&!state.active?alertBox('Review partial evidence. A controller stop or timeout cannot confirm remote termination. Check the endpoints locally.'):''}
     ${state.warnings.map(text=>alertBox(text.replace('Select it and use Recover last group to try again.',
-      'Review and attach the evidence, then save the workspace.'))).join('')}
+      'Review and attach the evidence, then save the workspace.').replace('Select it and use Recover last group.',
+      'Wait a moment, then choose Recover this group.'))).join('')}
     ${(state.archive||[]).map(id=>`<p>${esc(id)} · ${fcButton('Archive:'+id,'Retry archive save')}</p>`).join('')}
     ${rows.join('')}`
 }
@@ -104,7 +105,7 @@ function flowControlPanel(e,run) {
       ${state.active?'':fcButton('Close','Close controller')}</div>
     ${state.active?`<label>Observer note<input id="fc-note" maxlength="2000" value="${esc(s.note)}"></label>${fcButton('Note','Add timestamped note')}`:''}
     ${state.started||s.lost?'':fcSetup(s)}
-    ${state.missing.length?'<p>To recover a missing result, re-invite the original endpoint, verify the same ID and approve it again. Recovery requests only this group.</p>':''}
+    ${state.missing.length?'<p>To recover a missing result, choose Recover this group beside the client. If it shows Missing, invite it again, check it has the same ID and approve it first. Recovery requests only this group.</p>':''}
     </section>`
 }
 

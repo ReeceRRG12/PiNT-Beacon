@@ -87,6 +87,24 @@ async function test() {
   assert.deepEqual(calls,['sources','sources'])
   calls.shift()
   assert.deepEqual(source.options.map(o=>o.text),['Wi-Fi · 192.0.2.50','Ethernet · 192.0.2.49'])
+  const list=api.flow_native_sources
+  for (const [reason,shown] of [['Wait for the current scan to finish.',/^Wait for the current scan to finish\.$/],
+                                ['private text',/^Could not load interfaces\./]]) {
+    api.flow_native_sources=async()=>{throw Error(reason)}
+    await click('flowNativeSources')
+    assert.match(fields['#fn-error'].textContent,shown)
+  }
+  api.flow_native_sources=list
+  await click('flowNativeSources')
+  calls.pop()
+  // A paused autosave must explain itself before Lab replaces the open window.
+  evaluate('saveConflict=true')
+  const before=dialog.innerHTML
+  await assert.rejects(ui.labStart({runs:[]},'A',false),/Autosave paused/)
+  await assert.rejects(ui.ipReview({},false),/Autosave paused/)
+  assert.equal(dialog.innerHTML,before)
+  assert.ok(evaluate('!working'))
+  evaluate('saveConflict=false')
   await click('flowNativeFind')
   assert.deepEqual(searches,[])
   source.value='192.0.2.50'

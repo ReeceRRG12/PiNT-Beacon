@@ -11,7 +11,7 @@ Open **Frequency map**, choose a band and select a row under **Visible beacons**
 | Make, model and model number | WPS manufacturer, model name and model number, when present. A Fortinet system element can also supply a model. |
 | BSSID prefix (OUI) | Registered owner of the first three address bytes in a local subset of the [IEEE MA-L register](https://standards-oui.ieee.org/oui/oui.csv). An owner can be an OEM. It cannot establish a product model. |
 | Unknown | The scan supplied no usable value. The compact list uses a dash when it has nothing to show. |
-| Conflicting values | Different values were advertised for the same field. Beacon leaves the field blank in exports and records the conflict. |
+| Conflicting values | Different values were advertised for the same field. Beacon leaves the field blank in exports and records the conflict. A Cisco name cut short to fit the older 16-byte field counts as the same name, and Beacon shows the full one. |
 
 These are observations. A device can advertise inaccurate text. The offline register covers selected vendors only. Beacon skips local, multicast, missing and all-zero addresses for prefix lookups. It never fills in a make from an element type, address owner, SSID, device name or network name.
 

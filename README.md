@@ -1,12 +1,26 @@
-# PiNT Beacon 0.9.2
+# PiNT Beacon 0.9.3
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Record your laptop’s connection as you walk a floor plan, take stationary samples, map nearby beacons and hand the evidence to another engineer.
 
-**[Release v0.9.2 · Clearer reports and exports](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.2)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.2/PiNT-Beacon-0.9.2-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.2/PiNT-Beacon-0.9.2-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.2/PiNT-Beacon-0.9.2-Windows-AMD64.zip)
+**[Release v0.9.3 · Network share saves and report fixes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.3)** · [Mac DMG](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.3/PiNT-Beacon-0.9.3-macOS-arm64.dmg) · [Windows EXE](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.3/PiNT-Beacon-0.9.3-Windows-AMD64.exe) · [Windows ZIP](https://github.com/ReeceRRG12/PiNT-Beacon/releases/download/v0.9.3/PiNT-Beacon-0.9.3-Windows-AMD64.zip)
 
 [Walk a floor plan](docs/walking-survey.md) · [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.9.3
+
+- **Network shares** · Saving a survey from a Mac to an SMB share no longer fails with "Is a directory", a fault since 0.8.7. macOS can't lock a folder on a share, so Beacon now saves there without the lock. It still checks first that no other program has changed the file.
+- **First save** · A change made while the first Save window is open, such as a scan finishing, is now saved straight after it.
+- **AP changes** · The count stays blank if the AP is different after a reading with no reliable BSSID. It used to show 0. This applies to the survey, handover, CSV and Excel reports, and one unknown pin leaves the Excel room total blank. The walk timeline, summary and handover [say when the AP changed during a break](docs/walking-survey.md#save-and-share).
+- **AP names** · A long Cisco name no longer conflicts with the shortened copy that the same AP advertises in its older 16-byte field.
+- **AV worst interval** · A second with no packets now counts as the worst, with no loss or jitter figure. Before, a second that did receive packets could take its place.
+- **AV exports** · You can now export an inconclusive test whose last interval arrived late, and a network name that reads like a password no longer blocks an export. Beacon asks for a different location name before the test if yours reads like a password or token.
+- **Managed Flow** · **Recover this group** now works for a client that was slow to stop after you cancel. The guidance covers both ways to recover a result.
+- **Clearer messages** · Network tests say when they are waiting for a scan or a Wi-Fi access request, including AV **Review** and **Start**, which used to do nothing. Lab **Start**, iPerf3 **Review** and Profiler **Save** explain when autosave is paused. Granting Wi-Fi access with **Walk** selected clears the old permission message.
+- **Walk handover** · Events with no position say "Unplaced" once, not twice.
+- **Closing Beacon** signals every other running test before it waits for the AV test to stop.
+- [Build and verify](#build-and-verify) lists every check again.
 
 ### Changes in 0.9.2
 
@@ -244,10 +258,13 @@ Before each release, check that the standalone Windows command in [Launch Traini
 python -m pip install -r requirements-build.txt
 python -m unittest discover -s tests -v
 node tests/analysis.cjs
+node tests/report_context.cjs
 node tests/av_feedback.cjs
+python tests/av_smoke.py
 node tests/map_search.cjs
 node tests/identity.cjs
 node tests/survey_edits.cjs
+node tests/survey_races.cjs
 node tests/stale_save.cjs
 node tests/survey_time.cjs
 node tests/walk_model.cjs
@@ -261,6 +278,7 @@ node tests/spectrum_plot.cjs
 node tests/spectrum_reference.cjs
 node --expose-gc tests/spectrum_soak.cjs
 node tests/spectrum_trace.cjs
+python tests/spectrum_smoke.py
 node tests/lab_plan.cjs
 node tests/lab_run.cjs
 node tests/lab_compare.cjs

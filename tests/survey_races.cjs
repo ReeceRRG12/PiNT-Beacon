@@ -145,6 +145,20 @@ async function permissions() {
       assert.equal(run('interval'),0)
     }
   }
+  // Walk has no connection panel to refresh, but the answer still replaces the old message.
+  for (const walking of [false,true]) {
+    const {run,requests,counts}=fixture()
+    run("page='survey';walkMode=true;link={message:'Allow access'};permissionDialog()")
+    const request=run("perform('request')")
+    if (walking) run('walkSession={}')
+    requests[0].resolve({permission:'authorised',message:'Granted'})
+    await request
+    assert.deepEqual(counts(),[0,walking?0:1])
+    assert.equal(run('link.message'),walking?'Allow access':undefined)
+    // The regular refresh still leaves the radio to the walk.
+    await run('refresh()')
+    assert.deepEqual(counts(),[0,walking?0:1])
+  }
   const {run,dlg,requests,counts}=fixture()
   run('permissionDialog()')
   const request=run("perform('request')")

@@ -198,6 +198,7 @@ function ipRoute(address,r) {
     ${r.warnings.map(alertBox).join('')}`
 }
 async function ipReview(e,manual,pin=null,serverOptIn=false) {
+  if (saveConflict) throw Error(conflictMessage)
   const context=pin?{pin,index:0,clientId:'local'}:ipSetup(e), {group,clients,index}=context
   const p=ipProfile(), experimental=serverOptIn||$('#ip-experimental')?.checked||false
   if (prefs.platform==='win32' && (!experimental || (!manual && !prefs.iperfBundled))) throw Error('Opt in to experimental Windows live tests before review.')

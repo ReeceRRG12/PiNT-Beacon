@@ -17,6 +17,7 @@ LIMIT = 16 << 20
 _checked = {}
 _lock = Lock()
 _INVITATION = re.compile(r"[a-fA-F0-9]{64}\.[A-Za-z0-9_-]{43}")
+_SECRET = re.compile(r"-----BEGIN .*PRIVATE KEY-----|(?:password|bearer|token|invitation)\s*[:=]\s*\S+", re.I)
 PHASES = {"idle", "measured", "warm-up", "cooldown", "recovery", "finalising", "setup"}
 UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 FORBIDDEN = re.compile(
@@ -40,7 +41,14 @@ def _unique(pairs):
     return obj
 
 
-def _tree(value, depth=0):
+def credential(text):
+    """Text that reads like a password, token, private key or invitation."""
+    return bool(_INVITATION.search(text) or _SECRET.search(text))
+
+
+def _tree(value, depth=0, names=(), named=False):
+    # A network can call itself anything. Its own name is evidence, not a leaked
+    # credential, so callers can list the fields that hold one.
     _check(depth <= 20, "excessive nesting.")
     if isinstance(value, dict):
         for key, child in value.items():
@@ -52,14 +60,13 @@ def _tree(value, depth=0):
                 _check(isinstance(child, list) and all(isinstance(s, str) and
                        not re.search(r"[/\\]|\.exe$|[;&|`]", s, re.I) for s in child),
                        "unexpected executable path in arguments.")
-            _tree(child, depth + 1)
+            _tree(child, depth + 1, names, key in names)
     elif isinstance(value, list):
         _check(len(value) <= 60000, "too many samples.")
         for item in value:
-            _tree(item, depth + 1)
+            _tree(item, depth + 1, names)
     elif isinstance(value, str):
-        _check(len(value) <= 65536 and "\x00" not in value and not _INVITATION.search(value) and
-               not re.search(r"-----BEGIN .*PRIVATE KEY-----|(?:password|bearer|token|invitation)\s*[:=]\s*\S+", value, re.I),
+        _check(len(value) <= 65536 and "\x00" not in value and (named or not credential(value)),
                "invalid text or credentials.")
     elif type(value) in (int, float):
         _check(abs(value) <= 1e20, "non-finite or excessive value.")

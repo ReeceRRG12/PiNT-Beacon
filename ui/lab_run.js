@@ -151,6 +151,7 @@ function labTick(finish='') {
 }
 async function labStart(e,slot,observe,prepared=null) {
   if (refreshing) throw Error('A scan is still in progress. Wait for it to finish before starting.')
+  if (saveConflict) throw Error(conflictMessage)
   // Observe a prepared external attempt without gaining control over its traffic.
   const run=prepared?{...prepared,status:'warmup',external:false}:labAttempt(e,slot)
   const index=prepared?e.runs.indexOf(prepared):e.runs.length

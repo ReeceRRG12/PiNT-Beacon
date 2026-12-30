@@ -97,7 +97,7 @@ def _attributes(data, size, fields, encoding):
 def advertised(fields, bssid=None):
     """Retain the source of each claim. Competing values never win by order."""
     values, sources, conflicts = {}, {}, set()
-    wps = bytearray()
+    wps, aironet = bytearray(), []
 
     def add(key, value, source):
         if not value:
@@ -109,7 +109,7 @@ def advertised(fields, bssid=None):
 
     for tag, body in fields:
         if tag == 133 and len(body) >= 26:
-            add("name", _text(body[10:26], 16, "ascii"), "Cisco Aironet")
+            aironet.append(_text(body[10:26], 16, "ascii"))
         elif tag == 221:
             prefix = body[:4]
             if prefix == _WPS:
@@ -125,6 +125,10 @@ def advertised(fields, bssid=None):
             elif body.startswith(b"\x00\x09\x0f\x0a\x00"):
                 for key, value in _attributes(body[5:], 1, _FORTINET_FIELDS, "ascii"):
                     add(key, value, "Fortinet")
+    for name in filter(None, aironet):
+        # This older field holds 16 bytes, so a full one can be the start of a longer name.
+        longer = values.get("name", "")
+        add("name", longer if len(name) >= 15 and longer.startswith(name) else name, "Cisco Aironet")
     for key, value in _attributes(wps, 2, _WPS_FIELDS, "utf-8"):
         add(key, value, "WPS")
     for key in conflicts:

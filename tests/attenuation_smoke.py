@@ -268,6 +268,12 @@ def exercise(window, backend, path, args, errors):
         check("$('.at-number').textContent==='18.0 dB' && !$('.at script')")
         check(field_name+"[0].summary.adjusted.toFixed(2)==='11.98'")
         click("attFinish")
+        # Save explains a paused autosave, and keeps the profile in the survey for Save As.
+        js("$('#toast').textContent='';saveConflict=true")
+        click("attSave")
+        check("$('#toast').textContent.includes('Autosave paused') && "+field_name+".length===1")
+        js("saveConflict=false")
+        click("attFinish")
         click("attSave")
         saved()
         check("document.body.innerText.includes('Next pair')")

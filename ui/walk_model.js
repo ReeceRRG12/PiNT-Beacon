@@ -32,7 +32,7 @@ const WalkModel=(()=>{
       const points=s.taps.map((row,index)=>add('Tap',row,{index,pos:row,placement:'Tapped'}))
       taps.push(...points)
       const local=[]
-      let last=s.start,previousAP=''
+      let last=s.start,previousAP='',lastAP=''
       // Interpolation requires both taps to be on the same uninterrupted stretch.
       // Leave the whole affected leg unplaced if either side lacks a second anchor.
       function gap(row,reason) {
@@ -46,9 +46,11 @@ const WalkModel=(()=>{
         if (row.ms-last.ms>gapMs) gap(row,'No readings')
         else if (r.status==='unavailable') gap(row,'Link unavailable')
         const ap=observedAP(r)
-        const comparable=!!(ap && previousAP)
-        const e=add('Reading',row,{comparable,change:comparable && ap!==previousAP})
+        const comparable=!!(ap && previousAP), differs=!!(ap && lastAP && ap!==lastAP)
+        // After a break the change is certain, but not when or how often it happened.
+        const e=add('Reading',row,{comparable,change:comparable && differs,unseen:differs && !comparable})
         previousAP=ap
+        if (ap) lastAP=ap
         last=row
         return e
       })

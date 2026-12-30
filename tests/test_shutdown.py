@@ -101,6 +101,63 @@ class ShutdownTests(unittest.TestCase):
                 self.assertTrue(desktop._cancel.is_set())
                 desktop._usb.shutdown.assert_called_once()
 
+    def test_av_stops_after_the_other_tests_are_signalled(self):
+        client, native, seen = SimpleNamespace(cancel=threading.Event()), threading.Event(), []
+        self.app._active, self.app._native_cancel = ("ticket", client), native
+        self.app._flow, self.app._usb = Mock(), Mock()
+
+        def stop():
+            # Closing the AV peer can wait or fail, so the others must know by now.
+            seen.append((client.cancel.is_set(), native.is_set(), self.app._usb.cancel.call_count))
+            raise RuntimeError("AV peer still closing.")
+
+        self.app._av_active = "av", SimpleNamespace(stop=stop)
+        with self.assertRaisesRegex(RuntimeError, "AV peer"):
+            self.app._shutdown()
+        self.assertEqual(seen, [(True, True, 1)])
+        self.app._flow.shutdown.assert_called_once()
+        self.app._usb.shutdown.assert_called_once()
+
+    def test_a_busy_radio_or_test_is_the_reason_given(self):
+        self.app._live_file, self.app._path = True, "survey.beacon"
+        controller = Mock(job=None)
+        calls = {
+            "scan": self.app.scan, "permission": self.app.permission,
+            "speed": lambda: self.app.speed("fixture"),
+            "interfaces": self.app.flow_native_sources,
+            "iPerf3 review": lambda: self.app.iperf_review({}, False, False, ""),
+            "iPerf3 start": lambda: self.app.iperf_run("ticket", True),
+            "AV review": lambda: self.app.av_review({}),
+            "AV start": lambda: self.app.av_run("ticket", True),
+            "Flow open": lambda: self.app.flow_control("open", {}),
+            "Flow review": lambda: self.app.flow_control("review", {}),
+        }
+        with patch.object(app, "collector") as radio, patch.object(app.throughput, "measure") as measure, \
+                patch.object(app.flow_native, "offline", return_value=False), \
+                patch.object(app.flow_native, "local_sources") as sources:
+            for flag, reason in (("_scanning", "current scan to finish"),
+                                 ("_requesting_permission", "Wi-Fi access request to finish"),
+                                 ("_speeding", "current test to finish")):
+                setattr(self.app, flag, True)
+                for name, call in calls.items():
+                    self.app._review = "ticket", Mock(), self.app._path
+                    self.app._av_review = "ticket", Mock(), float("inf"), self.app._path
+                    self.app._flow._controller = controller if name == "Flow review" else None
+                    if (flag, name) == ("_speeding", "speed"):
+                        continue  # It has its own message.
+                    with self.subTest(flag, call=name), self.assertRaisesRegex((ValueError, RuntimeError), reason):
+                        call()
+                setattr(self.app, flag, False)
+            # With nothing running, each keeps its usual reason.
+            self.app._live_file, self.app._review, self.app._av_review = False, None, None
+            for name, reason in (("iPerf3 review", "Save a live workspace"), ("iPerf3 start", "Review and authorise"),
+                                 ("AV start", "Review and authorise"), ("Flow open", "Save a live workspace")):
+                with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                    calls[name]()
+            radio.assert_not_called()
+            measure.assert_not_called()
+            sources.assert_not_called()
+
     def test_stop_and_close_do_not_wait_for_a_save(self):
         client, native = SimpleNamespace(cancel=threading.Event()), threading.Event()
         self.app._active, self.app._native_cancel = ("ticket", client), native

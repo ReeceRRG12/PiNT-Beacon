@@ -194,11 +194,15 @@ async function checking(title,message,work) {
     } else endBusy()
   }
 }
+let saveAgain=false
 function changed(autoSave=true) {
   revision++
   dirty=true
   header()
-  if (saved && autoSave) return save()
+  if (!autoSave) return
+  if (saved) return save()
+  // There's no file yet, but the first Save may already be open with an older copy.
+  saveAgain=true
 }
 const conflictMessage='Autosave paused. Use Save As or Reopen in Survey files.'
 function manualSave(as=false) {
@@ -211,6 +215,7 @@ function saveStatus() {
 }
 function save(as=false) {
   const rev=revision, current=generation
+  saveAgain=false
   const snapshot=JSON.parse(JSON.stringify(doc))
   saveQueue = saveQueue.then(async()=>{
     // A queued autosave must not retry a stale write or cross a document switch.
@@ -233,6 +238,7 @@ function save(as=false) {
         saved=true
         saveConflict=false
         if (revision===rev) dirty=false
+        else if (saveAgain) save()
       }
     }
     saveStatus()

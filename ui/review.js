@@ -36,7 +36,7 @@ function advice(s) {
   if (s.weak.includes('RSSI')) return 'Repeat at the edge and check the alternate AP.'
   if (s.weak.includes('SNR')) return 'Compare noise and channel use at the same spot.'
   if (s.missing.length) return 'Missing '+s.missing.join(', ')+'. Check the adapter or repeat.'
-  if (s.changes) return 'Correlate the AP change with the symptom.'
+  if (s.roamed) return 'Correlate the AP change with the symptom.'
   return 'Both averages meet target.'
 }
 function scanName(s,i) {

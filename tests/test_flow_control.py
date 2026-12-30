@@ -237,6 +237,21 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call("archive", id=A, group=GROUP)
 
+    def test_connected_client_that_was_slow_to_stop_can_be_recovered(self):
+        self.call("open", **OPEN)
+        self.start(self.review()["ticket"])
+        self.c.status = "Stopped"
+        self.c.report = dict(schema="network.group/1", experiment_id=EXPERIMENT, group_id=GROUP,
+                             source="live", settings=PLAN, directions={}, expected=[A, B],
+                             missing=[A], server_id=SERVER, clients={A: {}, B: {}})
+        # Flow 0.6 leaves it Stopped and still approved. Its own recovery accepts that.
+        self.peers[1]["state"] = "Stopped"
+        self.call("recover", id=A, group=GROUP)
+        self.c.recover.assert_called_once_with(A)
+        self.peers[2]["state"] = "Stopped"
+        with self.assertRaises(ValueError):
+            self.call("recover", id=B, group=GROUP)
+
     def test_terminal_partial_group_and_recovery_only_by_current_id(self):
         self.call("open", **OPEN)
         ticket = self.review()["ticket"]
@@ -245,9 +260,10 @@ class ControllerTests(unittest.TestCase):
         self.c.report = dict(schema="network.group/1", experiment_id=EXPERIMENT, group_id=GROUP,
                              source="live", settings=PLAN, directions={}, expected=[A, B],
                              missing=[A, B], server_id=SERVER, clients={A: {}, B: {}})
-        self.peers[1]["state"] = "Missing"
-        with self.assertRaises(ValueError):
-            self.call("recover", id=A, group=GROUP)
+        for state in ("Missing", "Pending", "Failed"):
+            self.peers[1]["state"] = state
+            with self.assertRaises(ValueError):
+                self.call("recover", id=A, group=GROUP)
         self.peers[1]["state"] = "Ready"
         with self.assertRaises(ValueError):
             self.call("recover", id=A, group=EXPERIMENT)
