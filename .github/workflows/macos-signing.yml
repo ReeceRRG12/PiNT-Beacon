@@ -1,0 +1,99 @@
+name: Protected Beacon macOS signing
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full reviewed commit at the tip of main
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beacon-macos-signing
+  cancel-in-progress: false
+
+env:
+  PINT_FLOW_OFFLINE: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUTF8: '1'
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'ReeceRRG12/PiNT-Beacon' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'ReeceRRG12' && github.triggering_actor == 'ReeceRRG12' &&
+      github.run_attempt == '1' && inputs.release_sha == github.sha
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14.11'
+          architecture: arm64
+          cache: ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test and build the public ad hoc candidate without signing credentials
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install -r requirements-build.txt -c .github/constraints.txt
+          python -m pip install --no-index --no-deps --force-reinstall --find-links vendor pint-flow==0.6.7
+          python -m pip check
+          python .github/offline.py
+          python package.py
+          python .github/verify_packages.py
+          ditto -c -k --sequesterRsrc --keepParent "dist/PiNT Beacon.app" candidate.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: beacon-candidate-arm64
+          path: candidate.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: github.run_attempt == '1' && github.triggering_actor == 'ReeceRRG12'
+    environment: macos-signing-pilot
+    runs-on: macos-26
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: beacon-candidate-arm64
+          path: input
+      - name: Inspect candidate before loading credentials
+        run: |
+          ditto -x -k input/candidate.zip extracted
+          /usr/bin/python3 -I -B .github/sign_macos.py inspect
+      - name: Sign, notarize and encrypt
+        env:
+          REVIEWED_SHA: ${{ inputs.release_sha }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          PILOT_ARCHIVE_PASSWORD: ${{ secrets.PILOT_ARCHIVE_PASSWORD }}
+        run: /usr/bin/python3 -I -B .github/sign_macos.py sign
+      - name: Exercise hardened demo after credential cleanup
+        run: |
+          "extracted/PiNT Beacon.app/Contents/Helpers/iperf3" --version
+          "extracted/PiNT Beacon.app/Contents/MacOS/PiNT Beacon" --smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: encrypted-beacon-arm64-${{ github.run_id }}
+          path: private-pilot.dmg
+          if-no-files-found: error
+          retention-days: 1

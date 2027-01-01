@@ -2,7 +2,7 @@
 
 For video bitrates, see [AV video path](av.md). That Lab tool uses a separate supervised UDP test and the shared AV v1 result format.
 
-Beacon 0.9.3 bundles the PiNT Flow 0.6.7 client. Beacon 0.6 and later can discover PiNT Flow 0.5 servers. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
+Beacon 0.9.4 bundles the PiNT Flow 0.6.7 client. Beacon 0.6 and later can discover PiNT Flow 0.5 servers. A compatible Flow 0.4 server works by manual IP. The [Beacon v0.5.5 release](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.5.5) requires manual IP entry and places the port and rate options under **More settings**.
 
 ## LAN speed test
 

@@ -1,5 +1,17 @@
 # PiNT Beacon validation
 
+## 0.9.4 (unreleased)
+
+On 1 January 2027, 350 Python tests, 31 page suites and the offline source demo
+passed on Apple Silicon with macOS 27.3. Local packaging stopped because the local
+Python runtime requires macOS 26. The 12.3 compatibility check remains in place.
+
+A separate rehearsal used a copy of the 0.9.3 package. Ad hoc nested signing,
+iPerf3 digest renewal, ZIP and mounted DMG comparisons and encryption passed.
+Apple submissions, tickets and identity checks were simulated. Library validation
+blocked the hardened ad hoc launch without a matching signing team. A hosted
+0.9.4 build, real Developer ID launch, notarization and release checks remain open.
+
 ## 0.9.3
 
 The [0.9.3 release notes](https://github.com/ReeceRRG12/PiNT-Beacon/releases/tag/v0.9.3) link to the hosted package checks for the distributed files. The local checks below used the same application sources. None of them used a real network share, radio or live traffic.

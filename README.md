@@ -1,4 +1,4 @@
-# PiNT Beacon 0.9.3
+# PiNT Beacon 0.9.4 (unreleased)
 
 PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS and Windows 11**. Record your laptop’s connection as you walk a floor plan, take stationary samples, map nearby beacons and hand the evidence to another engineer.
 
@@ -7,6 +7,10 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 [Walk a floor plan](docs/walking-survey.md) · [Check a video path](docs/av.md) · [Measure signal loss](docs/attenuation.md) · [Connect to a PiNT Flow server](docs/flow.md) · [Try the four-station walkthrough](docs/flow.md#five-minutes-offline) · [Start Spectrum Training](docs/spectrum.md#launch-training)
 
 ![Frequency map of the simulated Meridian House survey](docs/frequency-map.png)
+
+### Changes in 0.9.4 (unreleased)
+
+- Added a [reviewed macOS signing workflow](docs/macos-signing.md) for the Apple Silicon DMG and updater ZIP. The download links above still point to 0.9.3.
 
 ### Changes in 0.9.3
 
@@ -109,7 +113,7 @@ PiNT Beacon is an open-source Wi-Fi survey and troubleshooting tool for **macOS 
 | macOS | Apple Silicon, macOS 12.3 or later (13+ for PDF import). | Open the DMG, drag **PiNT Beacon** into **Applications** and eject the disk image. Launch the app from Applications. |
 | Windows | Windows 11 x64 with Microsoft Edge WebView2 | Run the standalone EXE. If you prefer the ZIP, extract the whole folder and open `PiNT Beacon.exe` inside it. |
 
-The Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
+The published 0.9.3 Mac app is ad hoc signed and has not been notarised. The Windows EXE is unsigned. Your operating system may warn or block launch. Follow your organisation’s software policy. Both platforms also have ZIP packages, SHA-256 checksums and [third-party notices](THIRD_PARTY_NOTICES.txt) on the release page.
 
 See the [Beacon validation matrix](docs/validation.md) for test evidence and outstanding field checks by version.
 
